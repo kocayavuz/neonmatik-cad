@@ -1,0 +1,579 @@
+export type GenerationId = 1 | 2 | 3;
+export type FitName = 'tight' | 'standard' | 'loose' | 'custom';
+export type CoverMode = 'none' | 'internal' | 'external' | 'walled';
+export type TunnelShape = 'circle' | 'rect';
+export type LipShape = 'none' | 'rect' | 'wedge' | 'bead';
+export type TopStyle = 'open' | 'slot';
+export type MountKind = 'hole' | 'countersink' | 'keyhole' | 'tab' | 'hanging';
+export type ChannelFinish = 'matte' | 'satin' | 'clear';
+
+export interface Gen1Params {
+  neonWidth: number;
+  neonHeight: number;
+  internalMode: 'auto' | 'manual';
+  internalChannelWidth: number;
+  channelDepth: number;
+  wallThickness: number;
+  bottomThickness: number;
+  insertionClearance: number;
+  printingTolerance: number;
+  fit: FitName;
+  lips: boolean;
+  lipWidth: number;
+  lipHeight: number;
+  openTop: boolean;
+  topThickness: number;
+  /** Extra print-bed flange beyond the outer wall, each side (SignFlex “margen base”). */
+  baseMargin: number;
+  /** Height of the bed flange under the channel floor (SignFlex “altura base”). */
+  baseHeight: number;
+}
+
+export interface Gen2Params {
+  ledWidth: number;
+  ledThickness: number;
+  diffuserWidth: number;
+  diffuserHeight: number;
+  insertionDepth: number;
+  internalMode: 'auto' | 'manual';
+  channelWidth: number;
+  channelDepth: number;
+  wallThickness: number;
+  bottomThickness: number;
+  insertionClearance: number;
+  printingTolerance: number;
+  fit: FitName;
+  /** How far the mid-height retention bead projects into the cavity. */
+  lipWidth: number;
+  /** Vertical thickness of the retention bead. */
+  lipHeight: number;
+  /** Bead centerline height above the cavity floor (SignFlex “resalte”). */
+  lipZ: number;
+  rails: boolean;
+  railWidth: number;
+  railHeight: number;
+  railSpacing: number;
+  railPosition: number;
+  baseMargin: number;
+  baseHeight: number;
+  /** Center-to-center LED chip pitch along the strip (visual Gen2 only). */
+  ledPitch: number;
+}
+
+export interface Gen3Params {
+  name: string;
+  overallWidth: number;
+  overallHeight: number;
+  bottomWidth: number;
+  wallThickness: number;
+  cavityWidth: number;
+  cavityHeight: number;
+  bottomThickness: number;
+  lipShape: LipShape;
+  lipWidth: number;
+  lipHeight: number;
+  diffuserThickness: number;
+  slotWidth: number;
+  topStyle: TopStyle;
+  guides: boolean;
+  railWidth: number;
+  railHeight: number;
+  railSpacing: number;
+  railPosition: number;
+}
+
+export interface Mount {
+  id: string;
+  kind: MountKind;
+  x: number;
+  y: number;
+  diameter: number;
+  countersinkDiameter: number;
+  tabWidth: number;
+  tabLength: number;
+}
+
+export interface ManualBridge {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+export interface Manufacturing {
+  cover: {
+    mode: CoverMode;
+    thickness: number;
+    clearance: number;
+    wallHeight: number;
+    overhang: number;
+  };
+  wiring: {
+    enabled: boolean;
+    shape: TunnelShape;
+    diameter: number;
+    height: number;
+    lateral: number;
+    centered: boolean;
+    elevation: number;
+    entries: boolean;
+    linkIds: string[];
+  };
+  bridges: {
+    enabledIds: string[];
+    manual: ManualBridge[];
+    width: number;
+    thickness: number;
+    elevation: number;
+    maxGap: number;
+  };
+  mounts: Mount[];
+  mountDefaults: {
+    kind: MountKind;
+    diameter: number;
+    countersinkDiameter: number;
+    tabWidth: number;
+    tabLength: number;
+    placing: boolean;
+  };
+  split: {
+    enabled: boolean;
+    margin: number;
+    keys: boolean;
+    keyWidth: number;
+    keyDepth: number;
+    keyHeight: number;
+    tolerance: number;
+    originX: number;
+    originY: number;
+  };
+  filamentDensity: number;
+  costing: {
+    neonPerMeter: number;
+    ledPerMeter: number;
+    filamentPerGram: number;
+    screwUnit: number;
+    wattsPerMeter: number;
+    laborHours: number;
+    laborRate: number;
+    currency: string;
+  };
+  fdm: {
+    nozzleDiameter: number;
+    layerHeight: number;
+    minWallThickness: number;
+  };
+}
+
+export type PresentationMode = 'product' | 'manufacturing' | 'exploded';
+/** Clean technical CAD vs FDM printed-product shading (same geometry). */
+export type SurfaceMode = 'cad' | 'printed';
+
+export interface Appearance {
+  led: string;
+  ledOn: boolean;
+  brightness: number;
+  glowIntensity: number;
+  /** When true, Gen2 LED chips stay visible through / without relying on diffuser hide. */
+  dotted: boolean;
+  channel: string;
+  channelFinish: ChannelFinish;
+  /** Optional filament family label for the channel (visual + BOM note). */
+  channelMaterial: 'pla' | 'petg' | 'abs' | 'other';
+  exploded: boolean;
+  wireframe: boolean;
+  section: boolean;
+  sectionAxis: 'x' | 'y' | 'z';
+  sectionPos: number;
+  projection: 'perspective' | 'ortho';
+  view: 'top' | 'front' | 'back' | 'side' | 'iso';
+  fitNonce: number;
+  background: 'studio' | 'wall' | 'black' | 'grid';
+  showWall: boolean;
+  /** Product photo / assembly / exploded presentation of the same CAD. */
+  presentation: PresentationMode;
+  surfaceMode: SurfaceMode;
+  show: {
+    design: boolean;
+    channel: boolean;
+    led: boolean;
+    silicone: boolean;
+    cover: boolean;
+    tunnels: boolean;
+    mounts: boolean;
+    bridges: boolean;
+    parts: boolean;
+  };
+}
+
+export interface PrinterPreset {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  z: number;
+  source: string;
+}
+
+export interface PathOptions {
+  resolution: number;
+  cornerRadius: number;
+  cleanup: boolean;
+  minSegment: number;
+  includeFilled: boolean;
+  minBendRadius: number;
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+  rotationDeg: number;
+  /** Split closed loops (O / 0) into two open arcs for end-feed NeonFlex. */
+  splitClosed: boolean;
+  /**
+   * How many parallel NeonFlex centerlines to emit from each source path (1–5).
+   * Spacing uses channel outer width + air gap. Default 1 = single tube.
+   */
+  parallelPasses: number;
+}
+
+export interface SavedProfile {
+  id: string;
+  name: string;
+  params: Gen3Params;
+}
+
+export interface SavedPreset {
+  id: string;
+  name: string;
+  generation: GenerationId;
+  gen1?: Gen1Params;
+  gen2?: Gen2Params;
+  gen3?: Gen3Params;
+}
+
+export interface ProjectData {
+  version: 1;
+  name: string;
+  svgText: string;
+  svgName: string;
+  generation: GenerationId;
+  gen1: Gen1Params;
+  gen2: Gen2Params;
+  gen3: Gen3Params;
+  profiles: SavedProfile[];
+  presets: SavedPreset[];
+  manufacturing: Manufacturing;
+  appearance: Appearance;
+  printers: PrinterPreset[];
+  activePrinterId: string;
+  pathOptions: PathOptions;
+}
+
+export const FIT_CLEARANCE: Record<Exclude<FitName, 'custom'>, number> = {
+  tight: 0.1,
+  standard: 0.2,
+  loose: 0.45,
+};
+
+export const WIDTH_PRESETS = [5, 6, 8, 10, 12, 15];
+
+export const LED_PRESETS: { name: string; hex: string; glow?: string; off?: string }[] = [
+  { name: 'Warm white', hex: '#FFD4A8', glow: '#FFC078', off: '#E8DCC8' },
+  { name: 'Cool white', hex: '#E8F1FF', glow: '#C8DCFF', off: '#D8E0EA' },
+  { name: 'Pure white', hex: '#F7FBFF', glow: '#FFFFFF', off: '#E8ECF0' },
+  { name: 'Neutral white', hex: '#FFF2DC', glow: '#FFE8C0', off: '#E6DFD2' },
+  { name: 'Red', hex: '#FF2D2D', glow: '#FF5555', off: '#C9A0A0' },
+  { name: 'Orange', hex: '#FF8A1E', glow: '#FFB35A', off: '#C9B09A' },
+  { name: 'Amber', hex: '#FFB020', glow: '#FFCC66', off: '#C9B896' },
+  { name: 'Yellow', hex: '#FFE14A', glow: '#FFF08A', off: '#C9C49A' },
+  { name: 'Lime', hex: '#B6F236', glow: '#D4FF7A', off: '#B8C49A' },
+  { name: 'Green', hex: '#3DDC67', glow: '#6EFF95', off: '#9CB8A4' },
+  { name: 'Emerald', hex: '#10B981', glow: '#34E0A8', off: '#90B8A8' },
+  { name: 'Cyan', hex: '#22D3EE', glow: '#67E8F9', off: '#98B8C0' },
+  { name: 'Ice blue', hex: '#A5F3FC', glow: '#CFFAFE', off: '#B8D0D6' },
+  { name: 'Blue', hex: '#3B82F6', glow: '#60A5FA', off: '#9AACC9' },
+  { name: 'Royal blue', hex: '#2563EB', glow: '#4F83F1', off: '#8FA0C4' },
+  { name: 'Purple', hex: '#A855F7', glow: '#C084FC', off: '#B4A0C9' },
+  { name: 'Violet', hex: '#8B5CF6', glow: '#A78BFA', off: '#ACA0C9' },
+  { name: 'Pink', hex: '#FF5FA2', glow: '#FF8FC0', off: '#C9A8B6' },
+  { name: 'Hot pink', hex: '#FF2D8A', glow: '#FF6BB0', off: '#C99AB0' },
+  { name: 'Magenta', hex: '#E11D8F', glow: '#F472B6', off: '#C99AB4' },
+];
+
+export const MATERIAL_PRESETS: { name: string; hex: string; finish: ChannelFinish; material?: Appearance['channelMaterial'] }[] = [
+  { name: 'Black', hex: '#1A1A1A', finish: 'satin', material: 'pla' },
+  { name: 'Matte black', hex: '#121212', finish: 'matte', material: 'pla' },
+  { name: 'Anthracite', hex: '#2B2F33', finish: 'matte', material: 'petg' },
+  { name: 'Gray', hex: '#8E9498', finish: 'matte', material: 'pla' },
+  { name: 'White', hex: '#F3F3F0', finish: 'satin', material: 'pla' },
+  { name: 'Matte white', hex: '#F7F6F2', finish: 'matte', material: 'pla' },
+  { name: 'Red', hex: '#B42318', finish: 'satin', material: 'pla' },
+  { name: 'Blue', hex: '#1D4ED8', finish: 'satin', material: 'pla' },
+  { name: 'Green', hex: '#15803D', finish: 'satin', material: 'pla' },
+  { name: 'Yellow', hex: '#CA8A04', finish: 'satin', material: 'pla' },
+  { name: 'Transparent-like', hex: '#D5DDE2', finish: 'clear', material: 'petg' },
+];
+
+export const SAMPLE_SVG = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="170mm" height="70mm" viewBox="0 0 170 70">
+  <path fill="none" stroke="#111" stroke-width="0.4" d="M14 56 L14 14 L46 56 L46 14"/>
+  <path fill="none" stroke="#111" stroke-width="0.4" d="M62 46 C62 18 100 18 100 42 C100 60 74 60 74 40"/>
+  <path fill="none" stroke="#111" stroke-width="0.4" d="M116 14 L116 56 L156 56"/>
+</svg>
+`;
+
+export function defaultGen1(): Gen1Params {
+  return {
+    neonWidth: 6,
+    // SignFlex Gen1: tube is taller than the cavity so the light face sits proud of the walls.
+    neonHeight: 11,
+    internalMode: 'auto',
+    internalChannelWidth: 6.2,
+    channelDepth: 10,
+    wallThickness: 1.5,
+    bottomThickness: 1,
+    insertionClearance: FIT_CLEARANCE.standard,
+    printingTolerance: 0,
+    fit: 'standard',
+    lips: false,
+    lipWidth: 0.8,
+    lipHeight: 1.2,
+    openTop: true,
+    topThickness: 1.2,
+    // SignFlex default flange (margen / altura).
+    baseMargin: 8,
+    baseHeight: 3,
+  };
+}
+
+export function defaultGen2(): Gen2Params {
+  return {
+    ledWidth: 8,
+    ledThickness: 1,
+    diffuserWidth: 7.8,
+    // Slightly proud of the 6.5 mm cavity so the neon face reads above the walls.
+    diffuserHeight: 5.8,
+    insertionDepth: 6.5,
+    internalMode: 'auto',
+    channelWidth: 8,
+    channelDepth: 6.5,
+    wallThickness: 1.5,
+    bottomThickness: 1.2,
+    insertionClearance: FIT_CLEARANCE.standard,
+    printingTolerance: 0,
+    fit: 'standard',
+    lipWidth: 0.7,
+    lipHeight: 0.8,
+    lipZ: 4.5,
+    rails: true,
+    railWidth: 0.6,
+    railHeight: 0.7,
+    railSpacing: 5.6,
+    railPosition: 0,
+    baseMargin: 8,
+    baseHeight: 3,
+    ledPitch: 16.7,
+  };
+}
+
+export function defaultGen3(): Gen3Params {
+  return {
+    name: 'Flared slot',
+    overallWidth: 16,
+    overallHeight: 14,
+    bottomWidth: 22,
+    wallThickness: 1.8,
+    cavityWidth: 10,
+    cavityHeight: 8,
+    bottomThickness: 2.2,
+    lipShape: 'wedge',
+    lipWidth: 1.2,
+    lipHeight: 1.6,
+    diffuserThickness: 1.4,
+    slotWidth: 6,
+    topStyle: 'slot',
+    guides: false,
+    railWidth: 0.8,
+    railHeight: 1,
+    railSpacing: 8,
+    railPosition: 0,
+  };
+}
+
+export function defaultManufacturing(): Manufacturing {
+  return {
+    cover: { mode: 'none', thickness: 1.2, clearance: 0.3, wallHeight: 4, overhang: 1.2 },
+    wiring: {
+      enabled: false,
+      shape: 'circle',
+      diameter: 2.2,
+      height: 1.6,
+      lateral: 0,
+      centered: true,
+      elevation: 1.1,
+      entries: true,
+      linkIds: [],
+    },
+    bridges: { enabledIds: [], manual: [], width: 4, thickness: 2, elevation: 0, maxGap: 22 },
+    mounts: [],
+    mountDefaults: {
+      kind: 'hole',
+      diameter: 3.2,
+      countersinkDiameter: 6.2,
+      tabWidth: 10,
+      tabLength: 8,
+      placing: false,
+    },
+    split: {
+      enabled: true,
+      margin: 4,
+      keys: true,
+      keyWidth: 8,
+      keyDepth: 3,
+      keyHeight: 2.4,
+      tolerance: 0.3,
+      originX: 0,
+      originY: 0,
+    },
+    filamentDensity: 1.24,
+    costing: {
+      neonPerMeter: 12,
+      ledPerMeter: 8,
+      filamentPerGram: 0.03,
+      screwUnit: 0.15,
+      wattsPerMeter: 12,
+      laborHours: 0.5,
+      laborRate: 25,
+      currency: 'USD',
+    },
+    fdm: {
+      nozzleDiameter: 0.4,
+      layerHeight: 0.2,
+      minWallThickness: 0.8,
+    },
+  };
+}
+
+export function defaultAppearance(): Appearance {
+  return {
+    led: '#FFD4A8',
+    ledOn: true,
+    brightness: 1.45,
+    glowIntensity: 1.05,
+    dotted: false,
+    // SignFlex-style matte black printed channel.
+    channel: '#1A1A1A',
+    channelFinish: 'matte',
+    channelMaterial: 'pla',
+    exploded: false,
+    wireframe: false,
+    section: false,
+    sectionAxis: 'y',
+    sectionPos: 0.55,
+    fitNonce: 0,
+    background: 'studio',
+    showWall: false,
+    projection: 'perspective',
+    view: 'iso',
+    presentation: 'product',
+    surfaceMode: 'cad',
+    show: {
+      design: false,
+      channel: true,
+      led: true,
+      silicone: true,
+      cover: true,
+      tunnels: false,
+      mounts: true,
+      bridges: true,
+      parts: true,
+    },
+  };
+}
+
+/** Apply a presentation preset without changing CAD geometry. */
+export function appearanceForPresentation(mode: PresentationMode, current: Appearance): Appearance {
+  const base = { ...current, presentation: mode };
+  if (mode === 'product') {
+    return {
+      ...base,
+      exploded: false,
+      section: false,
+      ledOn: true,
+      background: 'studio',
+      surfaceMode: 'printed',
+      // Keep lit readable without crushed whites / toy bloom.
+      brightness: Math.min(current.brightness || 1.45, 1.4),
+      glowIntensity: Math.min(current.glowIntensity || 1.05, 0.95),
+      show: {
+        design: false,
+        channel: true,
+        led: true,
+        silicone: true,
+        cover: true,
+        tunnels: false,
+        mounts: true,
+        bridges: true,
+        parts: true,
+      },
+    };
+  }
+  if (mode === 'exploded') {
+    return {
+      ...base,
+      exploded: true,
+      section: false,
+      ledOn: false,
+      background: 'grid',
+      surfaceMode: 'cad',
+      show: {
+        design: false,
+        channel: true,
+        led: true,
+        silicone: true,
+        cover: true,
+        tunnels: true,
+        mounts: true,
+        bridges: true,
+        parts: true,
+      },
+    };
+  }
+  return {
+    ...base,
+    exploded: false,
+    ledOn: false,
+    background: 'grid',
+    surfaceMode: 'cad',
+    show: {
+      design: false,
+      channel: true,
+      led: true,
+      silicone: true,
+      cover: true,
+      tunnels: true,
+      mounts: true,
+      bridges: true,
+      parts: true,
+    },
+  };
+}
+
+export function defaultPathOptions(): PathOptions {
+  return {
+    // Tighter SVG chord error → cleaner CAD walls on curves.
+    resolution: 0.35,
+    cornerRadius: 2,
+    cleanup: true,
+    minSegment: 0.35,
+    includeFilled: false,
+    // Default NeonFlex/LED strip bend floor (override with product datasheet).
+    minBendRadius: 10,
+    scale: 1,
+    offsetX: 0,
+    offsetY: 0,
+    rotationDeg: 0,
+    splitClosed: true,
+    parallelPasses: 1,
+  };
+}

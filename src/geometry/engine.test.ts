@@ -1,0 +1,223 @@
+import { describe, expect, it } from 'vitest';
+import { buildModel } from './buildModel';
+import { meshToStl } from './export/files';
+import { filletPolyline, prepareDrawing } from './paths/process';
+import { buildSection, sectionArea } from './profiles/section';
+import { flattenPathData } from './svg/pathData';
+import { parseSvg } from './svg/parseSvg';
+import { textToMonolineSvg } from '../design/textToSvg';
+import { channelOuterWidth, minCenterlineGapMm } from '../design/spacing';
+import { defaultGen1, defaultGen2, defaultGen3, defaultManufacturing } from '../types/project';
+import type { BuildInput } from './modelTypes';
+import { validateMesh } from './validation/validate';
+
+function line(length: number, y = 0): BuildInput['paths'] {
+  return [{ id: 'p', points: [{ x: 0, y }, { x: length, y }], closed: false }];
+}
+
+function input(over: Partial<BuildInput> = {}): BuildInput {
+  const mfg = defaultManufacturing();
+  return {
+    generation: 1,
+    paths: line(100),
+    gen1: { ...defaultGen1(), neonWidth: 6, neonHeight: 6, insertionClearance: 0, printingTolerance: 0, channelDepth: 6, wallThickness: 1.2, bottomThickness: 1.5, lips: false, openTop: true, internalMode: 'auto', baseMargin: 0, baseHeight: 0 },
+    gen2: { ...defaultGen2(), rails: false, lipWidth: 0, lipHeight: 0, lipZ: 0, baseMargin: 0, baseHeight: 0 },
+    gen3: defaultGen3(),
+    pathLength: 100,
+    warnings: [],
+    cover: { ...mfg.cover, mode: 'none' },
+    wiring: { ...mfg.wiring, enabled: false },
+    bridgeSegments: [],
+    linkSegments: [],
+    bridgeWidth: 4,
+    bridgeThickness: 2,
+    bridgeElevation: 0,
+    mounts: [],
+    split: { ...mfg.split, enabled: false },
+    printer: { name: 'Test bed', x: 220, y: 220, z: 250 },
+    density: 1.24,
+    fdm: { nozzleDiameter: 0.4, layerHeight: 0.2, minWallThickness: 0.8 },
+    ...over,
+  };
+}
+
+describe('svg and paths', () => {
+  it('reads lines, curves, arcs, and transforms', () => {
+    const linePath = flattenPathData('M0 0 H100 V20');
+    expect(linePath[0].points.at(-1)).toEqual({ x: 100, y: 20 });
+    const arc = flattenPathData('M0 0 A10 10 0 0 1 10 10', 0.1);
+    const length = arc[0].points.reduce((sum, point, index, points) => (index ? sum + Math.hypot(point.x - points[index - 1].x, point.y - points[index - 1].y) : 0), 0);
+    expect(length).toBeGreaterThan(15);
+    expect(length).toBeLessThan(16.4);
+    const svg = parseSvg('<svg width="20mm" height="10mm" viewBox="0 0 10 5"><g transform="translate(1,0)"><path d="M0 0 L9 0" fill="none" stroke="#000"/></g><text>Hi</text><rect width="2" height="2"/></svg>');
+    expect(svg.paths).toHaveLength(1);
+    expect(svg.warnings.some((warning) => warning.message.includes('Text'))).toBe(true);
+    expect(svg.warnings.some((warning) => warning.message.includes('rect'))).toBe(true);
+    const filled = parseSvg('<svg><path d="M0 0 L10 0 L10 10 Z"/></svg>');
+    expect(filled.paths).toHaveLength(0);
+  });
+
+  it('keeps a sharp corner while dropping a tiny segment', () => {
+    const drawing = prepareDrawing('<svg><path d="M0 0 L10 0 L10.05 0 L10 10" fill="none" stroke="#000"/></svg>', {
+      resolution: 0.4,
+      cornerRadius: 0,
+      cleanup: true,
+      minSegment: 0.2,
+      includeFilled: false,
+      minBendRadius: 2,
+      maxGap: 20,
+    });
+    const points = drawing.paths[0].points;
+    expect(points.some((point) => Math.abs(point.x - 10) < 0.2 && Math.abs(point.y) < 0.2)).toBe(true);
+    expect(Math.max(...points.map((point) => point.y)) - Math.min(...points.map((point) => point.y))).toBeGreaterThan(9);
+  });
+
+  it('fillets a right angle at the requested radius', () => {
+    const filleted = filletPolyline([{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 20 }], 4, false);
+    const corner = filleted.points.reduce((best, point) => (Math.hypot(point.x - 20, point.y) < Math.hypot(best.x - 20, best.y) ? point : best));
+    expect(Math.hypot(corner.x - 20, corner.y)).toBeGreaterThan(1);
+    expect(filleted.points[0]).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('solids', () => {
+  it('builds a dimensionally accurate generation 1 channel', async () => {
+    const section = buildSection(1, input().gen1, input().gen2, input().gen3);
+    expect(sectionArea(section.loops)).toBeCloseTo(27, 1);
+    const result = await buildModel(input());
+    expect(result.printability.ready).toBe(true);
+    expect(result.meshes.some((mesh) => mesh.role === 'silicone')).toBe(true);
+    expect(result.meshes.filter((mesh) => mesh.role === 'led')).toHaveLength(0);
+    const channel = result.meshes.find((mesh) => mesh.role === 'channel')!;
+    const report = validateMesh('channel', channel);
+    expect(report.watertight).toBe(true);
+    expect(report.volume).toBeGreaterThan(2700);
+    expect(report.volume).toBeLessThan(3000);
+    const size = result.material.size;
+    // Round open ends (SignFlex remates) extend past the centerline by ~outer half-width each side.
+    expect(size.x).toBeGreaterThan(107);
+    expect(size.x).toBeLessThan(110);
+    expect(size.y).toBeGreaterThan(8.2);
+    expect(size.y).toBeLessThan(8.6);
+    expect(size.z).toBeGreaterThan(7.3);
+    expect(size.z).toBeLessThan(7.7);
+    const stl = meshToStl(channel);
+    expect(stl.byteLength).toBe(84 + (channel.indices.length / 3) * 50);
+  });
+
+  it('handles a sharp corner, a closed path, generations 2 and 3, and a crossing', async () => {
+    const corner = await buildModel(input({ paths: [{ id: 'l', points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 30 }], closed: false }], pathLength: 70 }));
+    expect(validateMesh('corner', corner.meshes.find((mesh) => mesh.export)!).watertight).toBe(true);
+    const closed = await buildModel(input({
+      paths: [{ id: 'o', points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 30 }, { x: 0, y: 30 }], closed: true }],
+      pathLength: 140,
+    }));
+    const closedMesh = closed.meshes.find((mesh) => mesh.export)!;
+    expect(validateMesh('closed', closedMesh).watertight).toBe(true);
+    expect(closed.material.solidVolumeMm3).toBeLessThan(40 * 30 * 8);
+    const gen2 = await buildModel(input({ generation: 2, gen2: { ...defaultGen2(), rails: true, lipWidth: 0.8, lipHeight: 1 } }));
+    expect(validateMesh('gen2', gen2.meshes.find((mesh) => mesh.role === 'channel')!).watertight).toBe(true);
+    expect(gen2.meshes.some((mesh) => mesh.role === 'led')).toBe(true);
+    expect(gen2.meshes.some((mesh) => mesh.role === 'silicone')).toBe(true);
+    const gen3 = await buildModel(input({ generation: 3, paths: line(80), pathLength: 80 }));
+    expect(validateMesh('gen3', gen3.meshes.find((mesh) => mesh.export)!).watertight).toBe(true);
+    expect(gen3.nominal.outerWidth).not.toBe(input().gen1.neonWidth + 2.4);
+    const crossing = await buildModel(input({
+      paths: [{ id: 'x', points: [{ x: 0, y: 0 }, { x: 40, y: 30 }, { x: 0, y: 30 }, { x: 40, y: 0 }], closed: false }],
+      warnings: ['cross'],
+    }));
+    expect(crossing.meshes.some((mesh) => mesh.export)).toBe(true);
+  });
+
+  it('splits an oversized sign, cuts a mount, and exports a cover', async () => {
+    const split = await buildModel(input({
+      paths: line(300),
+      pathLength: 300,
+      split: { ...defaultManufacturing().split, enabled: true, margin: 0, keys: true },
+      printer: { name: 'Creality K1C', x: 220, y: 220, z: 250 },
+    }));
+    const parts = split.meshes.filter((mesh) => mesh.role === 'part');
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.every((part) => validateMesh(part.name, part).watertight)).toBe(true);
+    const plain = await buildModel(input());
+    const drilled = await buildModel(input({
+      mounts: [{ id: 'm', kind: 'hole', x: 50, y: 0, diameter: 3, countersinkDiameter: 6, tabWidth: 8, tabLength: 8 }],
+    }));
+    expect(drilled.material.solidVolumeMm3).toBeLessThan(plain.material.solidVolumeMm3);
+    expect(drilled.material.screws).toBe(1);
+    const cover = await buildModel(input({ cover: { mode: 'external', thickness: 1.2, clearance: 0.3, wallHeight: 3, overhang: 1 } }));
+    expect(cover.meshes.some((mesh) => mesh.role === 'cover')).toBe(true);
+    expect(cover.coverOutline.length).toBeGreaterThan(0);
+    const wired = await buildModel(input({
+      wiring: { ...defaultManufacturing().wiring, enabled: true, diameter: 4, centered: true },
+    }));
+    expect(wired.warnings.some((warning) => warning.toLowerCase().includes('tunnel'))).toBe(true);
+  });
+});
+
+describe('report', () => {
+  it('records a watertight straight channel', async () => {
+    const straight = await buildModel(input());
+    const report = validateMesh('straight-6mm', straight.meshes[0]);
+    expect(report.watertight).toBe(true);
+    expect(report.volume).toBeGreaterThan(2600);
+  });
+});
+
+describe('print-first geometry suite', () => {
+  it('builds a circle, a curve letter path, and multiple open paths', async () => {
+    const circlePts = Array.from({ length: 48 }, (_, i) => {
+      const a = (i / 48) * Math.PI * 2;
+      return { x: 40 + Math.cos(a) * 30, y: 40 + Math.sin(a) * 30 };
+    });
+    const circle = await buildModel(input({ paths: [{ id: 'c', points: circlePts, closed: true }], pathLength: 188 }));
+    expect(circle.printability.ready).toBe(true);
+    expect(validateMesh('circle', circle.meshes.find((m) => m.export)!).watertight).toBe(true);
+    expect(circle.nominal.innerWidth).toBeCloseTo(6, 1);
+    expect(circle.nominal.channelDepth).toBe(6);
+    expect(circle.nominal.wallThickness).toBeCloseTo(1.2, 1);
+
+    const script = await buildModel(input({
+      paths: [{ id: 's', points: [{ x: 0, y: 0 }, { x: 20, y: 10 }, { x: 40, y: -5 }, { x: 60, y: 12 }, { x: 80, y: 0 }], closed: false }],
+      pathLength: 95,
+    }));
+    expect(validateMesh('script', script.meshes.find((m) => m.export)!).watertight).toBe(true);
+    expect(meshToStl(script.meshes.find((m) => m.export)!).byteLength).toBeGreaterThan(84);
+
+    const multi = await buildModel(input({
+      paths: [
+        { id: 'a', points: [{ x: 0, y: 0 }, { x: 50, y: 0 }], closed: false },
+        { id: 'b', points: [{ x: 0, y: 25 }, { x: 50, y: 25 }], closed: false },
+      ],
+      pathLength: 100,
+    }));
+    expect(multi.material.pathCount).toBe(2);
+    expect(validateMesh('multi', multi.meshes.find((m) => m.export)!).watertight).toBe(true);
+
+    const section = buildSection(1, { ...defaultGen1(), neonWidth: 6, neonHeight: 11, insertionClearance: 0.2, printingTolerance: 0, channelDepth: 10, wallThickness: 1.5, bottomThickness: 1, baseMargin: 0, baseHeight: 0, internalMode: 'auto', lips: false, openTop: true, fit: 'standard', lipWidth: 0, lipHeight: 0, topThickness: 1.2, internalChannelWidth: 6.2 }, defaultGen2(), defaultGen3());
+    expect(section.nominal.innerWidth).toBeCloseTo(6.2, 5);
+    expect(section.preview.neon?.height).toBe(11);
+    expect(section.preview.neon!.height).toBeGreaterThan(section.nominal.channelDepth);
+    expect(section.preview.neon!.width).toBeLessThan(section.nominal.innerWidth);
+
+    const gen2Section = buildSection(2, defaultGen1(), { ...defaultGen2(), diffuserHeight: 5.8, ledThickness: 1, channelDepth: 6.5, insertionClearance: 0.2, printingTolerance: 0, baseMargin: 0, baseHeight: 0 }, defaultGen3());
+    expect(gen2Section.nominal.innerWidth).toBeCloseTo(8, 5);
+    expect(gen2Section.preview.silicone!.height).toBe(5.8);
+    expect(gen2Section.preview.led!.z + gen2Section.preview.led!.height + gen2Section.preview.silicone!.height).toBeGreaterThan(
+      gen2Section.nominal.floorZ + gen2Section.nominal.channelDepth,
+    );
+  });
+});
+
+describe('channel-safe typography', () => {
+  it('spaces monoline glyphs by outer channel width', () => {
+    const outer = channelOuterWidth(1, defaultGen1(), defaultGen2());
+    expect(outer).toBeGreaterThan(8);
+    const gap = minCenterlineGapMm(outer);
+    const tight = textToMonolineSvg('NE', { sizeMm: 48, letterSpacing: 0, gapMm: 0 });
+    const spaced = textToMonolineSvg('NE', { sizeMm: 48, gapMm: gap });
+    const widthOf = (svg: string) => Number(/width="([\d.]+)mm"/.exec(svg)?.[1] ?? 0);
+    expect(widthOf(spaced)).toBeGreaterThan(widthOf(tight) + gap * 0.5);
+    expect(widthOf(spaced)).toBeLessThan(widthOf(tight) + gap * 1.35);
+  });
+});
