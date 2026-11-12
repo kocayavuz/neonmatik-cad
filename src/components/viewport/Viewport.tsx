@@ -144,6 +144,7 @@ export function Viewport() {
 
   return (
     <div className={`viewport ${placing || bridgePlacing ? 'placing' : ''} ${uiTool === 'select' ? 'tool-select' : ''}`}>
+      <div className="viewport-brand-mark" aria-hidden />
       <div className="view-chrome">
         <div className="view-chrome-left">
         <div className="tool-box" aria-label={t('toolbar')}>

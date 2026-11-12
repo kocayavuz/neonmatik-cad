@@ -25,14 +25,9 @@ The 3D viewport uses silicone-like materials, bloom when LEDs are on, optional w
 - Generation 3: a separate flared cross-section (drafted walls, wedge or bead lip, optional slotted skin). It is swept and accepted only if Manifold can build a solid.
 - Units are millimeters. Straight Generation 1 test stock is a 100 mm line, 6 mm tube, 0 clearance, 1.2 mm walls, 1.5 mm floor, 6 mm depth. Section area is 27 mm². Target solid volume is 2700 mm³. The automated test requires a watertight mesh within 2600–2800 mm³ and an external width of 8.4 mm.
 
-## Printers
+## Bed size
 
-Preset volumes are the published build volumes, and they stay editable:
-
-- Bambu Lab A1: 256 × 256 × 256 mm (bambulab.com/en/a1/tech-specs)
-- Creality K1C: 220 × 220 × 250 mm
-- Elegoo Neptune 4 Pro: 225 × 225 × 265 mm (elegoo.com)
-- Creality CR-10 SE: 220 × 220 × 265 mm (Creality technical specifications)
+No brand printer presets. The user sets bed X × Y × Z (mm) under **Tabla boyutu / Bed size**. Default 220 × 220 × 250.
 
 ## Limits
 
@@ -44,3 +39,18 @@ Preset volumes are the published build volumes, and they stay editable:
 - Self-crossing centerlines are unioned for Generation 1 and 2. Inspect the crossing before printing.
 - The 3MF file is a millimeter mesh package, not a full printer project.
 - These tests do not certify production tooling. Read `reports/geometry-validation.md`.
+
+## Desktop (Mac) — Tauri
+
+Web (Vercel) and desktop are separate build paths:
+
+- **Vercel / site:** `npm run build` → `dist/` (unchanged)
+- **Mac app + DMG:** `npm run tauri:build` → copy/open from `desktop-dist/` (or Tauri’s `bundle/` output)
+
+Requires Rust (`rustup`) and Xcode Command Line Tools. Does not change the Vercel deploy.
+
+Dev desktop window: `npm run tauri:dev`
+
+Unsigned DMGs may show macOS Gatekeeper warnings until Apple notarization (Apple Developer account).
+
+App Store / iPad (Capacitor) is a later step and also stays separate from Vercel.

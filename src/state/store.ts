@@ -185,7 +185,7 @@ function blank(): ProjectData {
     manufacturing: defaultManufacturing(),
     appearance: defaultAppearance(),
     printers: defaultPrinters(),
-    activePrinterId: 'bambu-a1',
+    activePrinterId: 'bed',
     pathOptions: defaultPathOptions(),
   };
 }
@@ -224,7 +224,13 @@ function hydrateProject(parsed: ProjectData): ProjectData {
             : base.gen2.baseHeight,
       },
       gen3: { ...base.gen3, ...parsed.gen3 },
-      printers: parsed.printers?.length ? parsed.printers : defaultPrinters(),
+      printers: (() => {
+        const list = parsed.printers?.length ? parsed.printers : defaultPrinters();
+        const first = list[0]!;
+        // Collapse legacy brand presets into a single editable bed.
+        return [{ id: 'bed', name: 'Bed', x: first.x, y: first.y, z: first.z, source: 'User bed size' }];
+      })(),
+      activePrinterId: 'bed',
       manufacturing: {
         ...base.manufacturing,
         ...parsed.manufacturing,
@@ -910,8 +916,8 @@ export const useProject = create<State>((set, get) => ({
     get().patch({ printers: get().printers.map((printer) => (printer.id === id ? { ...printer, ...patch } : printer)) });
   },
   addPrinter: () => {
-    const printer = { id: uid(), name: 'Custom printer', x: 220, y: 220, z: 250, source: 'User entered build volume' };
-    get().patch({ printers: [...get().printers, printer], activePrinterId: printer.id });
+    // Brand presets removed — keep a single editable bed.
+    get().updatePrinter({ name: 'Bed', source: 'User bed size' });
   },
   resetGeneration: () => {
     const generation = get().generation;

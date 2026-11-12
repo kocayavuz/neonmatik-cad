@@ -37,13 +37,11 @@ export function ProfilePanel() {
         <ManufacturingFields />
       </Section>
 
-      <Section title={t('printerAdv')} open={false}>
-        <Select label={t('printer')} value={state.activePrinterId} onChange={(activePrinterId) => state.patch({ activePrinterId })} options={state.printers.map((item) => ({ id: item.id, label: item.name }))} />
-        <p className="note">{t('printerNote', { source: printer.source, x: printer.x, y: printer.y, z: printer.z })}</p>
+      <Section title={t('bedSize')} open={false}>
+        <p className="note">{t('bedSizeHint')}</p>
         <NumberField label={t('bedX')} value={printer.x} min={40} onChange={(x) => state.updatePrinter({ x })} />
         <NumberField label={t('bedY')} value={printer.y} min={40} onChange={(y) => state.updatePrinter({ y })} />
         <NumberField label={t('bedZ')} value={printer.z} min={20} onChange={(z) => state.updatePrinter({ z })} />
-        <button type="button" onClick={() => state.addPrinter()}>{t('addPrinter')}</button>
         <Check label={t('splitEnabled')} checked={state.manufacturing.split.enabled} onChange={(enabled) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, enabled } }))} />
         <NumberField label={t('bedMargin')} value={state.manufacturing.split.margin} min={0} onChange={(margin) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, margin } }))} />
         <NumberField label={t('planeShiftX')} value={state.manufacturing.split.originX} tip={t('planeShiftXTip')} onChange={(originX) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, originX } }))} />
