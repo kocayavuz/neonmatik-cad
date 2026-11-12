@@ -1,9 +1,11 @@
-import { MATERIAL_PRESETS } from '../../types/project';
+import { MATERIAL_PRESETS, type EndCapStyle, type WallProfile } from '../../types/project';
 import { useT } from '../../i18n/useT';
 import { useProject } from '../../state/store';
 import { NeonColors } from '../controls/NeonColors';
+import { PathNeonColors } from '../controls/PathNeonColors';
 import { Check } from '../controls/Fields';
 import { SliderField } from '../controls/SliderField';
+import { ProfileSketch } from './ProfileSketch';
 
 /**
  * SignFlex-ordered channel block:
@@ -36,6 +38,8 @@ export function NeonChannelPanel() {
   const floor = generation === 2 ? gen2.bottomThickness : gen1.bottomThickness;
   const baseMargin = generation === 2 ? gen2.baseMargin : gen1.baseMargin;
   const baseHeight = generation === 2 ? gen2.baseHeight : gen1.baseHeight;
+  const endCap = (generation === 2 ? gen2.endCap : gen1.endCap) ?? 'round';
+  const wallProfile = (generation === 2 ? gen2.wallProfile : gen1.wallProfile) ?? 'straight';
 
   const setCavityWidth = (width: number) => {
     if (generation === 2) patchGen2({ channelWidth: width, internalMode: 'manual' });
@@ -56,24 +60,96 @@ export function NeonChannelPanel() {
       <section className="sf-block">
         <h2 className="sf-block-title">2 · {t('neonChannel')}</h2>
         <SliderField label={t('channelWidth')} value={cavityWidth} min={2} max={20} step={0.1} tip={t('channelWidthTip')} onChange={setCavityWidth} />
-        <SliderField label={t('channelDepth')} value={depth} min={2} max={30} step={0.1} tip={t('channelDepthTip')} onChange={(channelDepth) => (generation === 2 ? patchGen2({ channelDepth }) : patchGen1({ channelDepth }))} />
+        <SliderField
+          label={t('channelDepth')}
+          value={depth}
+          min={2}
+          max={40}
+          step={0.1}
+          tip={t('channelDepthTip')}
+          onChange={(channelDepth) => (generation === 2 ? patchGen2({ channelDepth }) : patchGen1({ channelDepth }))}
+        />
+        <p className="note">
+          {t('outerHeightNote', { height: (baseHeight + floor + depth).toFixed(1) })}
+        </p>
         <SliderField label={t('wallThickness')} value={wall} min={0.6} max={5} step={0.1} tip={t('wallThicknessTip')} onChange={(wallThickness) => (generation === 2 ? patchGen2({ wallThickness }) : patchGen1({ wallThickness }))} />
         <SliderField label={t('bottomThickness')} value={floor} min={0.4} max={5} step={0.1} onChange={(bottomThickness) => (generation === 2 ? patchGen2({ bottomThickness }) : patchGen1({ bottomThickness }))} />
         <SliderField label={t('smoothInnerCorners')} value={pathOptions.cornerRadius} min={0} max={8} step={0.1} tip={t('cornerRadiusTip')} onChange={(cornerRadius) => patchPath({ cornerRadius })} />
         <SliderField label={t('minimumBend')} value={pathOptions.minBendRadius} min={0} max={40} step={0.5} tip={t('minimumBendTip')} onChange={(minBendRadius) => patchPath({ minBendRadius })} />
+        <div className="panel-perfil" aria-label={t('crossSection')}>
+          <ProfileSketch compact />
+        </div>
         <div className="field">
-          <span title={t('parallelPassesTip')}>{t('parallelPasses')}</span>
-          <div className="chip-row neon-stroke-mode" role="group" aria-label={t('parallelPasses')}>
-            {([1, 2, 3, 4, 5] as const).map((count) => (
+          <span title={t('endCapTip')}>{t('endCap')}</span>
+          <div className="chip-row" role="group" aria-label={t('endCap')}>
+            {(['round', 'butt', 'bevel'] as EndCapStyle[]).map((style) => (
               <button
                 type="button"
-                key={count}
-                className={(pathOptions.parallelPasses ?? 1) === count ? 'on' : ''}
-                onClick={() => patchPath({ parallelPasses: count })}
+                key={style}
+                className={endCap === style ? 'on' : ''}
+                onClick={() => (generation === 2 ? patchGen2({ endCap: style }) : patchGen1({ endCap: style }))}
               >
-                {count}
+                {t(style === 'round' ? 'endCapRound' : style === 'butt' ? 'endCapButt' : 'endCapBevel')}
               </button>
             ))}
+          </div>
+        </div>
+        <div className="field">
+          <span title={t('wallProfileTip')}>{t('wallProfile')}</span>
+          <div className="chip-row" role="group" aria-label={t('wallProfile')}>
+            {(['straight', 'rounded', 'bevel', 'taper'] as WallProfile[]).map((style) => (
+              <button
+                type="button"
+                key={style}
+                className={wallProfile === style ? 'on' : ''}
+                onClick={() => (generation === 2 ? patchGen2({ wallProfile: style }) : patchGen1({ wallProfile: style }))}
+              >
+                {t(
+                  style === 'straight'
+                    ? 'wallStraight'
+                    : style === 'rounded'
+                      ? 'wallRounded'
+                      : style === 'bevel'
+                        ? 'wallBevel'
+                        : 'wallTaper',
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="field">
+          <span title={t('parallelPassesTip')}>{t('parallelPasses')}</span>
+          <div className="parallel-sides">
+            <div className="chip-row neon-stroke-mode" role="group" aria-label={t('parallelInner')}>
+              <span className="chip-label" title={t('parallelInnerTip')}>
+                {t('parallelInner')}
+              </span>
+              {([0, 1, 2, 3] as const).map((count) => (
+                <button
+                  type="button"
+                  key={`in-${count}`}
+                  className={(pathOptions.parallelInner ?? 0) === count ? 'on' : ''}
+                  onClick={() => patchPath({ parallelInner: count })}
+                >
+                  {count}
+                </button>
+              ))}
+            </div>
+            <div className="chip-row neon-stroke-mode" role="group" aria-label={t('parallelOuter')}>
+              <span className="chip-label" title={t('parallelOuterTip')}>
+                {t('parallelOuter')}
+              </span>
+              {([0, 1, 2, 3] as const).map((count) => (
+                <button
+                  type="button"
+                  key={`out-${count}`}
+                  className={(pathOptions.parallelOuter ?? 0) === count ? 'on' : ''}
+                  onClick={() => patchPath({ parallelOuter: count })}
+                >
+                  {count}
+                </button>
+              ))}
+            </div>
           </div>
           <p className="note">{t('parallelPassesTip')}</p>
         </div>
@@ -134,6 +210,11 @@ export function NeonChannelPanel() {
         <h2 className="sf-block-title">{t('litView')}</h2>
         <p className="note">{t('litViewHint')}</p>
         <NeonColors compact />
+      </section>
+
+      <section className="sf-block">
+        <h2 className="sf-block-title">{t('pathColors')}</h2>
+        <PathNeonColors />
       </section>
 
       <section className="sf-block">

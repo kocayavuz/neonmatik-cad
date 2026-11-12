@@ -1,5 +1,6 @@
+import { LETTER_CLEARANCE_MM } from '../../design/spacing';
 import { add2, cross2, dist2, dot2, mul2, norm2, sub2, type Vec2 } from '../math';
-import type { CenterPath, PreparedDrawing } from './process';
+import { areParallelPassSiblings, type CenterPath, type PreparedDrawing } from './process';
 
 export type ManufactureIssueKind =
   | 'self_overlap'
@@ -91,7 +92,7 @@ export function analyzeManufacture(
   },
 ): ManufactureIssue[] {
   const issues: ManufactureIssue[] = [];
-  const clearance = options.outerChannelWidth + 0.5;
+  const clearance = options.outerChannelWidth + LETTER_CLEARANCE_MM;
   const paths = drawing.paths;
 
   for (const index of drawing.selfIntersections) {
@@ -122,6 +123,8 @@ export function analyzeManufacture(
   for (let i = 0; i < paths.length; i++) {
     for (let j = i + 1; j < paths.length; j++) {
       if (drawing.crossingPairs.some(([a, b]) => a === i && b === j)) continue;
+      // Parallel NeonFlex passes are intentional neighbors — not letter collisions.
+      if (areParallelPassSiblings(paths[i].id, paths[j].id)) continue;
       const endsA = [paths[i].points[0], paths[i].points[paths[i].points.length - 1]];
       const endsB = [paths[j].points[0], paths[j].points[paths[j].points.length - 1]];
       // Split-O / joined arcs share endpoints — not a neighbor collision.

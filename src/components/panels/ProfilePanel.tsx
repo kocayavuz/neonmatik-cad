@@ -209,6 +209,7 @@ function ManufacturingFields() {
         { id: 'internal', label: t('coverInternal') },
         { id: 'external', label: t('coverExternal') },
         { id: 'walled', label: t('coverWalled') },
+        { id: 'rear', label: t('coverRear') },
       ]} />
       {state.manufacturing.cover.mode !== 'none' && (
         <>
@@ -230,9 +231,39 @@ function ManufacturingFields() {
           <Check label={t('entryExit')} checked={state.manufacturing.wiring.entries} onChange={(entries) => state.patchMfg((mfg) => ({ ...mfg, wiring: { ...mfg.wiring, entries } }))} />
         </>
       )}
-      <NumberField label={t('bridgeWidth')} value={state.manufacturing.bridges.width} min={1} onChange={(width) => state.patchMfg((mfg) => ({ ...mfg, bridges: { ...mfg.bridges, width } }))} />
-      <NumberField label={t('bridgeThickness')} value={state.manufacturing.bridges.thickness} min={0.6} onChange={(thickness) => state.patchMfg((mfg) => ({ ...mfg, bridges: { ...mfg.bridges, thickness } }))} />
-      <NumberField label={t('bridgeElevation')} value={state.manufacturing.bridges.elevation} min={0} tip={t('bridgeElevationTip')} onChange={(elevation) => state.patchMfg((mfg) => ({ ...mfg, bridges: { ...mfg.bridges, elevation } }))} />
+      <div className="field">
+        <span>{t('bridgeSize')}</span>
+        <label className="bridge-slider panel-bridge-slider">
+          <span>{t('bridgeWidthShort')}</span>
+          <input
+            type="range"
+            min={1}
+            max={16}
+            step={0.5}
+            value={state.manufacturing.bridges.width}
+            onChange={(e) => {
+              state.patchBridgesLive({ width: Number(e.target.value) });
+              state.requestRebuild();
+            }}
+          />
+          <em>{state.manufacturing.bridges.width.toFixed(1)} mm</em>
+        </label>
+        <label className="bridge-slider panel-bridge-slider" title={t('bridgeFloorTip')}>
+          <span>{t('bridgeThicknessShort')}</span>
+          <input
+            type="range"
+            min={0.6}
+            max={4}
+            step={0.2}
+            value={state.manufacturing.bridges.thickness}
+            onChange={(e) => {
+              state.patchBridgesLive({ thickness: Number(e.target.value), elevation: 0 });
+              state.requestRebuild();
+            }}
+          />
+          <em>{state.manufacturing.bridges.thickness.toFixed(1)} mm</em>
+        </label>
+      </div>
       <NumberField label={t('suggestionGap')} value={state.manufacturing.bridges.maxGap} min={1} tip={t('suggestionGapTip')} onChange={(maxGap) => state.patchMfg((mfg) => ({ ...mfg, bridges: { ...mfg.bridges, maxGap } }))} />
       <Bridges />
       <p className="note">{t('mountsNote')}</p>
@@ -261,20 +292,57 @@ function Bridges() {
   const toggleBridge = useProject((state) => state.toggleBridge);
   const toggleLink = useProject((state) => state.toggleLink);
   const addManualBridge = useProject((state) => state.addManualBridge);
-  const removeManualBridge = useProject((state) => state.removeManualBridge);
+  const removeBridge = useProject((state) => state.removeBridge);
+  const clearBridges = useProject((state) => state.clearBridges);
+  const dismissed = useProject((state) => state.manufacturing.bridges.dismissedIds ?? []);
   return (
     <div className="bridges">
       <p className="note">{t('bridgesNote')}</p>
-      {(drawing?.bridges ?? []).map((bridge) => (
-        <div key={bridge.id} className="bridge">
-          <Check label={`${t('bridge')} ${bridge.distance.toFixed(1)} mm`} checked={enabled.includes(bridge.id)} onChange={() => toggleBridge(bridge.id)} />
-          <Check label={t('cableLink')} checked={links.includes(bridge.id)} tip={t('cableLinkTip')} onChange={() => toggleLink(bridge.id)} />
-        </div>
-      ))}
+      <p className="note">{t('bridgeToolTip')}</p>
+      <div className="row">
+        <button
+          type="button"
+          disabled={!manual.length && !enabled.length && !dismissed.length}
+          onClick={() => clearBridges()}
+        >
+          {t('clearBridges')}
+        </button>
+      </div>
+      {(drawing?.bridges ?? [])
+        .filter((bridge) => !dismissed.includes(bridge.id))
+        .map((bridge) => (
+          <div
+            key={bridge.id}
+            className="bridge"
+            onClick={() => useProject.getState().selectBridge(bridge.id)}
+          >
+            <Check
+              label={`${t('bridge')} ${bridge.distance.toFixed(1)} mm`}
+              checked={enabled.includes(bridge.id)}
+              onChange={() => {
+                useProject.getState().selectBridge(bridge.id);
+                if (!enabled.includes(bridge.id)) useProject.getState().enableBridgeWithTunnel(bridge.id, true);
+                else toggleBridge(bridge.id);
+              }}
+            />
+            <Check label={t('cableLink')} checked={links.includes(bridge.id)} tip={t('cableLinkTip')} onChange={() => toggleLink(bridge.id)} />
+            <button type="button" onClick={() => removeBridge(bridge.id)}>
+              {t('removeBridge')}
+            </button>
+          </div>
+        ))}
       {manual.map((bridge) => (
-        <div key={bridge.id} className="row">
-          <p className="note">{t('manualBridge')} ({bridge.x1.toFixed(0)}, {bridge.y1.toFixed(0)}) → ({bridge.x2.toFixed(0)}, {bridge.y2.toFixed(0)})</p>
-          <button type="button" onClick={() => removeManualBridge(bridge.id)}>{t('removeBridge')}</button>
+        <div
+          key={bridge.id}
+          className="row"
+          onClick={() => useProject.getState().selectBridge(bridge.id)}
+        >
+          <p className="note">
+            {t('manualBridge')} ({bridge.x1.toFixed(0)}, {bridge.y1.toFixed(0)}) → ({bridge.x2.toFixed(0)}, {bridge.y2.toFixed(0)})
+          </p>
+          <button type="button" onClick={() => removeBridge(bridge.id)}>
+            {t('removeBridge')}
+          </button>
         </div>
       ))}
       <ManualBridge onAdd={addManualBridge} />

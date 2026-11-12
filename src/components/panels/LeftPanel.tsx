@@ -1,12 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useT } from '../../i18n/useT';
 import { useProject } from '../../state/store';
 import { SliderField } from '../controls/SliderField';
+import { CompletaStrip } from './CompletaStrip';
 import { DesignPanel } from './DesignPanel';
 import { ExportPanel } from './ExportPanel';
 import { ManufactureIssues } from './ManufactureIssues';
 import { NeonChannelPanel } from './NeonChannelPanel';
+import { PoseControls } from './PoseControls';
 import { ProfilePanel } from './ProfilePanel';
+
+const UI_MODE_KEY = 'neonmatik-ui-mode';
 
 /** SignFlex-like left rail: Simple/Full → Design → Size → Neon channel → Export. */
 export function LeftPanel() {
@@ -15,7 +19,22 @@ export function LeftPanel() {
   const drawing = useProject((state) => state.drawing);
   const scale = useProject((state) => state.pathOptions.scale);
   const patchPath = useProject((state) => state.patchPath);
-  const [mode, setMode] = useState<'simple' | 'full'>('simple');
+  const [mode, setMode] = useState<'simple' | 'full'>(() => {
+    try {
+      const saved = localStorage.getItem(UI_MODE_KEY);
+      return saved === 'full' ? 'full' : 'simple';
+    } catch {
+      return 'simple';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(UI_MODE_KEY, mode);
+    } catch {
+      /* ignore */
+    }
+  }, [mode]);
 
   const designWidth = drawing && drawing.width > 0.01 ? drawing.width * scale : 0;
 
@@ -32,6 +51,7 @@ export function LeftPanel() {
         </div>
       </div>
       <div className="panel-body panel-body-sf">
+        {mode === 'full' && <CompletaStrip />}
         <DesignPanel mode={mode} />
 
         <section className="sf-block">
@@ -52,6 +72,7 @@ export function LeftPanel() {
         </section>
 
         <NeonChannelPanel />
+        <PoseControls />
         <ManufactureIssues />
 
         {mode === 'full' && stage !== 'manufacture' && (

@@ -3,14 +3,27 @@ import { add2, cross2, dist2, dot2, ensureWinding, mul2, norm2, right2, sub2, ty
 
 const SCALE = 1000;
 
+/** Drop duplicates / micro-segments without flattening intentional bends. */
+export function cleanupPolyline(points: Vec2[], closed: boolean, minSeg = 0.02): Vec2[] {
+  if (points.length < 2) return points.map((p) => ({ ...p }));
+  const cleaned: Vec2[] = [];
+  for (const p of points) {
+    if (!cleaned.length || dist2(cleaned[cleaned.length - 1], p) > minSeg) cleaned.push({ ...p });
+  }
+  if (closed && cleaned.length > 2 && dist2(cleaned[0], cleaned[cleaned.length - 1]) < minSeg) cleaned.pop();
+  return cleaned.length >= (closed ? 3 : 2) ? cleaned : points.map((p) => ({ ...p }));
+}
+
 /**
- * Collapse near-collinear outline vertices so Manifold extrude keeps long planar walls
- * instead of a dense faceted mesh.
+ * Collapse near-collinear outline vertices so Manifold extrude keeps long planar walls.
+ * Curve-preserving: small eps keeps round Clipper arcs; larger eps flattens noise.
  */
 export function simplifyPolyline(points: Vec2[], closed: boolean, eps = 0.04): Vec2[] {
   if (points.length < 3) return points.map((p) => ({ ...p }));
   const out: Vec2[] = [];
   const n = points.length;
+  // Tighter angular gate when eps is small (post-offset round arcs).
+  const crossGate = eps <= 0.025 ? 0.008 : 0.015;
   const keep = (i: number) => {
     const prev = points[(i - 1 + n) % n];
     const curr = points[i];
@@ -22,44 +35,67 @@ export function simplifyPolyline(points: Vec2[], closed: boolean, eps = 0.04): V
     const lbc = Math.hypot(bc.x, bc.y) || 1;
     const cross = Math.abs(cross2(ab, bc)) / (lab * lbc);
     const midDist = Math.abs(cross2(sub2(next, prev), sub2(curr, prev))) / (dist2(prev, next) || 1);
-    return cross > 0.015 || midDist > eps;
+    return cross > crossGate || midDist > eps;
   };
   for (let i = 0; i < n; i++) {
     if (keep(i)) out.push({ ...points[i] });
   }
   if (out.length < (closed ? 3 : 2)) return points.map((p) => ({ ...p }));
-  // Drop consecutive duplicates after collapse.
   const cleaned: Vec2[] = [];
+  const dedupe = Math.min(0.02, Math.max(0.008, eps * 0.6));
   for (const p of out) {
-    if (!cleaned.length || dist2(cleaned[cleaned.length - 1], p) > 0.02) cleaned.push(p);
+    if (!cleaned.length || dist2(cleaned[cleaned.length - 1], p) > dedupe) cleaned.push(p);
   }
-  if (closed && cleaned.length > 2 && dist2(cleaned[0], cleaned[cleaned.length - 1]) < 0.02) cleaned.pop();
+  if (closed && cleaned.length > 2 && dist2(cleaned[0], cleaned[cleaned.length - 1]) < dedupe) cleaned.pop();
   return cleaned.length >= (closed ? 3 : 2) ? cleaned : points.map((p) => ({ ...p }));
 }
 
+export type OffsetEndCap = 'round' | 'butt' | 'bevel';
+export type OffsetJoin = 'round' | 'miter';
+
+function clipperEndType(closed: boolean, endCap: OffsetEndCap): number {
+  if (closed) return ClipperLib.EndType.etClosedLine;
+  if (endCap === 'butt') return ClipperLib.EndType.etOpenButt;
+  if (endCap === 'bevel') return ClipperLib.EndType.etOpenSquare;
+  return ClipperLib.EndType.etOpenRound;
+}
+
 /**
- * SignFlex-style channel footprint: miter joins keep vertical walls clean and
- * “dümdüz” along straights; round ends match NeonFlex tube tips.
+ * SignFlex-style channel footprint: round joins keep outer/inner walls smooth;
+ * open ends follow remate style (round / butt / square). Straights stay planar
+ * via light post-simplify that only collapses near-collinear runs.
  */
-export function offsetStroke(points: Vec2[], radius: number, closed: boolean): Vec2[][] {
+export function offsetStroke(
+  points: Vec2[],
+  radius: number,
+  closed: boolean,
+  endCap: OffsetEndCap = 'round',
+  join: OffsetJoin = 'round',
+): Vec2[][] {
   if (points.length < 2 || radius <= 0.05) return [];
-  const cleaned = simplifyPolyline(points, closed, 0.035);
+  // Mild cleanup only — do not flatten intentional bends before offset.
+  const cleaned = cleanupPolyline(points, closed, 0.02);
+  // Near-closed opens (split heart/O tip) must not get round caps on both ends —
+  // overlapping remates look like a crooked seam at the cut.
+  const endGap =
+    !closed && cleaned.length >= 2 ? dist2(cleaned[0], cleaned[cleaned.length - 1]) : Infinity;
+  const treatClosed = closed || endGap <= Math.max(0.8, radius * 1.25);
   const path = cleaned.map((point) => ({ X: Math.round(point.x * SCALE), Y: Math.round(point.y * SCALE) }));
-  // MiterLimit 2.5 → sharp but not runaway spikes; tighter arcTol for round open ends.
-  const offset = new ClipperLib.ClipperOffset(2.5, 0.12 * SCALE);
-  offset.AddPath(
-    path,
-    ClipperLib.JoinType.jtMiter,
-    closed ? ClipperLib.EndType.etClosedLine : ClipperLib.EndType.etOpenRound,
-  );
+  // arcTol ≈ 0.015 mm chord → smooth remates / fillets in the viewport.
+  const arcTol = (join === 'round' ? 0.015 : 0.08) * SCALE;
+  const miterLimit = join === 'miter' ? 2.5 : 2;
+  const offset = new ClipperLib.ClipperOffset(miterLimit, arcTol);
+  const joinType = join === 'miter' ? ClipperLib.JoinType.jtMiter : ClipperLib.JoinType.jtRound;
+  offset.AddPath(path, joinType, clipperEndType(treatClosed, treatClosed ? 'round' : endCap));
   const solution: { X: number; Y: number }[][] = [];
   offset.Execute(solution, radius * SCALE);
   return solution
-    .map((poly) => simplifyPolyline(
-      poly.map((point) => ({ x: point.X / SCALE, y: point.Y / SCALE })),
-      true,
-      0.045,
-    ))
+    .map((poly) => {
+      const pts = poly.map((point) => ({ x: point.X / SCALE, y: point.Y / SCALE }));
+      // Round joins: only strip duplicates — do not flatten Clipper arcs.
+      // Miter: collapse near-collinear runs for planar CAD walls.
+      return join === 'round' ? cleanupPolyline(pts, true, 0.012) : simplifyPolyline(pts, true, 0.04);
+    })
     .filter((poly) => poly.length >= 3);
 }
 

@@ -1,11 +1,18 @@
 export type GenerationId = 1 | 2 | 3;
 export type FitName = 'tight' | 'standard' | 'loose' | 'custom';
-export type CoverMode = 'none' | 'internal' | 'external' | 'walled';
+export type CoverMode = 'none' | 'internal' | 'external' | 'walled' | 'rear';
 export type TunnelShape = 'circle' | 'rect';
 export type LipShape = 'none' | 'rect' | 'wedge' | 'bead';
 export type TopStyle = 'open' | 'slot';
 export type MountKind = 'hole' | 'countersink' | 'keyhole' | 'tab' | 'hanging';
 export type ChannelFinish = 'matte' | 'satin' | 'clear';
+/** Plan-view open-path remate (SignFlex end style). */
+export type EndCapStyle = 'round' | 'butt' | 'bevel';
+/** Channel wall cross-section style. */
+export type WallProfile = 'straight' | 'rounded' | 'bevel' | 'taper';
+/** Viewport presentation extras for Completa shell. */
+export type ViewLayoutMode = '3d' | '2d' | 'cotas';
+export type BedMode = 'modelo' | 'bed';
 
 export interface Gen1Params {
   neonWidth: number;
@@ -27,6 +34,8 @@ export interface Gen1Params {
   baseMargin: number;
   /** Height of the bed flange under the channel floor (SignFlex “altura base”). */
   baseHeight: number;
+  endCap?: EndCapStyle;
+  wallProfile?: WallProfile;
 }
 
 export interface Gen2Params {
@@ -58,6 +67,8 @@ export interface Gen2Params {
   baseHeight: number;
   /** Center-to-center LED chip pitch along the strip (visual Gen2 only). */
   ledPitch: number;
+  endCap?: EndCapStyle;
+  wallProfile?: WallProfile;
 }
 
 export interface Gen3Params {
@@ -101,6 +112,14 @@ export interface ManualBridge {
   y2: number;
 }
 
+/** User-dragged placement for a suggested (or manual) bridge bar. */
+export interface BridgePlacement {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
 export interface Manufacturing {
   cover: {
     mode: CoverMode;
@@ -123,10 +142,16 @@ export interface Manufacturing {
   bridges: {
     enabledIds: string[];
     manual: ManualBridge[];
+    /** Dragged endpoint overrides keyed by suggested/manual bridge id. */
+    placements: Record<string, BridgePlacement>;
+    /** Suggested bars the user deleted (hidden until design changes). */
+    dismissedIds: string[];
     width: number;
     thickness: number;
     elevation: number;
     maxGap: number;
+    /** Click two points in the viewport to place a connecting bar. */
+    placing: boolean;
   };
   mounts: Mount[];
   mountDefaults: {
@@ -158,7 +183,17 @@ export interface Manufacturing {
     laborHours: number;
     laborRate: number;
     currency: string;
+    /** Gross margin applied on top of materials + labor (0–1). */
+    marginPercent: number;
+    shipping: number;
+    coverPerPart: number;
   };
+  /** When true, mounts/bridges scale with pathOptions.scale. */
+  scaleAccessories: boolean;
+  /** Rectangular separator pins on split faces (in addition to keys). */
+  separatorPins: boolean;
+  /** Paint each path with a distinct channel color (visual / BOM). */
+  paintByPath: boolean;
   fdm: {
     nozzleDiameter: number;
     layerHeight: number;
@@ -189,11 +224,23 @@ export interface Appearance {
   projection: 'perspective' | 'ortho';
   view: 'top' | 'front' | 'back' | 'side' | 'iso';
   fitNonce: number;
+  /** Bump to capture a PNG of the 3D viewport and download it. */
+  screenshotNonce: number;
   background: 'studio' | 'wall' | 'black' | 'grid';
   showWall: boolean;
   /** Product photo / assembly / exploded presentation of the same CAD. */
   presentation: PresentationMode;
   surfaceMode: SurfaceMode;
+  /** 3D solid / plan 2D / dimension overlay. */
+  viewLayout: ViewLayoutMode;
+  /** Modelo (design space) vs printer bed packing. */
+  bedMode: BedMode;
+  /** Show tight-bend markers on the design layer. */
+  showBendMarkers: boolean;
+  /** Softer opacity on covers / mount holes for inspection. */
+  transparentHoles: boolean;
+  /** Optional per-path NeonFlex colors (path id → hex). Fallback is appearance.led. */
+  pathColors: Record<string, string>;
   show: {
     design: boolean;
     channel: boolean;
@@ -226,14 +273,21 @@ export interface PathOptions {
   scale: number;
   offsetX: number;
   offsetY: number;
+  /** Lift the whole sign along print Z (mm). Preview + exported solids. */
+  offsetZ: number;
   rotationDeg: number;
   /** Split closed loops (O / 0) into two open arcs for end-feed NeonFlex. */
   splitClosed: boolean;
   /**
-   * How many parallel NeonFlex centerlines to emit from each source path (1–5).
-   * Spacing uses channel outer width + air gap. Default 1 = single tube.
+   * Extra NeonFlex centerlines inward of the source path (0–3).
+   * Spacing uses channel outer width + air gap. 0 + outer 0 = single tube.
    */
-  parallelPasses: number;
+  parallelInner: number;
+  /**
+   * Extra NeonFlex centerlines outward of the source path (0–3).
+   * Source centerline is always kept when either side is > 0.
+   */
+  parallelOuter: number;
 }
 
 export interface SavedProfile {
@@ -343,6 +397,8 @@ export function defaultGen1(): Gen1Params {
     // SignFlex default flange (margen / altura).
     baseMargin: 8,
     baseHeight: 3,
+    endCap: 'round',
+    wallProfile: 'straight',
   };
 }
 
@@ -373,6 +429,8 @@ export function defaultGen2(): Gen2Params {
     baseMargin: 8,
     baseHeight: 3,
     ledPitch: 16.7,
+    endCap: 'round',
+    wallProfile: 'straight',
   };
 }
 
@@ -414,7 +472,17 @@ export function defaultManufacturing(): Manufacturing {
       entries: true,
       linkIds: [],
     },
-    bridges: { enabledIds: [], manual: [], width: 4, thickness: 2, elevation: 0, maxGap: 22 },
+    bridges: {
+      enabledIds: [],
+      manual: [],
+      placements: {},
+      dismissedIds: [],
+      width: 4,
+      thickness: 2,
+      elevation: 0,
+      maxGap: 45,
+      placing: false,
+    },
     mounts: [],
     mountDefaults: {
       kind: 'hole',
@@ -445,12 +513,18 @@ export function defaultManufacturing(): Manufacturing {
       laborHours: 0.5,
       laborRate: 25,
       currency: 'USD',
+      marginPercent: 0.25,
+      shipping: 0,
+      coverPerPart: 2.5,
     },
     fdm: {
       nozzleDiameter: 0.4,
       layerHeight: 0.2,
       minWallThickness: 0.8,
     },
+    scaleAccessories: true,
+    separatorPins: false,
+    paintByPath: false,
   };
 }
 
@@ -471,12 +545,18 @@ export function defaultAppearance(): Appearance {
     sectionAxis: 'y',
     sectionPos: 0.55,
     fitNonce: 0,
+    screenshotNonce: 0,
     background: 'studio',
     showWall: false,
     projection: 'perspective',
     view: 'iso',
     presentation: 'product',
     surfaceMode: 'cad',
+    viewLayout: '3d',
+    bedMode: 'modelo',
+    showBendMarkers: true,
+    transparentHoles: false,
+    pathColors: {},
     show: {
       design: false,
       channel: true,
@@ -561,19 +641,46 @@ export function appearanceForPresentation(mode: PresentationMode, current: Appea
 
 export function defaultPathOptions(): PathOptions {
   return {
-    // Tighter SVG chord error → cleaner CAD walls on curves.
-    resolution: 0.35,
+    // Chord error for Bézier/arc flatten — keep low so viewport walls aren’t polygonal.
+    resolution: 0.12,
     cornerRadius: 2,
     cleanup: true,
-    minSegment: 0.35,
+    minSegment: 0.12,
     includeFilled: false,
     // Default NeonFlex/LED strip bend floor (override with product datasheet).
     minBendRadius: 10,
     scale: 1,
     offsetX: 0,
     offsetY: 0,
+    offsetZ: 0,
     rotationDeg: 0,
     splitClosed: true,
-    parallelPasses: 1,
+    parallelInner: 0,
+    parallelOuter: 0,
   };
+}
+
+/** Migrate legacy `parallelPasses` (1–5 centered) into inner/outer counts. */
+export function migrateParallelSides(opts: {
+  parallelInner?: number;
+  parallelOuter?: number;
+  parallelPasses?: number;
+}): { parallelInner: number; parallelOuter: number } {
+  const clampSide = (n: unknown) => {
+    if (!Number.isFinite(n)) return null;
+    return Math.max(0, Math.min(3, Math.round(n as number)));
+  };
+  const inner = clampSide(opts.parallelInner);
+  const outer = clampSide(opts.parallelOuter);
+  if (inner != null || outer != null) {
+    return { parallelInner: inner ?? 0, parallelOuter: outer ?? 0 };
+  }
+  const passes = Number.isFinite(opts.parallelPasses)
+    ? Math.max(1, Math.min(5, Math.round(opts.parallelPasses as number)))
+    : 1;
+  if (passes <= 1) return { parallelInner: 0, parallelOuter: 0 };
+  // Odd counts were centered (3→1+1, 5→2+2). Even 2/4 → balanced sides + center.
+  const each = Math.floor((passes - 1) / 2);
+  const rem = (passes - 1) % 2;
+  return { parallelInner: each + rem, parallelOuter: each };
 }

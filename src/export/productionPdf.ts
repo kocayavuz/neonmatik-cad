@@ -11,6 +11,11 @@ export function buildProductionPdf(args: {
     led: number;
     filament: number;
     screws: number;
+    cover: number;
+    labor: number;
+    shipping: number;
+    subtotal: number;
+    margin: number;
     powerW: number;
     total: number;
   };
@@ -46,8 +51,12 @@ export function buildProductionPdf(args: {
     `LED strip material: ${fmt(costs.led)}`,
     `Filament (by CAD mass): ${fmt(costs.filament)}`,
     `Screws: ${fmt(costs.screws)}`,
+    `Cover parts: ${fmt(costs.cover)}`,
+    `Labor: ${fmt(costs.labor)}`,
+    `Margin: ${fmt(costs.margin)}`,
+    `Shipping: ${fmt(costs.shipping)}`,
     `Estimated LED load: ${costs.powerW.toFixed(1)} W (from your W/m setting)`,
-    `Materials subtotal: ${fmt(costs.total)}`,
+    `Quote total: ${fmt(costs.total)}`,
     '',
     '— Assembly notes —',
     '1. Print channel parts flat on the bed (opening up).',
@@ -111,14 +120,42 @@ function escapePdf(text: string): string {
 export function estimateCosts(
   material: BuildResult['material'],
   manufacturing: Manufacturing,
-): { neon: number; led: number; filament: number; screws: number; powerW: number; total: number } {
+): {
+  neon: number;
+  led: number;
+  filament: number;
+  screws: number;
+  cover: number;
+  labor: number;
+  shipping: number;
+  subtotal: number;
+  margin: number;
+  powerW: number;
+  total: number;
+} {
   const c = manufacturing.costing;
   const neon = (material.neonMm / 1000) * c.neonPerMeter;
   const led = (material.ledMm / 1000) * c.ledPerMeter;
   const filament = material.massG * c.filamentPerGram;
   const screws = material.screws * c.screwUnit;
+  const cover = material.sections * (c.coverPerPart ?? 0);
   const lengthM = Math.max(material.neonMm, material.ledMm, material.centerlineMm) / 1000;
   const powerW = lengthM * c.wattsPerMeter;
   const labor = c.laborHours * c.laborRate;
-  return { neon, led, filament, screws, powerW, total: neon + led + filament + screws + labor };
+  const shipping = c.shipping ?? 0;
+  const subtotal = neon + led + filament + screws + cover + labor;
+  const margin = subtotal * Math.max(0, c.marginPercent ?? 0);
+  return {
+    neon,
+    led,
+    filament,
+    screws,
+    cover,
+    labor,
+    shipping,
+    subtotal,
+    margin,
+    powerW,
+    total: subtotal + margin + shipping,
+  };
 }

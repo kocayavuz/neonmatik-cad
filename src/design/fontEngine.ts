@@ -161,7 +161,7 @@ function polylineToPath(points: Vec2[]): string {
 
 /** Flatten opentype path → closed contours, then erode to approximate stroke centerlines. */
 function glyphPathToCenterlines(path: OtPath, sizeMm: number): Vec2[][] {
-  const contours = pathToContours(path, Math.max(0.25, sizeMm * 0.008));
+  const contours = pathToContours(path, Math.max(0.06, sizeMm * 0.0015));
   if (!contours.length) return [];
   const half = estimateStrokeHalfWidth(contours, sizeMm);
   const filled = unionContours(contours);
@@ -205,7 +205,7 @@ function pathToContours(path: OtPath, flatness: number): Vec2[][] {
     } else if (cmd.type === 'Q') {
       const x1 = cmd.x1 ?? cx;
       const y1 = cmd.y1 ?? cy;
-      const steps = Math.max(2, Math.ceil(4 / Math.max(0.15, flatness)));
+      const steps = Math.max(4, Math.ceil(10 / Math.max(0.08, flatness)));
       for (let i = 1; i <= steps; i++) {
         const t = i / steps;
         current.push(quadPoint(cx, cy, x1, y1, cmd.x, cmd.y, t));
@@ -217,7 +217,7 @@ function pathToContours(path: OtPath, flatness: number): Vec2[][] {
       const y1 = cmd.y1 ?? cy;
       const x2 = cmd.x2 ?? cmd.x;
       const y2 = cmd.y2 ?? cmd.y;
-      const steps = Math.max(3, Math.ceil(6 / Math.max(0.15, flatness)));
+      const steps = Math.max(6, Math.ceil(14 / Math.max(0.08, flatness)));
       for (let i = 1; i <= steps; i++) {
         const t = i / steps;
         current.push(cubicPoint(cx, cy, x1, y1, x2, y2, cmd.x, cmd.y, t));
@@ -263,9 +263,9 @@ function dedupeClosed(points: Vec2[]): Vec2[] {
   const out: Vec2[] = [];
   for (const point of points) {
     const last = out[out.length - 1];
-    if (!last || dist2(last, point) > 0.08) out.push(point);
+    if (!last || dist2(last, point) > 0.04) out.push(point);
   }
-  if (out.length >= 2 && dist2(out[0], out[out.length - 1]) < 0.12) out.pop();
+  if (out.length >= 2 && dist2(out[0], out[out.length - 1]) < 0.06) out.pop();
   return out;
 }
 
@@ -316,9 +316,9 @@ function unionContours(contours: Vec2[][]): Vec2[][] {
 
 function offsetPolygons(polys: Vec2[][], delta: number): Vec2[][] {
   if (!polys.length || Math.abs(delta) < 0.05) return polys;
-  const offset = new ClipperLib.ClipperOffset(2.5, 0.25 * SCALE);
+  const offset = new ClipperLib.ClipperOffset(2, 0.04 * SCALE);
   for (const poly of polys) {
-    offset.AddPath(toClipper(poly), ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon);
+    offset.AddPath(toClipper(poly), ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
   }
   const solution: { X: number; Y: number }[][] = [];
   offset.Execute(solution, delta * SCALE);
@@ -400,7 +400,7 @@ function dedupeOpen(points: Vec2[]): Vec2[] {
   const out: Vec2[] = [];
   for (const point of points) {
     const last = out[out.length - 1];
-    if (!last || dist2(last, point) > 0.12) out.push(point);
+    if (!last || dist2(last, point) > 0.05) out.push(point);
   }
   return out;
 }

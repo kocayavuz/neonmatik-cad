@@ -1,4 +1,4 @@
-import type { Gen1Params, Gen2Params, Gen3Params, GenerationId, LipShape } from '../../types/project';
+import type { Gen1Params, Gen2Params, Gen3Params, GenerationId, LipShape, WallProfile } from '../../types/project';
 
 export interface ProfilePoint {
   y: number;
@@ -58,6 +58,50 @@ function clamp(value: number, min: number, max: number): number {
 function pushUnique(points: ProfilePoint[], point: ProfilePoint) {
   const last = points[points.length - 1];
   if (!last || Math.hypot(last.y - point.y, last.z - point.z) > 0.02) points.push(point);
+}
+
+/** Shape outer wall tops for rounded / bevel / taper profiles (straight = no-op). */
+function applyWallProfile(
+  points: ProfilePoint[],
+  profile: WallProfile,
+  oh: number,
+  height: number,
+  wall: number,
+): ProfilePoint[] {
+  if (profile === 'straight' || points.length < 4) return points;
+  const chamfer = Math.min(wall * 0.55, 1.2);
+  const taperIn = Math.min(wall * 0.35, 0.9);
+  const round = Math.min(wall * 0.45, 1.0);
+  const out: ProfilePoint[] = [];
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    // Outer top corners (±oh, height): shape by profile.
+    const atOuterTop = Math.abs(Math.abs(p.y) - oh) < 0.08 && Math.abs(p.z - height) < 0.08;
+    if (!atOuterTop) {
+      out.push(p);
+      continue;
+    }
+    const sign = p.y >= 0 ? 1 : -1;
+    if (profile === 'bevel') {
+      out.push({ y: sign * (oh - chamfer), z: height });
+      out.push({ y: sign * oh, z: height - chamfer });
+    } else if (profile === 'taper') {
+      out.push({ y: sign * (oh - taperIn), z: height });
+    } else if (profile === 'rounded') {
+      const steps = 4;
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const a = (Math.PI / 2) * t;
+        out.push({
+          y: sign * (oh - round + Math.cos(a) * round),
+          z: height - round + Math.sin(a) * round,
+        });
+      }
+    } else {
+      out.push(p);
+    }
+  }
+  return out;
 }
 
 export function buildSection(generation: GenerationId, gen1: Gen1Params, gen2: Gen2Params, gen3: Gen3Params): Section {
@@ -127,7 +171,8 @@ function sectionGen1(p: Gen1Params): Section {
     pushUnique(points, { y: -oh, z: baseH });
     pushUnique(points, { y: -bh, z: baseH });
   }
-  const loops = [points];
+  const shaped = applyWallProfile(points, p.wallProfile ?? 'straight', oh, height, wall);
+  const loops = [shaped];
   if (!p.openTop) {
     loops.push([
       { y: ih, z: floorZ },
@@ -241,13 +286,14 @@ function sectionGen2(p: Gen2Params): Section {
     pushUnique(points, { y: -oh, z: baseH });
     pushUnique(points, { y: -bh, z: baseH });
   }
+  const shaped = applyWallProfile(points, p.wallProfile ?? 'straight', oh, height, wall);
   const fitClear = Math.max(0.12, Math.min(0.35, extra || 0.2));
   const ledH = Math.min(p.ledThickness, Math.max(0.4, depth - 0.5));
   // Preview may sit proud of the cavity (visual NeonFlex face); STL channel is unchanged.
   const diffuserH = Math.max(0.8, p.diffuserHeight);
   return {
     generation: 2,
-    loops: [points],
+    loops: [shaped],
     nominal: {
       innerWidth: inner,
       outerWidth: outer,

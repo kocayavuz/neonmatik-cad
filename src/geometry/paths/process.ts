@@ -1,5 +1,19 @@
 import { offsetCurve } from '../channel/offset';
-import { add2, cross2, dist2, dot2, mul2, norm2, pathSelfIntersects, pathsIntersect, polylineLength, sub2, type Vec2 } from '../math';
+import {
+  add2,
+  cross2,
+  dist2,
+  dot2,
+  lerp2,
+  mul2,
+  norm2,
+  pathSelfIntersects,
+  pathsIntersect,
+  pointInPoly,
+  polylineLength,
+  sub2,
+  type Vec2,
+} from '../math';
 import { parseSvg, type ParsedPath, type SvgWarning } from '../svg/parseSvg';
 
 export interface CenterPath {
@@ -17,10 +31,34 @@ export function parallelOffsets(passes: number, spacing: number): number[] {
   return Array.from({ length: n }, (_, i) => (i - half) * d);
 }
 
-/** Expand each centerline into N parallel copies spaced by `spacing` (outer width + air gap). */
-export function expandParallelPasses(paths: CenterPath[], passes: number, spacing: number): CenterPath[] {
-  const offsets = parallelOffsets(passes, spacing);
-  if (offsets.length === 1 && Math.abs(offsets[0]) < 1e-9) return paths;
+/**
+ * Lateral offsets for independent inner (−) / outer (+) parallel counts.
+ * Source centerline (0) is always kept; 0/0 → single tube.
+ */
+export function parallelOffsetsSides(inner: number, outer: number, spacing: number): number[] {
+  const inn = Math.max(0, Math.min(3, Math.round(inner) || 0));
+  const out = Math.max(0, Math.min(3, Math.round(outer) || 0));
+  const d = Math.max(0.5, spacing);
+  if (inn === 0 && out === 0) return [0];
+  const offsets: number[] = [];
+  for (let i = inn; i >= 1; i--) offsets.push(-i * d);
+  offsets.push(0);
+  for (let j = 1; j <= out; j++) offsets.push(j * d);
+  return offsets;
+}
+
+/** Expand each centerline into parallel copies spaced by `spacing` (outer width + air gap). */
+export function expandParallelPasses(
+  paths: CenterPath[],
+  passesOrInner: number,
+  spacing: number,
+  outer?: number,
+): CenterPath[] {
+  const offsets =
+    outer == null
+      ? parallelOffsets(passesOrInner, spacing)
+      : parallelOffsetsSides(passesOrInner, outer, spacing);
+  if (offsets.length === 1 && Math.abs(offsets[0]!) < 1e-9) return paths;
   const out: CenterPath[] = [];
   for (const path of paths) {
     offsets.forEach((distance, index) => {
@@ -98,7 +136,8 @@ function densifyPolyline(points: Vec2[], closed: boolean, maxSegCurve: number): 
     const a = points[i];
     const b = points[(i + 1) % n];
     out.push({ ...a });
-    const curved = turnAt(i) > 0.12 || turnAt((i + 1) % n) > 0.12;
+    // Low turn gate so gentle arcs (O / S / heart lobes) densify before Clipper offset.
+    const curved = turnAt(i) > 0.03 || turnAt((i + 1) % n) > 0.03;
     if (!curved) continue;
     const len = dist2(a, b);
     const steps = Math.max(1, Math.ceil(len / maxSegCurve));
@@ -152,9 +191,137 @@ function pathsShareEndpoint(a: Vec2[], b: Vec2[], tol: number): boolean {
   return false;
 }
 
+/** `path-3-p1` and `path-3-p2` are intentional parallel NeonFlex siblings. */
+export function areParallelPassSiblings(idA: string, idB: string): boolean {
+  const strip = (id: string) => id.replace(/-p\d+$/, '');
+  const a = strip(idA);
+  const b = strip(idB);
+  return a === b && /-p\d+$/.test(idA) && /-p\d+$/.test(idB);
+}
+
+function nearestDistToPath(point: Vec2, path: Vec2[]): number {
+  let best = Infinity;
+  for (const q of path) best = Math.min(best, dist2(point, q));
+  return best;
+}
+
+function resampleOpen(points: Vec2[], count: number): Vec2[] {
+  if (points.length < 2 || count < 2) return points.map((p) => ({ ...p }));
+  const total = polylineLength(points, false);
+  if (total < 0.2) return points.map((p) => ({ ...p }));
+  const out: Vec2[] = [{ ...points[0] }];
+  let traveled = 0;
+  let seg = 0;
+  for (let i = 1; i < count - 1; i++) {
+    const target = (total * i) / (count - 1);
+    while (seg < points.length - 1 && traveled + dist2(points[seg], points[seg + 1]) < target) {
+      traveled += dist2(points[seg], points[seg + 1]);
+      seg += 1;
+    }
+    if (seg >= points.length - 1) {
+      out.push({ ...points[points.length - 1] });
+      continue;
+    }
+    const span = dist2(points[seg], points[seg + 1]) || 1;
+    const t = (target - traveled) / span;
+    out.push(lerp2(points[seg], points[seg + 1], t));
+  }
+  out.push({ ...points[points.length - 1] });
+  return out;
+}
+
+/**
+ * Illustrator “outline stroke” / dual-contour Neon SVGs land as two near-parallel paths.
+ * Collapse each pair into a medial centerline so import starts as one tube.
+ */
+export function collapseStrokeOutlinePairs(paths: CenterPath[]): { paths: CenterPath[]; collapsed: number } {
+  if (paths.length < 2) return { paths, collapsed: 0 };
+  const used = new Set<number>();
+  const out: CenterPath[] = [];
+  let collapsed = 0;
+  for (let i = 0; i < paths.length; i++) {
+    if (used.has(i)) continue;
+    let partner = -1;
+    let bestScore = Infinity;
+    const a = paths[i];
+    // Only nested closed outlines → centerline. Open monoline letters must not pair
+    // (denser sampling made N/E-style neighbors look like parallel stroke edges).
+    if (!a.closed) {
+      out.push(a);
+      continue;
+    }
+    const lenA = polylineLength(a.points, a.closed);
+    for (let j = i + 1; j < paths.length; j++) {
+      if (used.has(j)) continue;
+      const b = paths[j];
+      if (!b.closed) continue;
+      const lenB = polylineLength(b.points, b.closed);
+      const ratio = lenA / Math.max(0.1, lenB);
+      if (ratio < 0.55 || ratio > 1.45) continue;
+      const aInB = pointInPoly(a.points[0], b.points);
+      const bInA = pointInPoly(b.points[0], a.points);
+      if (!aInB && !bInA) continue;
+      const step = Math.max(1, Math.floor(a.points.length / 48));
+      const sa = a.points.filter((_, idx) => idx % step === 0);
+      const dists: number[] = [];
+      for (const p of sa) dists.push(nearestDistToPath(p, b.points));
+      const mean = dists.reduce((s, d) => s + d, 0) / dists.length;
+      if (mean < 1.2 || mean > 28) continue;
+      const variance = dists.reduce((s, d) => s + (d - mean) ** 2, 0) / dists.length;
+      const cv = Math.sqrt(variance) / mean;
+      if (cv > 0.35) continue;
+      if (cv < bestScore) {
+        bestScore = cv;
+        partner = j;
+      }
+    }
+    if (partner < 0) {
+      out.push(a);
+      continue;
+    }
+    used.add(i);
+    used.add(partner);
+    const b = paths[partner];
+    // Sample by length (~0.5 mm) so collapsed open outlines stay smooth in the viewport.
+    const len = Math.max(polylineLength(a.points, a.closed), polylineLength(b.points, b.closed));
+    const n = Math.max(24, Math.min(256, Math.max(a.points.length, b.points.length, Math.ceil(len / 0.5))));
+    const sa = a.closed ? a.points : resampleOpen(a.points, n);
+    const mid: Vec2[] = [];
+    for (const p of sa) {
+      let best = b.points[0];
+      let bestD = Infinity;
+      for (const q of b.points) {
+        const d = dist2(p, q);
+        if (d < bestD) {
+          bestD = d;
+          best = q;
+        }
+      }
+      mid.push({ x: (p.x + best.x) / 2, y: (p.y + best.y) / 2 });
+    }
+    if (mid.length >= 2) {
+      out.push({ id: `${a.id}-center`, closed: a.closed, points: mid });
+      collapsed += 1;
+    } else {
+      out.push(a);
+      used.delete(partner);
+    }
+  }
+  return { paths: out.length ? out : paths, collapsed };
+}
+
 export function filletPolyline(points: Vec2[], radius: number, closed: boolean): { points: Vec2[]; skipped: number } {
   if (radius <= 0.05 || points.length < 3) return { points: points.map((point) => ({ ...point })), skipped: 0 };
   const n = points.length;
+  const turnAt = (i: number) => {
+    if (!closed && (i <= 0 || i >= n - 1)) return 0;
+    const a = points[(i - 1 + n) % n];
+    const b = points[i];
+    const c = points[(i + 1) % n];
+    const ab = norm2(sub2(b, a));
+    const bc = norm2(sub2(c, b));
+    return Math.atan2(cross2(ab, bc), dot2(ab, bc));
+  };
   const out: Vec2[] = [];
   let skipped = 0;
   if (!closed) out.push({ ...points[0] });
@@ -165,9 +332,23 @@ export function filletPolyline(points: Vec2[], radius: number, closed: boolean):
     const next = points[(i + 1) % n];
     const incoming = norm2(sub2(curr, prev));
     const outgoing = norm2(sub2(next, curr));
-    const turn = Math.atan2(cross2(incoming, outgoing), dot2(incoming, outgoing));
+    const turn = turnAt(i);
     const mag = Math.abs(turn);
-    if (mag < 0.08) {
+    // Only true corners (letters). Skip gentle polyline bends on hearts/curves —
+    // filleting those with a large radius cuts flat "dents" into lobes.
+    if (mag < 0.55) {
+      out.push({ ...curr });
+      continue;
+    }
+    const prevTurn = turnAt((i - 1 + n) % n);
+    const nextTurn = turnAt((i + 1) % n);
+    if (
+      Math.abs(prevTurn) > 0.12 &&
+      Math.abs(nextTurn) > 0.12 &&
+      Math.sign(prevTurn) === Math.sign(turn) &&
+      Math.sign(nextTurn) === Math.sign(turn)
+    ) {
+      // Continuous same-sign curvature → part of a sampled arc, not a letter corner.
       out.push({ ...curr });
       continue;
     }
@@ -188,7 +369,6 @@ export function filletPolyline(points: Vec2[], radius: number, closed: boolean):
     let delta = a1 - a0;
     if (left && delta < 0) delta += Math.PI * 2;
     if (!left && delta > 0) delta -= Math.PI * 2;
-    // Chord-error sampling (~0.12 mm) instead of fixed ~10° — cleaner CAD arcs.
     const chord = Math.max(0.08, Math.min(0.25, radius * 0.08));
     const stepAng = Math.max(0.04, 2 * Math.acos(Math.max(-1, Math.min(1, 1 - chord / Math.max(radius, 0.2)))));
     const steps = Math.max(4, Math.ceil(Math.abs(delta) / stepAng));
@@ -246,66 +426,106 @@ function bendRadius(a: Vec2, b: Vec2, c: Vec2): number {
 }
 
 export function suggestBridges(paths: CenterPath[], maxGap: number): BridgeSuggestion[] {
-  const ends: { path: number; end: 0 | 1; point: Vec2 }[] = [];
-  paths.forEach((path, index) => {
-    if (path.closed || path.points.length < 2) return;
-    ends.push({ path: index, end: 0, point: path.points[0] });
-    ends.push({ path: index, end: 1, point: path.points[path.points.length - 1] });
-  });
+  const gap = Math.max(40, maxGap);
   const found: BridgeSuggestion[] = [];
-  for (let i = 0; i < ends.length; i++) {
-    for (let j = i + 1; j < ends.length; j++) {
-      if (ends[i].path === ends[j].path) continue;
-      const distance = dist2(ends[i].point, ends[j].point);
-      if (distance < 0.4 || distance > maxGap) continue;
-      const [a, b] = ends[i].path < ends[j].path ? [ends[i], ends[j]] : [ends[j], ends[i]];
+
+  // Closest sampled points between each path pair — works for open/closed glyphs.
+  for (let a = 0; a < paths.length; a++) {
+    for (let b = a + 1; b < paths.length; b++) {
+      const pa = paths[a]!;
+      const pb = paths[b]!;
+      if (pa.points.length < 2 || pb.points.length < 2) continue;
+      let best = {
+        distance: Infinity,
+        x1: 0,
+        y1: 0,
+        x2: 0,
+        y2: 0,
+        endA: 0 as 0 | 1,
+        endB: 0 as 0 | 1,
+      };
+      const stepA = Math.max(1, Math.floor(pa.points.length / 16));
+      const stepB = Math.max(1, Math.floor(pb.points.length / 16));
+      for (let i = 0; i < pa.points.length; i += stepA) {
+        const p = pa.points[i]!;
+        for (let j = 0; j < pb.points.length; j += stepB) {
+          const q = pb.points[j]!;
+          const d = dist2(p, q);
+          if (d < best.distance) {
+            best = {
+              distance: d,
+              x1: p.x,
+              y1: p.y,
+              x2: q.x,
+              y2: q.y,
+              endA: i < pa.points.length / 2 ? 0 : 1,
+              endB: j < pb.points.length / 2 ? 0 : 1,
+            };
+          }
+        }
+      }
+      if (best.distance < 0.5 || best.distance > gap) continue;
       found.push({
-        id: `p${a.path}e${a.end}-p${b.path}e${b.end}`,
-        pathA: a.path,
-        endA: a.end,
-        pathB: b.path,
-        endB: b.end,
-        x1: a.point.x,
-        y1: a.point.y,
-        x2: b.point.x,
-        y2: b.point.y,
-        distance,
+        id: `p${a}-p${b}`,
+        pathA: a,
+        endA: best.endA,
+        pathB: b,
+        endB: best.endB,
+        x1: best.x1,
+        y1: best.y1,
+        x2: best.x2,
+        y2: best.y2,
+        distance: best.distance,
       });
     }
   }
+
   found.sort((a, b) => a.distance - b.distance);
-  const used = new Set<string>();
+  // Keep the shortest bar per path so the picker stays readable.
+  const used = new Set<number>();
   return found.filter((item) => {
-    const ka = `${item.pathA}:${item.endA}`;
-    const kb = `${item.pathB}:${item.endB}`;
-    if (used.has(ka) || used.has(kb)) return false;
-    used.add(ka);
-    used.add(kb);
+    if (used.has(item.pathA) || used.has(item.pathB)) return false;
+    used.add(item.pathA);
+    used.add(item.pathB);
     return true;
   });
 }
 
+/**
+ * Open a closed loop at one feed cut so it stays a single NeonFlex tube.
+ * (Previously split into two diameter arcs — that bisected hearts and put
+ * round end-caps on the cleft, which looked crooked / lumpy.)
+ */
 function splitClosedPath(path: CenterPath): CenterPath[] {
   if (!path.closed || path.points.length < 4) return [path];
+  let cx = 0;
+  let cy = 0;
+  for (const p of path.points) {
+    cx += p.x;
+    cy += p.y;
+  }
+  cx /= path.points.length;
+  cy /= path.points.length;
+  // Prefer a sharp tip farthest from the centroid (heart bottom, letter extremity).
   let bestI = 0;
-  let bestJ = Math.floor(path.points.length / 2);
-  let bestD = -1;
-  for (let i = 0; i < path.points.length; i++) {
-    for (let j = i + 1; j < path.points.length; j++) {
-      const d = dist2(path.points[i], path.points[j]);
-      if (d > bestD) {
-        bestD = d;
-        bestI = i;
-        bestJ = j;
-      }
+  let bestScore = -Infinity;
+  const n = path.points.length;
+  for (let i = 0; i < n; i++) {
+    const prev = path.points[(i - 1 + n) % n];
+    const curr = path.points[i];
+    const next = path.points[(i + 1) % n];
+    const ab = norm2(sub2(curr, prev));
+    const bc = norm2(sub2(next, curr));
+    const turn = Math.abs(Math.atan2(cross2(ab, bc), dot2(ab, bc)));
+    const radial = dist2(curr, { x: cx, y: cy });
+    const score = radial + turn * 8;
+    if (score > bestScore) {
+      bestScore = score;
+      bestI = i;
     }
   }
-  const arcA = path.points.slice(bestI, bestJ + 1);
-  const arcB = [...path.points.slice(bestJ), ...path.points.slice(0, bestI + 1)];
-  const out: CenterPath[] = [];
-  if (arcA.length >= 2) out.push({ id: `${path.id}-a`, closed: false, points: arcA });
-  if (arcB.length >= 2) out.push({ id: `${path.id}-b`, closed: false, points: arcB });
-  return out.length ? out : [path];
+  const rotated = [...path.points.slice(bestI), ...path.points.slice(0, bestI)];
+  return [{ id: path.id, closed: false, points: rotated }];
 }
 
 export function prepareDrawing(
@@ -325,8 +545,12 @@ export function prepareDrawing(
     splitClosed?: boolean;
     /** Warn when separate paths are closer than this (channel outer width). */
     minChannelClearance?: number;
-    /** How many parallel NeonFlex centerlines per source path (1–5). */
+    /** @deprecated Prefer parallelInner / parallelOuter. */
     parallelPasses?: number;
+    /** Extra inward parallel NeonFlex centerlines (0–3). */
+    parallelInner?: number;
+    /** Extra outward parallel NeonFlex centerlines (0–3). */
+    parallelOuter?: number;
     /** Centerline-to-centerline spacing for parallel passes (mm). */
     parallelSpacing?: number;
   },
@@ -343,6 +567,14 @@ export function prepareDrawing(
     warnings.push({
       level: 'info',
       message: `Cleanup removed duplicate points and segments shorter than ${options.minSegment.toFixed(2)} mm. Corners were kept.`,
+    });
+  }
+  const collapsed = collapseStrokeOutlinePairs(paths);
+  paths = collapsed.paths;
+  if (collapsed.collapsed) {
+    warnings.push({
+      level: 'info',
+      message: `Collapsed ${collapsed.collapsed} stroke-outline pair${collapsed.collapsed === 1 ? '' : 's'} into NeonFlex centerline${collapsed.collapsed === 1 ? '' : 's'} (import starts as a single tube).`,
     });
   }
   paths = joinTouching(paths, 0.2);
@@ -372,9 +604,6 @@ export function prepareDrawing(
     }
   }
   paths = paths.filter((path) => path.points.length >= 2 && polylineLength(path.points, path.closed) > 0.2);
-  // Densify curves only — straights stay single edges for planar extruded walls.
-  const densifyMax = Math.max(1.2, Math.min(3.5, options.resolution * 4));
-  paths = paths.map((path) => ({ ...path, points: densifyPolyline(path.points, path.closed, densifyMax) }));
 
   const scale = Math.max(0.05, options.scale ?? 1);
   const rotation = ((options.rotationDeg ?? 0) * Math.PI) / 180;
@@ -410,6 +639,11 @@ export function prepareDrawing(
     }
   }
 
+  // Densify after scale so enlarged artwork doesn’t inherit coarse chords.
+  // Curves only — straights stay single edges for planar extruded walls.
+  const densifyMax = Math.max(0.35, Math.min(1.0, options.resolution * 2.5));
+  paths = paths.map((path) => ({ ...path, points: densifyPolyline(path.points, path.closed, densifyMax) }));
+
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -428,15 +662,55 @@ export function prepareDrawing(
     }
   }
 
-  const passes = Math.max(1, Math.min(5, Math.round(options.parallelPasses ?? 1) || 1));
   const spacing = Math.max(0.5, options.parallelSpacing ?? options.minChannelClearance ?? 10);
-  if (passes > 1) {
+  // Prefer explicit inner/outer; fall back to legacy centered parallelPasses.
+  let parallelInner = Math.max(0, Math.min(3, Math.round(options.parallelInner ?? 0) || 0));
+  let parallelOuter = Math.max(0, Math.min(3, Math.round(options.parallelOuter ?? 0) || 0));
+  if (
+    options.parallelInner == null &&
+    options.parallelOuter == null &&
+    options.parallelPasses != null
+  ) {
+    const passes = Math.max(1, Math.min(5, Math.round(options.parallelPasses) || 1));
+    if (passes <= 1) {
+      parallelInner = 0;
+      parallelOuter = 0;
+    } else {
+      const each = Math.floor((passes - 1) / 2);
+      const rem = (passes - 1) % 2;
+      parallelInner = each + rem;
+      parallelOuter = each;
+    }
+  }
+  if (parallelInner > 0 || parallelOuter > 0) {
     const before = paths.length;
-    paths = expandParallelPasses(paths, passes, spacing);
+    paths = expandParallelPasses(paths, parallelInner, spacing, parallelOuter);
     warnings.push({
       level: 'info',
-      message: `Expanded ${before} path${before === 1 ? '' : 's'} into ${passes} parallel NeonFlex pass${passes === 1 ? '' : 'es'} (${spacing.toFixed(1)} mm spacing).`,
+      message: `Expanded ${before} path${before === 1 ? '' : 's'} into inner ${parallelInner} / outer ${parallelOuter} parallel NeonFlex (${spacing.toFixed(1)} mm spacing).`,
     });
+    // Bounds grow laterally after offset copies.
+    minX = Infinity;
+    minY = Infinity;
+    maxX = -Infinity;
+    maxY = -Infinity;
+    for (const path of paths) {
+      for (const point of path.points) {
+        minX = Math.min(minX, point.x);
+        minY = Math.min(minY, point.y);
+        maxX = Math.max(maxX, point.x);
+        maxY = Math.max(maxY, point.y);
+      }
+    }
+    if (paths.length && Number.isFinite(minX)) {
+      for (const path of paths) {
+        path.points = path.points.map((point) => ({ x: point.x - minX, y: point.y - minY }));
+      }
+      maxX -= minX;
+      maxY -= minY;
+      minX = 0;
+      minY = 0;
+    }
   }
 
   const selfIntersections: number[] = [];
@@ -469,6 +743,8 @@ export function prepareDrawing(
     for (let i = 0; i < paths.length; i++) {
       for (let j = i + 1; j < paths.length; j++) {
         if (crossingPairs.some(([a, b]) => a === i && b === j)) continue;
+        // Intentional parallel-pass siblings (path-1-p1 / path-1-p2) — skip clearance noise.
+        if (areParallelPassSiblings(paths[i].id, paths[j].id)) continue;
         // Far-apart AABBs cannot collide — early out. Nearby / overlapping AABBs are checked.
         if (!aabbsOverlap(boxes[i], boxes[j], clearance)) continue;
         // Split-O / joined arcs share endpoints — not a neighbor fusion.

@@ -108,6 +108,25 @@ export function ProfileSketch({ compact = false }: { compact?: boolean }) {
   if (n.baseHeight > 0.05) {
     labels.push({ x: sx(0), y: sy(n.baseHeight / 2), text: `base ${n.baseHeight.toFixed(1)}`, anchor: 'middle' });
   }
+  const wallProfile =
+    generation === 2 ? gen2.wallProfile ?? 'straight' : generation === 1 ? gen1.wallProfile ?? 'straight' : 'straight';
+  const endCap =
+    generation === 2 ? gen2.endCap ?? 'round' : generation === 1 ? gen1.endCap ?? 'round' : 'round';
+  if (wallProfile !== 'straight') {
+    labels.push({
+      x: sx(n.outerWidth / 2 + n.baseMargin + 0.4),
+      y: sy(n.outerHeight) + 1.2,
+      text: wallProfile,
+    });
+  }
+  if (!compact) {
+    labels.push({
+      x: sx(-n.outerWidth / 2 - n.baseMargin - 0.2),
+      y: sy(n.outerHeight / 2),
+      text: `cap ${endCap}`,
+      anchor: 'end',
+    });
+  }
   if (section.lip?.style === 'mid' && section.lip.fromFloor != null) {
     labels.push({
       x: sx(n.innerWidth / 2 - section.lip.width / 2),

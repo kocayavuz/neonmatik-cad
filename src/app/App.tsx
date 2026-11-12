@@ -1,17 +1,19 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { LeftPanel } from '../components/panels/LeftPanel';
+import { ProjectsBar } from '../components/panels/ProjectsBar';
 import { Viewport } from '../components/viewport/Viewport';
 import { useModel } from '../hooks/useModel';
 import { useT } from '../i18n/useT';
+import { ProductShell } from '../shell/ProductShell';
 import { useProject, type AppStage } from '../state/store';
 
 const STAGES: AppStage[] = ['design', 'build', 'manufacture'];
+const PRESETS_KEY = 'neonmatik-generator-presets';
 
 export function App() {
   useModel();
   const t = useT();
   const locale = useProject((state) => state.locale);
-  const setLocale = useProject((state) => state.setLocale);
   const name = useProject((state) => state.name);
   const generation = useProject((state) => state.generation);
   const undo = useProject((state) => state.undo);
@@ -21,6 +23,7 @@ export function App() {
   const drawing = useProject((state) => state.drawing);
   const stage = useProject((state) => state.stage);
   const setStage = useProject((state) => state.setStage);
+  const [fullscreen, setFullscreen] = useState(false);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -40,56 +43,83 @@ export function App() {
     manufacture: t('stageExport'),
   };
   const bad = result?.validation.some((item) => !item.watertight);
+  const bomM = drawing ? drawing.length / 1000 : 0;
+
+  const savePreset = () => {
+    const label = window.prompt(locale === 'tr' ? 'Preset adı' : 'Preset name', name || 'Preset');
+    if (!label) return;
+    const snap = {
+      name: label,
+      generation: useProject.getState().generation,
+      gen1: useProject.getState().gen1,
+      gen2: useProject.getState().gen2,
+      pathOptions: useProject.getState().pathOptions,
+      manufacturing: useProject.getState().manufacturing,
+    };
+    try {
+      const prev = JSON.parse(localStorage.getItem(PRESETS_KEY) || '[]') as unknown[];
+      const next = [...prev.filter((p: any) => p?.name !== label), snap];
+      localStorage.setItem(PRESETS_KEY, JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+  };
 
   return (
-    <div className="app sf-shell">
-      <header className="top">
-        <div className="brand">
-          Neonmatik <em>CAD</em>
-        </div>
-        <input
-          className="name"
-          value={name}
-          aria-label={t('projectName')}
-          onChange={(event) => useProject.getState().patch({ name: event.target.value })}
-        />
-
-        <nav className="stage-seg" aria-label="Workflow">
-          {STAGES.map((id, index) => (
-            <button type="button" key={id} className={stage === id ? 'on' : ''} onClick={() => setStage(id)}>
-              <span className="step">{index + 1}</span>
-              {stageLabels[id]}
-            </button>
-          ))}
-        </nav>
-
-        <div className="top-spacer" />
-        <div className="top-actions">
+    <ProductShell
+      route="generator"
+      title={locale === 'tr' ? 'GENERATOR' : 'GENERATOR'}
+      subtitle={locale === 'tr' ? 'Monoline SVG → neon kanal' : 'Monoline SVG → neon channel'}
+      fullscreen={fullscreen}
+      onToggleFullscreen={() => setFullscreen((v) => !v)}
+      actions={
+        <>
+          <button type="button" onClick={savePreset}>{locale === 'tr' ? 'Preset kaydet' : 'Save preset'}</button>
           <button type="button" onClick={undo}>{t('undo')}</button>
           <button type="button" onClick={redo}>{t('redo')}</button>
-          <div className="lang" title={t('language')}>
-            <button type="button" className={locale === 'en' ? 'on' : ''} onClick={() => setLocale('en')}>EN</button>
-            <button type="button" className={locale === 'tr' ? 'on' : ''} onClick={() => setLocale('tr')}>TR</button>
+        </>
+      }
+    >
+      <div className={`app sf-shell product-app ${fullscreen ? 'product-app-fs' : ''}`}>
+        <header className="top generator-subtop">
+          <input
+            className="name"
+            value={name}
+            aria-label={t('projectName')}
+            onChange={(event) => useProject.getState().patch({ name: event.target.value })}
+          />
+          <nav className="stage-seg" aria-label="Workflow">
+            {STAGES.map((id, index) => (
+              <button type="button" key={id} className={stage === id ? 'on' : ''} onClick={() => setStage(id)}>
+                <span className="step">{index + 1}</span>
+                {stageLabels[id]}
+              </button>
+            ))}
+          </nav>
+          <div className="top-spacer" />
+          <div className="bom-chip" title={locale === 'tr' ? 'NeonFlex metre' : 'NeonFlex metres'}>
+            {bomM > 0 ? `${bomM.toFixed(3)} m` : '— m'}
           </div>
-        </div>
-      </header>
+          <ProjectsBar />
+        </header>
 
-      <LeftPanel />
+        <LeftPanel />
 
-      <main className="workspace">
-        <Viewport />
-      </main>
+        <main className="workspace">
+          <Viewport />
+        </main>
 
-      <footer className="status">
-        <span>{result ? `${result.material.size.x.toFixed(1)} × ${result.material.size.y.toFixed(1)} × ${result.material.size.z.toFixed(1)} mm` : '—'}</span>
-        <span>{drawing ? `${(drawing.length / 1000).toFixed(3)} m` : '—'}</span>
-        <span className={bad ? 'warn' : ''}>
-          {status === 'building' ? t('building') : bad ? t('checkMesh') : status === 'error' ? t('fault') : t('solid')}
-        </span>
-        <span>{stageLabels[stage]}</span>
-        <span>{genLabel}</span>
-        <span>mm</span>
-      </footer>
-    </div>
+        <footer className="status">
+          <span>{result ? `${result.material.size.x.toFixed(1)} × ${result.material.size.y.toFixed(1)} × ${result.material.size.z.toFixed(1)} mm` : '—'}</span>
+          <span>{drawing ? `${(drawing.length / 1000).toFixed(3)} m` : '—'}</span>
+          <span className={bad ? 'warn' : ''}>
+            {status === 'building' ? t('building') : bad ? t('checkMesh') : status === 'error' ? t('fault') : t('solid')}
+          </span>
+          <span>{stageLabels[stage]}</span>
+          <span>{genLabel}</span>
+          <span>mm</span>
+        </footer>
+      </div>
+    </ProductShell>
   );
 }

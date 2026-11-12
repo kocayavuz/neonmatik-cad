@@ -3,7 +3,7 @@ import { Check, NumberField, Section, Select } from '../controls/Fields';
 import { useT } from '../../i18n/useT';
 import { activePrinter, toProject, useProject } from '../../state/store';
 import { MATERIAL_PRESETS, type Appearance } from '../../types/project';
-import { combineStl, download, meshTo3mf, meshToStl, outlineToSvg, toOrigin } from '../../geometry/export/files';
+import { combineStl, download, meshTo3mf, meshToStl, mountsToSvg, outlineToSvg, toOrigin } from '../../geometry/export/files';
 import { buildProductionPdf, estimateCosts } from '../../export/productionPdf';
 import type { MessageKey } from '../../i18n/messages';
 import { projectJson, safe, zip } from './helpers';
@@ -112,6 +112,8 @@ export function ExportPanel() {
         <div className="block">
           <p className="kicker">{t('selectedMount')}</p>
           <p>{mount.kind} @ {mount.x.toFixed(1)}, {mount.y.toFixed(1)} mm</p>
+          <NumberField label="X" value={mount.x} step={0.5} unit="mm" onChange={(x) => state.updateMount(mount.id, { x })} />
+          <NumberField label="Y" value={mount.y} step={0.5} unit="mm" onChange={(y) => state.updateMount(mount.id, { y })} />
           <label className="field">
             <span>{t('diameter')}</span>
             <input type="number" step="0.1" value={mount.diameter} onChange={(event) => state.updateMount(mount.id, { diameter: Number(event.target.value) })} />
@@ -158,6 +160,26 @@ export function ExportPanel() {
         >
           {t('coverSvg')}
         </button>
+        <button
+          type="button"
+          disabled={!state.manufacturing.mounts.length}
+          onClick={() => {
+            const mounts = state.manufacturing.mounts;
+            if (!mounts.length) return;
+            download(
+              `${safe(state.name)}-mounts.svg`,
+              mountsToSvg(
+                mounts,
+                material?.size.x ?? 100,
+                material?.size.y ?? 100,
+                result?.coverOutline,
+              ),
+              'image/svg+xml',
+            );
+          }}
+        >
+          {t('mountSvg')}
+        </button>
         <button type="button" onClick={() => download(`${safe(state.name)}.json`, JSON.stringify(projectJson(), null, 2), 'application/json')}>
           {t('saveJson')}
         </button>
@@ -180,15 +202,49 @@ export function ExportPanel() {
       </div>
       <p className="note">{t('exportNote')}</p>
 
+      <Section title={t('savedPresets')} open={false}>
+        <label className="field">
+          <span>{t('partNamePrefix')}</span>
+          <input
+            value={state.name}
+            onChange={(event) => state.patch({ name: event.target.value || 'Sign' })}
+          />
+        </label>
+        <div className="row">
+          <button
+            type="button"
+            onClick={() => {
+              const name = window.prompt(t('savePreset'), state.name) || '';
+              if (name.trim()) state.savePreset(name.trim());
+            }}
+          >
+            {t('savePreset')}
+          </button>
+        </div>
+        {state.presets.map((preset) => (
+          <div key={preset.id} className="row">
+            <button type="button" onClick={() => state.loadPreset(preset.id)}>
+              {t('loadPreset')}: {preset.name}
+            </button>
+            <button type="button" onClick={() => state.deletePreset(preset.id)}>
+              {t('deletePreset')}
+            </button>
+          </div>
+        ))}
+      </Section>
+
       {costs && (
         <Section title={t('costing')} open>
           <NumberField label={t('neonPrice')} value={state.manufacturing.costing.neonPerMeter} min={0} step={0.1} unit={currency} onChange={(neonPerMeter) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, neonPerMeter } }))} />
           <NumberField label={t('ledPrice')} value={state.manufacturing.costing.ledPerMeter} min={0} step={0.1} unit={currency} onChange={(ledPerMeter) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, ledPerMeter } }))} />
           <NumberField label={t('filamentPrice')} value={state.manufacturing.costing.filamentPerGram} min={0} step={0.001} unit={currency} onChange={(filamentPerGram) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, filamentPerGram } }))} />
           <NumberField label={t('screwPrice')} value={state.manufacturing.costing.screwUnit} min={0} step={0.01} unit={currency} onChange={(screwUnit) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, screwUnit } }))} />
+          <NumberField label={t('coverCost')} value={state.manufacturing.costing.coverPerPart} min={0} step={0.1} unit={currency} onChange={(coverPerPart) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, coverPerPart } }))} />
           <NumberField label={t('wattsPerMeter')} value={state.manufacturing.costing.wattsPerMeter} min={0} step={0.5} unit="W" onChange={(wattsPerMeter) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, wattsPerMeter } }))} />
           <NumberField label={t('laborHours')} value={state.manufacturing.costing.laborHours} min={0} step={0.1} unit="h" onChange={(laborHours) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, laborHours } }))} />
           <NumberField label={t('laborRate')} value={state.manufacturing.costing.laborRate} min={0} step={1} unit={currency} onChange={(laborRate) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, laborRate } }))} />
+          <NumberField label={t('marginPercent')} value={Math.round((state.manufacturing.costing.marginPercent ?? 0) * 100)} min={0} max={200} step={1} unit="%" onChange={(pct) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, marginPercent: pct / 100 } }))} />
+          <NumberField label={t('shippingCost')} value={state.manufacturing.costing.shipping} min={0} step={0.5} unit={currency} onChange={(shipping) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, shipping } }))} />
           <label className="field">
             <span>{t('currency')}</span>
             <input value={currency} onChange={(event) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, currency: event.target.value || 'USD' } }))} />
@@ -198,6 +254,9 @@ export function ExportPanel() {
             <div><dt>{t('costLed')}</dt><dd>{costs.led.toFixed(2)} {currency}</dd></div>
             <div><dt>{t('costFilament')}</dt><dd>{costs.filament.toFixed(2)} {currency}</dd></div>
             <div><dt>{t('costScrews')}</dt><dd>{costs.screws.toFixed(2)} {currency}</dd></div>
+            <div><dt>{t('coverCost')}</dt><dd>{costs.cover.toFixed(2)} {currency}</dd></div>
+            <div><dt>{t('shippingCost')}</dt><dd>{costs.shipping.toFixed(2)} {currency}</dd></div>
+            <div><dt>{t('marginPercent')}</dt><dd>{costs.margin.toFixed(2)} {currency}</dd></div>
             <div><dt>{t('costPower')}</dt><dd>{costs.powerW.toFixed(1)} W</dd></div>
             <div><dt>{t('costTotal')}</dt><dd>{costs.total.toFixed(2)} {currency}</dd></div>
           </dl>

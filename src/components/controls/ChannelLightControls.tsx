@@ -2,6 +2,7 @@ import { MATERIAL_PRESETS } from '../../types/project';
 import { useT } from '../../i18n/useT';
 import { useProject } from '../../state/store';
 import { NeonColors } from './NeonColors';
+import { PathNeonColors } from './PathNeonColors';
 import { NumberField } from './Fields';
 
 /** Always-visible wall + light controls (SignFlex-style quick channel bar). */
@@ -54,9 +55,10 @@ export function ChannelLightControls() {
         <p className="kicker">{t('channelWall')}</p>
         <p className="note">{t('channelWallHint')}</p>
         <div className="field-grid channel-light-grid">
+          <NumberField label={t('channelDepth')} value={depth} min={1} max={40} step={0.1} tip={t('channelDepthTip')} onChange={setDepth} />
           <NumberField label={t('wallThickness')} value={wall} min={0.4} step={0.1} tip={t('wallThicknessTip')} onChange={setWall} />
-          <NumberField label={t('channelDepth')} value={depth} min={1} step={0.1} tip={t('channelDepthTip')} onChange={setDepth} />
           <NumberField label={t('bottomThickness')} value={bottom} min={0.4} step={0.1} onChange={setBottom} />
+          <p className="note">{t('outerHeightNote', { height: ((generation === 3 ? 0 : baseHeight) + bottom + depth).toFixed(1) })}</p>
           {generation !== 3 && (
             <>
               <NumberField label={t('baseMargin')} value={baseMargin} min={0} step={0.5} tip={t('baseMarginTip')} onChange={setBaseMargin} />
@@ -82,6 +84,11 @@ export function ChannelLightControls() {
           ))}
         </div>
         <p className="note">{t('neonColorHint')}</p>
+      </div>
+
+      <div className="channel-light-block">
+        <p className="kicker">{t('pathColors')}</p>
+        <PathNeonColors />
       </div>
     </div>
   );

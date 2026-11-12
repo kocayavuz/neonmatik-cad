@@ -44,8 +44,16 @@ function solidMesh(solid: ManifoldSolid): MeshData {
   return { positions, indices: new Uint32Array(mesh.triVerts) };
 }
 
-function resultMesh(id: string, name: string, role: ResultMesh['role'], mesh: MeshData, exp: boolean, color?: string): ResultMesh {
-  return { id, name, role, positions: mesh.positions, indices: mesh.indices, export: exp, color };
+function resultMesh(
+  id: string,
+  name: string,
+  role: ResultMesh['role'],
+  mesh: MeshData,
+  exp: boolean,
+  color?: string,
+  pathId?: string,
+): ResultMesh {
+  return { id, name, role, positions: mesh.positions, indices: mesh.indices, export: exp, color, pathId };
 }
 
 function crossings(paths: BuildInput['paths'], axis: 'x' | 'y', coord: number): number[] {
@@ -103,7 +111,7 @@ export async function buildModel(input: BuildInput): Promise<BuildResult> {
   const ghosts: ResultMesh[] = [];
 
   if (input.bridgeSegments.length) {
-    const bridges = bridgeSolid(api, input);
+    const bridges = bridgeSolid(api, input, section);
     if (bridges) {
       ghosts.push(resultMesh('bridge-ghost', 'Bridges', 'bridge', solidMesh(bridges), false, '#d7c4a3'));
       channel = channel.add(bridges);
@@ -117,6 +125,18 @@ export async function buildModel(input: BuildInput): Promise<BuildResult> {
   }
 
   channel = applyMounts(api, channel, input, section, paths, warnings, ghosts);
+
+  const oz = input.offsetZ ?? 0;
+  if (Math.abs(oz) > 1e-4) {
+    channel = channel.translate([0, 0, oz]);
+    if (cover) cover = cover.translate([0, 0, oz]);
+    for (let i = 0; i < ghosts.length; i++) {
+      const g = ghosts[i];
+      const positions = new Float32Array(g.positions);
+      for (let j = 2; j < positions.length; j += 3) positions[j] += oz;
+      ghosts[i] = { ...g, positions };
+    }
+  }
 
   const channelBox = channel.boundingBox();
   const width = channelBox.max[0] - channelBox.min[0];
@@ -154,18 +174,31 @@ export async function buildModel(input: BuildInput): Promise<BuildResult> {
     cover = null;
   }
 
+  const prefix = (input.partNamePrefix || 'Sign').trim() || 'Sign';
   const meshes: ResultMesh[] = [];
   if (parts.length <= 1) {
     // No baked color — Viewport applies the user-selected filament / channel finish.
-    meshes.push(resultMesh('channel', 'Channel', 'channel', solidMesh(parts[0]), true));
+    meshes.push(resultMesh('channel', `${prefix} Channel`, 'channel', solidMesh(parts[0]), true));
   } else {
     parts.forEach((part, index) => {
-      meshes.push(resultMesh(`part-${index + 1}`, `Part ${index + 1}`, 'part', solidMesh(part), true, PART_COLORS[index % PART_COLORS.length]));
+      meshes.push(
+        resultMesh(
+          `part-${index + 1}`,
+          `${prefix} Part ${index + 1}`,
+          'part',
+          solidMesh(part),
+          true,
+          PART_COLORS[index % PART_COLORS.length],
+        ),
+      );
     });
     warnings.push(`Split into ${parts.length} bed sections for the ${input.printer.name}. Each part exports shifted to the bed origin. Alignment keys stick across the cut by ${input.split.keyDepth.toFixed(1)} mm when enabled.`);
   }
-  if (cover) meshes.push(resultMesh('cover', 'Diffuser cover', 'cover', solidMesh(cover), true, '#d5dde2'));
-  coverParts?.forEach((part, index) => meshes.push(resultMesh(`cover-${index + 1}`, `Cover ${index + 1}`, 'cover', solidMesh(part), true)));
+  const coverLabel = input.cover.mode === 'rear' ? 'Rear cover' : 'Diffuser cover';
+  if (cover) meshes.push(resultMesh('cover', `${prefix} ${coverLabel}`, 'cover', solidMesh(cover), true, '#d5dde2'));
+  coverParts?.forEach((part, index) =>
+    meshes.push(resultMesh(`cover-${index + 1}`, `${prefix} Cover ${index + 1}`, 'cover', solidMesh(part), true)),
+  );
   meshes.push(...ghosts);
   meshes.push(...previewMeshes(input, section, paths));
 
@@ -235,14 +268,16 @@ async function buildChannel(
   const floorZ = section.nominal.floorZ;
   const baseH = section.nominal.baseHeight;
   const baseM = section.nominal.baseMargin;
+  const endCap =
+    input.generation === 2 ? input.gen2.endCap ?? 'round' : input.generation === 1 ? input.gen1.endCap ?? 'round' : 'round';
   const outers: Vec2[][] = [];
   const inners: Vec2[][] = [];
   const lipInners: Vec2[][] = [];
   for (const path of paths) {
-    outers.push(...offsetStroke(path.points, oh, path.closed));
-    inners.push(...offsetStroke(path.points, ih, path.closed));
+    outers.push(...offsetStroke(path.points, oh, path.closed, endCap));
+    inners.push(...offsetStroke(path.points, ih, path.closed, endCap));
     if (section.lip?.style === 'top') {
-      lipInners.push(...offsetStroke(path.points, Math.max(0.3, ih - section.lip.width), path.closed));
+      lipInners.push(...offsetStroke(path.points, Math.max(0.3, ih - section.lip.width), path.closed, endCap));
     }
   }
   const body = extrude(api, outers, height);
@@ -251,7 +286,7 @@ async function buildChannel(
 
   if (baseM > 0.05 && baseH > 0.05) {
     const baseOuters: Vec2[][] = [];
-    for (const path of paths) baseOuters.push(...offsetStroke(path.points, oh + baseM, path.closed));
+    for (const path of paths) baseOuters.push(...offsetStroke(path.points, oh + baseM, path.closed, endCap));
     const flange = extrude(api, baseOuters, baseH);
     const cut = extrude(api, outers, baseH + 0.02);
     if (flange && cut) solid = solid.add(flange.subtract(cut));
@@ -309,13 +344,19 @@ function coverPolygons(input: BuildInput, section: Section, paths: BuildInput['p
   const radius =
     input.cover.mode === 'internal'
       ? Math.max(0.4, opening - input.cover.clearance / 2)
-      : outer + Math.max(0, input.cover.overhang);
-  return paths.flatMap((path) => offsetStroke(path.points, radius, path.closed));
+      : outer + Math.max(0, input.cover.overhang) + (input.cover.mode === 'rear' ? section.nominal.baseMargin : 0);
+  const endCap =
+    input.generation === 2 ? input.gen2.endCap ?? 'round' : input.generation === 1 ? input.gen1.endCap ?? 'round' : 'round';
+  return paths.flatMap((path) => offsetStroke(path.points, radius, path.closed, endCap));
 }
 
 function buildCover(api: ManifoldApi, input: BuildInput, section: Section, outline: Vec2[][], warnings: string[]): ManifoldSolid | null {
   if (input.cover.mode === 'none' || !outline.length) return null;
   const thickness = Math.max(0.3, input.cover.thickness);
+  if (input.cover.mode === 'rear') {
+    const slab = extrude(api, outline, thickness);
+    return slab ? slab.translate([0, 0, -thickness - input.cover.clearance]) : null;
+  }
   const z = input.cover.mode === 'internal' ? section.nominal.outerHeight - thickness - input.cover.clearance : section.nominal.outerHeight + input.cover.clearance;
   if (input.cover.mode !== 'walled') {
     const slab = extrude(api, outline, thickness);
@@ -331,11 +372,20 @@ function buildCover(api: ManifoldApi, input: BuildInput, section: Section, outli
 }
 
 function pathsOf(input: BuildInput, radius: number): Vec2[][] {
-  return input.paths.flatMap((path) => offsetStroke(path.points, radius, path.closed));
+  const endCap =
+    input.generation === 2 ? input.gen2.endCap ?? 'round' : input.generation === 1 ? input.gen1.endCap ?? 'round' : 'round';
+  return input.paths.flatMap((path) => offsetStroke(path.points, radius, path.closed, endCap));
 }
 
-function bridgeSolid(api: ManifoldApi, input: BuildInput): ManifoldSolid | null {
+function bridgeSolid(api: ManifoldApi, input: BuildInput, section: Section): ManifoldSolid | null {
   let solid: ManifoldSolid | null = null;
+  // Always floor-bound: entire bar stays inside the floor slab, top flush with floorZ
+  // (neon cavity start). Elevation is ignored so bars never climb into NeonFlex space.
+  const floorZ = section.nominal.floorZ;
+  const maxThick = Math.max(0.6, floorZ - 0.15);
+  const thickness = Math.min(Math.max(0.6, input.bridgeThickness), maxThick);
+  const underside = floorZ - thickness;
+  const centerZ = underside + thickness / 2;
   for (const segment of input.bridgeSegments) {
     const mesh = sweepProfile(
       [
@@ -343,7 +393,7 @@ function bridgeSolid(api: ManifoldApi, input: BuildInput): ManifoldSolid | null 
         { x: segment.x2, y: segment.y2 },
       ],
       false,
-      [rectLoop(0, input.bridgeElevation + input.bridgeThickness / 2, input.bridgeWidth, input.bridgeThickness)],
+      [rectLoop(0, centerZ, input.bridgeWidth, thickness)],
     );
     if (mesh.indices.length < 3) continue;
     try {
@@ -497,7 +547,7 @@ function splitSolid(api: ManifoldApi, solid: ManifoldSolid, axis: 'x' | 'y', cut
         next.push(part);
         continue;
       }
-      if (!input.split.keys) {
+      if (!input.split.keys && !input.separatorPins) {
         next.push(pos, neg);
         continue;
       }
@@ -505,9 +555,18 @@ function splitSolid(api: ManifoldApi, solid: ManifoldSolid, axis: 'x' | 'y', cut
       const crossMiddle = axis === 'x' ? (box.min[1] + box.max[1]) / 2 : (box.min[0] + box.max[0]) / 2;
       let posK = pos;
       let negK = neg;
-      for (const cross of spots.length ? spots : [crossMiddle]) {
-        negK = negK.add(keyBox(api, axis, coord, cross, input, false));
-        posK = posK.subtract(keyBox(api, axis, coord, cross, input, true));
+      const joinSpots = spots.length ? spots : [crossMiddle];
+      if (input.split.keys) {
+        for (const cross of joinSpots) {
+          negK = negK.add(keyBox(api, axis, coord, cross, input, false));
+          posK = posK.subtract(keyBox(api, axis, coord, cross, input, true));
+        }
+      }
+      if (input.separatorPins) {
+        for (const cross of joinSpots) {
+          negK = negK.add(pinBox(api, axis, coord, cross, false));
+          posK = posK.subtract(pinBox(api, axis, coord, cross, true));
+        }
       }
       next.push(posK, negK);
     }
@@ -516,17 +575,40 @@ function splitSolid(api: ManifoldApi, solid: ManifoldSolid, axis: 'x' | 'y', cut
   return parts;
 }
 
+/** Trapezoidal dovetail key across a cut plane (SignFlex-style). */
 function keyBox(api: ManifoldApi, axis: 'x' | 'y', coord: number, cross: number, input: BuildInput, slot: boolean): ManifoldSolid {
   const depth = input.split.keyDepth;
   const width = input.split.keyWidth;
   const height = input.split.keyHeight;
   const tol = slot ? input.split.tolerance : 0;
+  const flare = Math.min(width * 0.35, 1.8) + (slot ? tol : 0);
+  const tip = width / 2 + (slot ? tol : 0);
+  const root = tip + flare;
+  const d = depth + (slot ? tol + 0.35 : 0);
+  // Local XY: length along cut normal (x), width along cut (y) — then reorient.
+  const poly: Vec2[] = [
+    { x: 0, y: -tip },
+    { x: d, y: -root },
+    { x: d, y: root },
+    { x: 0, y: tip },
+  ];
+  const solid = extrude(api, [poly], height + (slot ? tol : 0));
+  if (!solid) return api.Manifold.cube([depth, width, height], true);
   if (axis === 'x') {
-    if (!slot) return api.Manifold.cube([depth, width, height], true).translate([coord, cross, height / 2]);
-    return api.Manifold.cube([depth / 2 + tol + 0.35, width + tol * 2, height + tol], true).translate([coord + depth / 4, cross, height / 2]);
+    return solid.translate([coord - (slot ? 0 : 0), cross, 0]);
   }
-  if (!slot) return api.Manifold.cube([width, depth, height], true).translate([cross, coord, height / 2]);
-  return api.Manifold.cube([width + tol * 2, depth / 2 + tol + 0.35, height + tol], true).translate([cross, coord + depth / 4, height / 2]);
+  return solid.rotate([0, 0, 90]).translate([cross, coord, 0]);
+}
+
+/** Round-ish separator pin across a cut (SignFlex-style alignment pin). */
+function pinBox(api: ManifoldApi, axis: 'x' | 'y', coord: number, cross: number, slot: boolean): ManifoldSolid {
+  const r = 1.6 + (slot ? 0.15 : 0);
+  const len = 6;
+  const cyl = api.Manifold.cylinder(len, r, r, 16, true);
+  if (axis === 'x') {
+    return cyl.rotate([0, 90, 0]).translate([coord + (slot ? len / 4 : 0), cross, 3.2]);
+  }
+  return cyl.rotate([90, 0, 0]).translate([cross, coord + (slot ? len / 4 : 0), 3.2]);
 }
 
 function warnCriticalCuts(warnings: string[], input: BuildInput, paths: BuildInput['paths'], xCuts: number[], yCuts: number[]) {
@@ -552,7 +634,7 @@ function warnCriticalCuts(warnings: string[], input: BuildInput, paths: BuildInp
   }
 }
 
-function densifyPath(points: Vec2[], closed: boolean, maxSeg = 5): Vec2[] {
+function densifyPath(points: Vec2[], closed: boolean, maxSeg = 1): Vec2[] {
   if (points.length < 2) return points;
   const out: Vec2[] = [];
   const count = closed ? points.length : points.length - 1;
@@ -573,49 +655,70 @@ function densifyPath(points: Vec2[], closed: boolean, maxSeg = 5): Vec2[] {
 
 function previewMeshes(input: BuildInput, section: Section, paths: BuildInput['paths']): ResultMesh[] {
   const meshes: ResultMesh[] = [];
-  const add = (id: string, name: string, role: ResultMesh['role'], loop: { y: number; z: number }[]) => {
-    const parts = paths
-      .map((path) =>
-        sweepProfile(densifyPath(path.points, path.closed), path.closed, [loop], { preserveSection: true }),
-      )
-      .filter((mesh) => mesh.indices.length);
-    if (!parts.length) return;
-    meshes.push(resultMesh(id, name, role, mergeMeshes(parts), false));
+  /** One preview solid per centerline so each letter/path can have its own NeonFlex color. */
+  const addPerPath = (
+    prefix: string,
+    name: string,
+    role: ResultMesh['role'],
+    loop: { y: number; z: number }[],
+  ) => {
+    paths.forEach((path, index) => {
+      const mesh = sweepProfile(densifyPath(path.points, path.closed), path.closed, [loop], {
+        preserveSection: true,
+      });
+      if (!mesh.indices.length) return;
+      const label = `${name} ${index + 1}`;
+      meshes.push(
+        resultMesh(`${prefix}:${path.id}`, label, role, mesh, false, input.pathColors?.[path.id], path.id),
+      );
+    });
   };
 
   // Gen 1: solid silicone NeonFlex body (not an LED strip mesh).
   if (section.preview.neon) {
     const neon = section.preview.neon;
-    add('neon', 'NeonFlex', 'silicone', neonBodyLoop(neon.width, neon.height, neon.z, 12));
+    addPerPath('neon', 'NeonFlex', 'silicone', neonBodyLoop(neon.width, neon.height, neon.z, 12));
   }
   if (section.preview.led) {
     const led = section.preview.led;
     // PCB strip — matte FR4-like body under the diffuser (visual only).
-    add('led', 'LED strip PCB', 'led', rectLoop(0, led.z + led.height / 2, led.width, led.height));
+    addPerPath('led', 'LED strip', 'led', rectLoop(0, led.z + led.height / 2, led.width, led.height));
     // Discrete SMD chips along the centerline (Gen2 product realism).
     if (input.generation === 2) {
       const pitch = Math.max(4, input.gen2.ledPitch || 16.7);
       const chipW = Math.min(led.width * 0.52, 2.6);
       const chipH = Math.min(0.7, led.height * 0.85 + 0.35);
       const chipLen = 1.5;
-      const chipParts: MeshData[] = [];
       for (const path of paths) {
+        const chipParts: MeshData[] = [];
         const dense = densifyPath(path.points, path.closed, Math.min(4, pitch));
         for (const sample of samplePathPitch(dense, path.closed, pitch)) {
           const a = { x: sample.x - sample.tx * (chipLen / 2), y: sample.y - sample.ty * (chipLen / 2) };
           const b = { x: sample.x + sample.tx * (chipLen / 2), y: sample.y + sample.ty * (chipLen / 2) };
-          const chip = sweepProfile([a, b], false, [ledChipLoop(chipW, chipH, led.z + led.height)], { preserveSection: true });
+          const chip = sweepProfile([a, b], false, [ledChipLoop(chipW, chipH, led.z + led.height)], {
+            preserveSection: true,
+          });
           if (chip.indices.length) chipParts.push(chip);
         }
-      }
-      if (chipParts.length) {
-        meshes.push(resultMesh('chips', 'LED chips', 'chip', mergeMeshes(chipParts), false));
+        if (chipParts.length) {
+          meshes.push(
+            resultMesh(
+              `chips:${path.id}`,
+              'LED chips',
+              'chip',
+              mergeMeshes(chipParts),
+              false,
+              input.pathColors?.[path.id],
+              path.id,
+            ),
+          );
+        }
       }
     }
   }
   if (section.preview.silicone) {
     const silicone = section.preview.silicone;
-    add(
+    addPerPath(
       'silicone',
       input.generation === 2 ? 'Silicone diffuser' : 'NeonFlex body',
       'silicone',

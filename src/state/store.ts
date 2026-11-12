@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { minCenterlineGapMm } from '../design/spacing';
 import { prepareDrawing, type PreparedDrawing } from '../geometry/paths/process';
 import type { BuildResult } from '../geometry/modelTypes';
 import { detectLocale, type Locale } from '../i18n/messages';
@@ -12,6 +13,7 @@ import {
   defaultManufacturing,
   defaultPathOptions,
   FIT_CLEARANCE,
+  migrateParallelSides,
   type Appearance,
   type FitName,
   type Gen1Params,
@@ -26,8 +28,17 @@ import {
   type SavedPreset,
   type SavedProfile,
 } from '../types/project';
+import {
+  createProjectId,
+  deleteProjectBlob,
+  ensureProjectLibrary,
+  getCurrentProjectId,
+  loadProjectBlob,
+  readIndex,
+  saveProjectBlob,
+  type ProjectMeta,
+} from './projects';
 
-const KEY = 'neonmatik-cad-v1';
 const LOCALE_KEY = 'neonmatik-cad-locale';
 
 export type AppStage = 'design' | 'build' | 'manufacture';
@@ -44,6 +55,25 @@ interface State extends ProjectData {
   status: 'idle' | 'building' | 'ready' | 'error';
   error: string | null;
   selectedMountId: string | null;
+  selectedBridgeId: string | null;
+  /** NeonFlex path selected in the viewport for per-letter coloring. */
+  selectedPathId: string | null;
+  selectPath: (id: string | null) => void;
+  /** Toggle per-letter paint mode. Off → single global NeonFlex color. */
+  setPaintByPath: (on: boolean) => void;
+  /** Active viewport tool — select disables orbit rotate for reliable picking. */
+  uiTool: 'orbit' | 'select' | 'bridge' | 'hole';
+  setUiTool: (tool: State['uiTool']) => void;
+  projectId: string;
+  listProjects: () => ProjectMeta[];
+  newProject: (name?: string) => void;
+  openProject: (id: string) => void;
+  deleteProject: (id: string) => void;
+  /** Wipe current project back to the sample blank (keeps the same id). */
+  resetProject: () => void;
+  /** Visual-only pose delta while dragging the move gizmo (no CAD rebuild). */
+  posePreview: { x: number; y: number; z: number } | null;
+  setPosePreview: (pose: { x: number; y: number; z: number } | null) => void;
   setLocale: (locale: Locale) => void;
   setStage: (stage: AppStage) => void;
   setResult: (result: BuildResult | null, error?: string | null) => void;
@@ -60,18 +90,47 @@ interface State extends ProjectData {
   patchGen3: (patch: Partial<Gen3Params>) => void;
   setFit: (generation: 1 | 2, fit: FitName) => void;
   patchPath: (patch: Partial<PathOptions>) => void;
+  /** Path tweak without history/revision — pair with requestRebuild. */
+  softPatchPath: (patch: Partial<PathOptions>) => void;
   patchMfg: (recipe: (mfg: Manufacturing) => Manufacturing) => void;
+  /** Manufacturing tweak without history / revision (pair with requestRebuild). */
+  softPatchMfg: (recipe: (mfg: Manufacturing) => Manufacturing) => void;
+  /** Live bridge size/placement tweaks without history/rebuild spam. */
+  patchBridgesLive: (patch: Partial<Manufacturing['bridges']>) => void;
+  /** Queue a CAD rebuild (debounced callers should use this). */
+  requestRebuild: () => void;
   patchAppearance: (patch: Partial<Appearance>) => void;
+  /** Per-path NeonFlex color (letter/path). Empty hex clears the override. */
+  setPathColor: (pathId: string, hex: string | null) => void;
+  /** Paint every path with the current global LED color. */
+  applyLedToAllPaths: () => void;
+  clearPathColors: () => void;
   toggleShow: (key: keyof Appearance['show']) => void;
   setSvg: (svgText: string, svgName: string) => void;
   addMount: (x: number, y: number) => void;
+  /** Add a hole, or remove the nearest one within snapMm (click-to-toggle). */
+  toggleMountAt: (x: number, y: number, snapMm?: number) => void;
   updateMount: (id: string, patch: Partial<Mount>) => void;
-  removeMount: () => void;
+  removeMount: (id?: string | null) => void;
+  clearMounts: () => void;
   selectMount: (id: string | null) => void;
+  /** Place holes near path ends / centroids (replaces previous mounts). */
+  autoAnchors: () => void;
   toggleBridge: (id: string) => void;
   addManualBridge: (x1: number, y1: number, x2: number, y2: number) => void;
+  updateManualBridge: (id: string, patch: Partial<{ x1: number; y1: number; x2: number; y2: number }>) => void;
+  setBridgePlacement: (id: string, placement: { x1: number; y1: number; x2: number; y2: number }) => void;
+  setBridgePlacing: (placing: boolean) => void;
+  selectBridge: (id: string | null) => void;
   removeManualBridge: (id: string) => void;
+  /** Delete selected or given bar (manual remove / suggested dismiss). */
+  removeBridge: (id?: string | null) => void;
+  clearBridges: () => void;
+  clearDesign: () => void;
+  /** Delete current selection: bridge first, else mount. */
+  deleteSelection: () => void;
   toggleLink: (id: string) => void;
+  enableBridgeWithTunnel: (id: string, withTunnel?: boolean) => void;
   savePreset: (name: string) => void;
   loadPreset: (id: string) => void;
   duplicatePreset: (id: string) => void;
@@ -131,15 +190,10 @@ function blank(): ProjectData {
   };
 }
 
-function loadStored(): ProjectData {
-  if (typeof localStorage === 'undefined') return blank();
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return blank();
-    const parsed = JSON.parse(raw) as ProjectData;
-    if (parsed.version !== 1 || !parsed.gen1 || !parsed.manufacturing) return blank();
-    const base = blank();
-    return {
+function hydrateProject(parsed: ProjectData): ProjectData {
+  if (parsed.version !== 1 || !parsed.gen1 || !parsed.manufacturing) return blank();
+  const base = blank();
+  return {
       ...base,
       ...parsed,
       gen1: {
@@ -176,10 +230,37 @@ function loadStored(): ProjectData {
         ...parsed.manufacturing,
         costing: { ...base.manufacturing.costing, ...(parsed.manufacturing as Manufacturing)?.costing },
         fdm: { ...base.manufacturing.fdm, ...(parsed.manufacturing as Manufacturing)?.fdm },
+        scaleAccessories: (parsed.manufacturing as Manufacturing)?.scaleAccessories ?? base.manufacturing.scaleAccessories,
+        separatorPins: (parsed.manufacturing as Manufacturing)?.separatorPins ?? base.manufacturing.separatorPins,
+        paintByPath: (parsed.manufacturing as Manufacturing)?.paintByPath ?? base.manufacturing.paintByPath,
+        bridges: {
+          ...base.manufacturing.bridges,
+          ...(parsed.manufacturing as Manufacturing)?.bridges,
+          maxGap: Math.max(
+            base.manufacturing.bridges.maxGap,
+            (parsed.manufacturing as Manufacturing)?.bridges?.maxGap ?? 0,
+          ),
+          placements: {
+            ...base.manufacturing.bridges.placements,
+            ...((parsed.manufacturing as Manufacturing)?.bridges?.placements ?? {}),
+          },
+          dismissedIds: (parsed.manufacturing as Manufacturing)?.bridges?.dismissedIds ?? [],
+          placing: false,
+        },
+        wiring: {
+          ...base.manufacturing.wiring,
+          ...(parsed.manufacturing as Manufacturing)?.wiring,
+          linkIds: (parsed.manufacturing as Manufacturing)?.wiring?.linkIds ?? base.manufacturing.wiring.linkIds,
+        },
       },
       appearance: {
         ...base.appearance,
         ...parsed.appearance,
+        viewLayout: parsed.appearance?.viewLayout ?? base.appearance.viewLayout,
+        bedMode: parsed.appearance?.bedMode ?? base.appearance.bedMode,
+        showBendMarkers: parsed.appearance?.showBendMarkers ?? base.appearance.showBendMarkers,
+        transparentHoles: parsed.appearance?.transparentHoles ?? base.appearance.transparentHoles,
+        pathColors: parsed.appearance?.pathColors ?? base.appearance.pathColors,
         channel: parsed.appearance?.channel || base.appearance.channel,
         // Previous recovery forced glowIntensity:0 — restore a usable light layer if missing/zeroed.
         ledOn: typeof parsed.appearance?.ledOn === 'boolean' ? parsed.appearance.ledOn : base.appearance.ledOn,
@@ -201,25 +282,68 @@ function loadStored(): ProjectData {
       pathOptions: {
         ...base.pathOptions,
         ...parsed.pathOptions,
-        parallelPasses: (() => {
-          const raw = parsed.pathOptions?.parallelPasses;
-          if (!Number.isFinite(raw)) return base.pathOptions.parallelPasses;
-          return Math.max(1, Math.min(5, Math.round(raw as number)));
-        })(),
+        offsetZ: Number.isFinite(parsed.pathOptions?.offsetZ) ? parsed.pathOptions!.offsetZ : base.pathOptions.offsetZ,
+        ...migrateParallelSides({
+          parallelInner: parsed.pathOptions?.parallelInner,
+          parallelOuter: parsed.pathOptions?.parallelOuter,
+          parallelPasses: (parsed.pathOptions as { parallelPasses?: number } | undefined)?.parallelPasses,
+        }),
         // Upgrade legacy projects that never had SignFlex-style path quality defaults.
         ...(parsed.pathOptions?.cleanup === false ? { cleanup: true } : {}),
         ...(typeof parsed.pathOptions?.cornerRadius === 'number' && parsed.pathOptions.cornerRadius < 0.5
           ? { cornerRadius: base.pathOptions.cornerRadius }
           : {}),
         ...(parsed.pathOptions?.splitClosed === false ? { splitClosed: true } : {}),
-        ...(typeof parsed.pathOptions?.resolution === 'number' && parsed.pathOptions.resolution < 0.55
+        // Legacy chord-error defaults (0.35) and coarser values looked faceted in the viewport.
+        ...(typeof parsed.pathOptions?.resolution !== 'number' ||
+        parsed.pathOptions.resolution === 0.35 ||
+        parsed.pathOptions.resolution >= 0.55
           ? { resolution: base.pathOptions.resolution }
+          : {}),
+        ...(typeof parsed.pathOptions?.minSegment !== 'number' || parsed.pathOptions.minSegment >= 0.3
+          ? { minSegment: base.pathOptions.minSegment }
           : {}),
       },
     };
+}
+
+function loadStored(): ProjectData {
+  if (typeof localStorage === 'undefined') return blank();
+  try {
+    const { project } = ensureProjectLibrary(blank());
+    return hydrateProject(project);
   } catch {
     return blank();
   }
+}
+
+function loadStoredId(): string {
+  if (typeof localStorage === 'undefined') return createProjectId();
+  try {
+    return ensureProjectLibrary(blank()).id;
+  } catch {
+    return createProjectId();
+  }
+}
+
+function runtimeReset(project: ProjectData, projectId: string): Partial<State> {
+  return {
+    ...project,
+    projectId,
+    revision: 1,
+    past: [],
+    future: [],
+    transient: null,
+    result: null,
+    drawing: null,
+    status: 'idle',
+    error: null,
+    selectedMountId: null,
+    selectedBridgeId: null,
+    selectedPathId: null,
+    uiTool: 'select',
+    posePreview: null,
+  };
 }
 
 function apply(state: State, partial: Partial<ProjectData>, history: boolean): Partial<State> {
@@ -239,6 +363,7 @@ function initialStage(): AppStage {
 
 export const useProject = create<State>((set, get) => ({
   ...loadStored(),
+  projectId: loadStoredId(),
   locale: detectLocale(),
   stage: initialStage(),
   revision: 1,
@@ -250,6 +375,111 @@ export const useProject = create<State>((set, get) => ({
   status: 'idle',
   error: null,
   selectedMountId: null,
+  selectedBridgeId: null,
+  selectedPathId: null,
+  selectPath: (id) =>
+    set({
+      selectedPathId: id,
+      selectedBridgeId: id ? null : get().selectedBridgeId,
+      selectedMountId: id ? null : get().selectedMountId,
+    }),
+  setPaintByPath: (on) => {
+    if (!on) {
+      set((state) => ({
+        manufacturing: { ...state.manufacturing, paintByPath: false },
+        appearance: { ...state.appearance, pathColors: {} },
+        selectedPathId: null,
+      }));
+      return;
+    }
+    set((state) => ({
+      manufacturing: { ...state.manufacturing, paintByPath: true },
+      uiTool: 'select',
+    }));
+    const appearance = get().appearance;
+    if (!appearance.show.silicone || !appearance.ledOn) {
+      get().patchAppearance({
+        show: { ...appearance.show, silicone: true },
+        ledOn: true,
+        ...(appearance.glowIntensity <= 0.02 ? { glowIntensity: 1.15 } : {}),
+      });
+    }
+    const meshes = get().result?.meshes ?? [];
+    if (meshes.some((mesh) => mesh.role === 'silicone' && !mesh.pathId)) {
+      get().requestRebuild();
+    }
+  },
+  uiTool: 'select',
+  setUiTool: (tool) => {
+    set((state) => ({
+      uiTool: tool,
+      manufacturing: {
+        ...state.manufacturing,
+        bridges: { ...state.manufacturing.bridges, placing: tool === 'bridge' },
+        mountDefaults: { ...state.manufacturing.mountDefaults, placing: tool === 'hole' },
+      },
+    }));
+    if (tool === 'bridge' || tool === 'select') {
+      const appearance = get().appearance;
+      if (!appearance.show.bridges) {
+        get().patchAppearance({ show: { ...appearance.show, bridges: true } });
+      }
+    }
+  },
+  listProjects: () => readIndex(),
+  newProject: (name) => {
+    const current = get();
+    saveProjectBlob(current.projectId, toProject(current));
+    const id = createProjectId();
+    const project = {
+      ...blank(),
+      name: name?.trim() || (current.locale === 'tr' ? 'Yeni tabela' : 'Untitled sign'),
+    };
+    saveProjectBlob(id, project);
+    set(runtimeReset(project, id));
+    get().requestRebuild();
+  },
+  openProject: (id) => {
+    if (id === get().projectId) return;
+    const blob = loadProjectBlob(id);
+    if (!blob) return;
+    saveProjectBlob(get().projectId, toProject(get()));
+    const project = hydrateProject(blob);
+    saveProjectBlob(id, project);
+    set(runtimeReset(project, id));
+    get().requestRebuild();
+  },
+  deleteProject: (id) => {
+    const list = readIndex();
+    deleteProjectBlob(id);
+    if (id !== get().projectId) return;
+    const next = list.find((item) => item.id !== id);
+    if (next) {
+      const blob = loadProjectBlob(next.id);
+      if (blob) {
+        set(runtimeReset(hydrateProject(blob), next.id));
+        get().requestRebuild();
+        return;
+      }
+    }
+    const fresh = blank();
+    const freshId = createProjectId();
+    saveProjectBlob(freshId, fresh);
+    set(runtimeReset(fresh, freshId));
+    get().requestRebuild();
+  },
+  resetProject: () => {
+    const id = get().projectId;
+    const project = {
+      ...blank(),
+      name: get().locale === 'tr' ? 'Yeni tabela' : 'Untitled sign',
+    };
+    saveProjectBlob(id, project);
+    set(runtimeReset(project, id));
+    get().requestRebuild();
+  },
+  posePreview: null,
+  setPosePreview: (pose) => set({ posePreview: pose }),
   setLocale: (locale) => {
     if (typeof localStorage !== 'undefined') localStorage.setItem(LOCALE_KEY, locale);
     set({ locale });
@@ -292,53 +522,351 @@ export const useProject = create<State>((set, get) => ({
     else get().patchGen2({ fit, ...(clearance != null ? { insertionClearance: clearance, internalMode: 'auto' as const } : {}) });
   },
   patchPath: (patch) => set((state) => apply(state, { pathOptions: { ...state.pathOptions, ...patch } }, true)),
+  softPatchPath: (patch) => set((state) => ({ pathOptions: { ...state.pathOptions, ...patch } })),
   patchMfg: (recipe) => set((state) => apply(state, { manufacturing: recipe(state.manufacturing) }, true)),
+  softPatchMfg: (recipe) => set((state) => ({ manufacturing: recipe(state.manufacturing) })),
+  patchBridgesLive: (patch) =>
+    set((state) => ({
+      manufacturing: {
+        ...state.manufacturing,
+        bridges: { ...state.manufacturing.bridges, ...patch, elevation: 0 },
+      },
+    })),
+  requestRebuild: (() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    return () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        set((state) => ({ revision: state.revision + 1, status: 'building' as const }));
+      }, 220);
+    };
+  })(),
   patchAppearance: (patch) => set((state) => ({ appearance: { ...state.appearance, ...patch } })),
+  setPathColor: (pathId, hex) => {
+    if (!get().manufacturing.paintByPath) return;
+    set((state) => {
+      const pathColors = { ...state.appearance.pathColors };
+      if (!hex) delete pathColors[pathId];
+      else pathColors[pathId] = hex;
+      return {
+        appearance: { ...state.appearance, pathColors },
+        selectedPathId: pathId,
+      };
+    });
+    // Older builds merged all NeonFlex into one mesh — rebuild once so each path is separate.
+    const meshes = get().result?.meshes ?? [];
+    if (meshes.some((mesh) => mesh.role === 'silicone' && !mesh.pathId)) {
+      get().requestRebuild();
+    }
+  },
+  applyLedToAllPaths: () => {
+    const state = get();
+    if (!state.manufacturing.paintByPath) return;
+    const paths = state.drawing?.paths ?? [];
+    if (!paths.length) return;
+    const pathColors: Record<string, string> = {};
+    paths.forEach((path) => {
+      pathColors[path.id] = state.appearance.led;
+    });
+    set({ appearance: { ...state.appearance, pathColors } });
+  },
+  clearPathColors: () =>
+    set((state) => ({
+      appearance: { ...state.appearance, pathColors: {} },
+      selectedPathId: state.manufacturing.paintByPath ? state.selectedPathId : null,
+    })),
   toggleShow: (key) => set((state) => ({ appearance: { ...state.appearance, show: { ...state.appearance.show, [key]: !state.appearance.show[key] } } })),
-  setSvg: (svgText, svgName) => get().patch({ svgText, svgName }),
+  // New SVG / sample / text apply: always start as a single NeonFlex tube.
+  // Multi-pass is an explicit choice after import (do not keep a prior 2–5 setting).
+  setSvg: (svgText, svgName) =>
+    set((state) =>
+      apply(
+        state,
+        {
+          svgText,
+          svgName,
+          pathOptions: { ...state.pathOptions, parallelInner: 0, parallelOuter: 0 },
+          appearance: { ...state.appearance, pathColors: {} },
+          manufacturing: {
+            ...state.manufacturing,
+            paintByPath: false,
+            bridges: {
+              ...state.manufacturing.bridges,
+              // New artwork: clear bar state that belonged to the previous drawing.
+              enabledIds: [],
+              manual: [],
+              placements: {},
+              dismissedIds: [],
+              placing: false,
+            },
+            wiring: { ...state.manufacturing.wiring, linkIds: [] },
+          },
+        },
+        true,
+      ),
+    ),
   addMount: (x, y) => {
     const defaults = get().manufacturing.mountDefaults;
+    const scale = get().manufacturing.scaleAccessories !== false ? Math.max(0.25, get().pathOptions.scale || 1) : 1;
     const mount: Mount = {
       id: uid(),
       kind: defaults.kind,
       x,
       y,
-      diameter: defaults.diameter,
-      countersinkDiameter: defaults.countersinkDiameter,
-      tabWidth: defaults.tabWidth,
-      tabLength: defaults.tabLength,
+      diameter: defaults.diameter * scale,
+      countersinkDiameter: defaults.countersinkDiameter * scale,
+      tabWidth: defaults.tabWidth * scale,
+      tabLength: defaults.tabLength * scale,
     };
     get().patchMfg((mfg) => ({ ...mfg, mounts: [...mfg.mounts, mount] }));
     set({ selectedMountId: mount.id });
   },
+  toggleMountAt: (x, y, snapMm = 7) => {
+    const mounts = get().manufacturing.mounts;
+    let nearest: { id: string; dist: number } | null = null;
+    for (const mount of mounts) {
+      const dist = Math.hypot(mount.x - x, mount.y - y);
+      if (dist <= snapMm && (!nearest || dist < nearest.dist)) nearest = { id: mount.id, dist };
+    }
+    if (nearest) {
+      get().removeMount(nearest.id);
+      return;
+    }
+    get().addMount(x, y);
+  },
+  autoAnchors: () => {
+    const drawing = get().drawing;
+    const defaults = get().manufacturing.mountDefaults;
+    if (!drawing?.paths.length) return;
+    const scale = get().manufacturing.scaleAccessories !== false ? Math.max(0.25, get().pathOptions.scale || 1) : 1;
+    const mounts: Mount[] = [];
+    for (const path of drawing.paths) {
+      if (!path.points.length) continue;
+      const ends = path.closed
+        ? [path.points[0]]
+        : [path.points[0], path.points[path.points.length - 1]];
+      let cx = 0;
+      let cy = 0;
+      for (const p of path.points) {
+        cx += p.x;
+        cy += p.y;
+      }
+      cx /= path.points.length;
+      cy /= path.points.length;
+      const spots = [...ends, { x: cx, y: cy }];
+      for (const spot of spots) {
+        const tooClose = mounts.some((m) => Math.hypot(m.x - spot.x, m.y - spot.y) < 12);
+        if (tooClose) continue;
+        mounts.push({
+          id: uid(),
+          kind: defaults.kind,
+          x: spot.x,
+          y: spot.y,
+          diameter: defaults.diameter * scale,
+          countersinkDiameter: defaults.countersinkDiameter * scale,
+          tabWidth: defaults.tabWidth * scale,
+          tabLength: defaults.tabLength * scale,
+        });
+      }
+    }
+    // Replace existing mounts so auto-place is idempotent and easy to clear/redo.
+    get().patchMfg((mfg) => ({ ...mfg, mounts }));
+    set({ selectedMountId: mounts[0]?.id ?? null });
+  },
   updateMount: (id, patch) => get().patchMfg((mfg) => ({ ...mfg, mounts: mfg.mounts.map((mount) => (mount.id === id ? { ...mount, ...patch } : mount)) })),
-  removeMount: () => {
-    const id = get().selectedMountId;
-    if (!id) return;
-    get().patchMfg((mfg) => ({ ...mfg, mounts: mfg.mounts.filter((mount) => mount.id !== id) }));
+  removeMount: (id) => {
+    const target = id ?? get().selectedMountId;
+    if (!target) return;
+    get().patchMfg((mfg) => ({ ...mfg, mounts: mfg.mounts.filter((mount) => mount.id !== target) }));
+    set((state) => ({ selectedMountId: state.selectedMountId === target ? null : state.selectedMountId }));
+  },
+  clearMounts: () => {
+    get().patchMfg((mfg) => ({ ...mfg, mounts: [] }));
     set({ selectedMountId: null });
   },
-  selectMount: (id) => set({ selectedMountId: id }),
-  toggleBridge: (id) =>
-    get().patchMfg((mfg) => ({
+  selectMount: (id) =>
+    set({
+      selectedMountId: id,
+      selectedBridgeId: id ? null : get().selectedBridgeId,
+      selectedPathId: id ? null : get().selectedPathId,
+    }),
+  toggleBridge: (id) => {
+    get().softPatchMfg((mfg) => ({
       ...mfg,
       bridges: {
         ...mfg.bridges,
-        enabledIds: mfg.bridges.enabledIds.includes(id) ? mfg.bridges.enabledIds.filter((item) => item !== id) : [...mfg.bridges.enabledIds, id],
+        enabledIds: mfg.bridges.enabledIds.includes(id)
+          ? mfg.bridges.enabledIds.filter((item) => item !== id)
+          : [...mfg.bridges.enabledIds, id],
       },
-    })),
-  addManualBridge: (x1, y1, x2, y2) =>
-    get().patchMfg((mfg) => ({ ...mfg, bridges: { ...mfg.bridges, manual: [...mfg.bridges.manual, { id: uid(), x1, y1, x2, y2 }] } })),
-  removeManualBridge: (id) =>
-    get().patchMfg((mfg) => ({ ...mfg, bridges: { ...mfg.bridges, manual: mfg.bridges.manual.filter((bridge) => bridge.id !== id) } })),
-  toggleLink: (id) =>
-    get().patchMfg((mfg) => ({
+    }));
+    get().requestRebuild();
+  },
+  addManualBridge: (x1, y1, x2, y2) => {
+    const id = uid();
+    get().softPatchMfg((mfg) => ({
+      ...mfg,
+      bridges: {
+        ...mfg.bridges,
+        manual: [...mfg.bridges.manual, { id, x1, y1, x2, y2 }],
+        enabledIds: mfg.bridges.enabledIds.includes(id) ? mfg.bridges.enabledIds : [...mfg.bridges.enabledIds, id],
+        placing: false,
+      },
+      wiring: {
+        ...mfg.wiring,
+        enabled: true,
+        linkIds: mfg.wiring.linkIds.includes(id) ? mfg.wiring.linkIds : [...mfg.wiring.linkIds, id],
+      },
+    }));
+    set({ selectedBridgeId: id });
+    get().requestRebuild();
+  },
+  updateManualBridge: (id, patch) => {
+    get().softPatchMfg((mfg) => ({
+      ...mfg,
+      bridges: {
+        ...mfg.bridges,
+        manual: mfg.bridges.manual.map((bridge) => (bridge.id === id ? { ...bridge, ...patch } : bridge)),
+        placements: {
+          ...mfg.bridges.placements,
+          [id]: {
+            x1: patch.x1 ?? mfg.bridges.placements[id]?.x1 ?? mfg.bridges.manual.find((b) => b.id === id)?.x1 ?? 0,
+            y1: patch.y1 ?? mfg.bridges.placements[id]?.y1 ?? mfg.bridges.manual.find((b) => b.id === id)?.y1 ?? 0,
+            x2: patch.x2 ?? mfg.bridges.placements[id]?.x2 ?? mfg.bridges.manual.find((b) => b.id === id)?.x2 ?? 0,
+            y2: patch.y2 ?? mfg.bridges.placements[id]?.y2 ?? mfg.bridges.manual.find((b) => b.id === id)?.y2 ?? 0,
+          },
+        },
+      },
+    }));
+    get().requestRebuild();
+  },
+  setBridgePlacement: (id, placement) => {
+    get().softPatchMfg((mfg) => ({
+      ...mfg,
+      bridges: {
+        ...mfg.bridges,
+        placements: { ...mfg.bridges.placements, [id]: placement },
+        enabledIds: mfg.bridges.enabledIds.includes(id) ? mfg.bridges.enabledIds : [...mfg.bridges.enabledIds, id],
+      },
+    }));
+    get().requestRebuild();
+  },
+  setBridgePlacing: (placing) => {
+    get().setUiTool(placing ? 'bridge' : 'select');
+  },
+  selectBridge: (id) =>
+    set({
+      selectedBridgeId: id,
+      selectedMountId: id ? null : get().selectedMountId,
+      selectedPathId: id ? null : get().selectedPathId,
+    }),
+  removeManualBridge: (id) => get().removeBridge(id),
+  removeBridge: (id) => {
+    const target = id ?? get().selectedBridgeId;
+    if (!target) return;
+    get().softPatchMfg((mfg) => {
+      const isManual = mfg.bridges.manual.some((bridge) => bridge.id === target);
+      const { [target]: _removed, ...placements } = mfg.bridges.placements;
+      return {
+        ...mfg,
+        bridges: {
+          ...mfg.bridges,
+          manual: isManual ? mfg.bridges.manual.filter((bridge) => bridge.id !== target) : mfg.bridges.manual,
+          enabledIds: mfg.bridges.enabledIds.filter((item) => item !== target),
+          placements,
+          dismissedIds: isManual
+            ? mfg.bridges.dismissedIds
+            : mfg.bridges.dismissedIds.includes(target)
+              ? mfg.bridges.dismissedIds
+              : [...mfg.bridges.dismissedIds, target],
+        },
+        wiring: { ...mfg.wiring, linkIds: mfg.wiring.linkIds.filter((item) => item !== target) },
+      };
+    });
+    set((state) => ({ selectedBridgeId: state.selectedBridgeId === target ? null : state.selectedBridgeId }));
+    get().requestRebuild();
+  },
+  clearBridges: () => {
+    const suggested = get().drawing?.bridges.map((b) => b.id) ?? [];
+    get().softPatchMfg((mfg) => ({
+      ...mfg,
+      bridges: {
+        ...mfg.bridges,
+        enabledIds: [],
+        manual: [],
+        placements: {},
+        dismissedIds: suggested,
+        placing: false,
+      },
+      wiring: { ...mfg.wiring, linkIds: [] },
+    }));
+    set({ selectedBridgeId: null });
+    get().requestRebuild();
+  },
+  clearDesign: () => {
+    get().setSvg('', '');
+    get().patchMfg((mfg) => ({ ...mfg, mounts: [] }));
+    get().patchAppearance({ pathColors: {} });
+    set({ selectedBridgeId: null, selectedMountId: null, result: null, drawing: null, status: 'idle', error: null });
+  },
+  deleteSelection: () => {
+    const state = get();
+    if (state.selectedBridgeId) {
+      state.removeBridge(state.selectedBridgeId);
+      return;
+    }
+    if (state.selectedMountId) {
+      state.removeMount(state.selectedMountId);
+    }
+  },
+  toggleLink: (id) => {
+    get().softPatchMfg((mfg) => ({
       ...mfg,
       wiring: {
         ...mfg.wiring,
-        linkIds: mfg.wiring.linkIds.includes(id) ? mfg.wiring.linkIds.filter((item) => item !== id) : [...mfg.wiring.linkIds, id],
+        enabled: true,
+        linkIds: mfg.wiring.linkIds.includes(id)
+          ? mfg.wiring.linkIds.filter((item) => item !== id)
+          : [...mfg.wiring.linkIds, id],
       },
-    })),
+    }));
+    get().requestRebuild();
+  },
+  enableBridgeWithTunnel: (id, withTunnel = true) => {
+    const mfg = get().manufacturing;
+    const already =
+      mfg.bridges.enabledIds.includes(id) &&
+      (!withTunnel || mfg.wiring.linkIds.includes(id)) &&
+      (!withTunnel || mfg.wiring.enabled);
+    if (already) {
+      set({ selectedBridgeId: id, selectedMountId: null });
+      return;
+    }
+    get().softPatchMfg((current) => {
+      const enabled = current.bridges.enabledIds.includes(id)
+        ? current.bridges.enabledIds
+        : [...current.bridges.enabledIds, id];
+      const linkIds = withTunnel
+        ? current.wiring.linkIds.includes(id)
+          ? current.wiring.linkIds
+          : [...current.wiring.linkIds, id]
+        : current.wiring.linkIds.filter((item) => item !== id);
+      return {
+        ...current,
+        bridges: { ...current.bridges, enabledIds: enabled },
+        wiring: { ...current.wiring, enabled: withTunnel || current.wiring.enabled, linkIds },
+      };
+    });
+    set({ selectedBridgeId: id, selectedMountId: null });
+    if (withTunnel) {
+      const appearance = get().appearance;
+      if (!appearance.show.bridges) {
+        get().patchAppearance({ show: { ...appearance.show, bridges: true, tunnels: true } });
+      }
+    }
+    get().requestRebuild();
+  },
   savePreset: (name) => {
     const state = get();
     const preset: SavedPreset = {
@@ -392,7 +920,13 @@ export const useProject = create<State>((set, get) => ({
     if (generation === 3) get().patch({ gen3: defaultGen3() });
   },
   resetAll: () => get().patch({ gen1: defaultGen1(), gen2: defaultGen2(), gen3: defaultGen3(), manufacturing: defaultManufacturing(), pathOptions: defaultPathOptions() }),
-  loadProject: (project) => get().patch(project),
+  loadProject: (project) => {
+    const id = get().projectId;
+    const hydrated = hydrateProject(project);
+    saveProjectBlob(id, hydrated);
+    set(runtimeReset(hydrated, id));
+    get().requestRebuild();
+  },
 }));
 
 export function activePrinter(state: ProjectData): PrinterPreset {
@@ -410,19 +944,47 @@ export function refreshDrawing(state: ProjectData): PreparedDrawing {
         ? state.gen1.neonWidth + state.gen1.insertionClearance + state.gen1.printingTolerance
         : state.gen1.internalChannelWidth;
   const outer = Math.max(1, inner) + Math.max(0.4, gen.wallThickness) * 2;
-  // Parallel centerlines sit one outer width + thin air gap apart (channels don't collide).
-  const parallelSpacing = outer + 0.5;
+  // Parallel centerlines: outer width + letter air gap so channels don't collide.
+  const parallelSpacing = minCenterlineGapMm(outer);
   return prepareDrawing(state.svgText, {
     ...state.pathOptions,
     maxGap: state.manufacturing.bridges.maxGap,
     minChannelClearance: outer + 1.5,
-    parallelPasses: state.pathOptions.parallelPasses ?? 1,
+    parallelInner: state.pathOptions.parallelInner ?? 0,
+    parallelOuter: state.pathOptions.parallelOuter ?? 0,
     parallelSpacing,
   });
 }
 
 if (typeof window !== 'undefined') {
-  useProject.subscribe((state) => {
-    localStorage.setItem(KEY, JSON.stringify(toProject(state)));
+  let persistTimer: ReturnType<typeof setTimeout> | null = null;
+  useProject.subscribe((state, prev) => {
+    // Skip runtime-only noise (selection, status, result, uiTool, pose, drawing).
+    if (
+      state.name === prev.name &&
+      state.svgText === prev.svgText &&
+      state.svgName === prev.svgName &&
+      state.generation === prev.generation &&
+      state.gen1 === prev.gen1 &&
+      state.gen2 === prev.gen2 &&
+      state.gen3 === prev.gen3 &&
+      state.manufacturing === prev.manufacturing &&
+      state.appearance === prev.appearance &&
+      state.pathOptions === prev.pathOptions &&
+      state.printers === prev.printers &&
+      state.activePrinterId === prev.activePrinterId &&
+      state.presets === prev.presets &&
+      state.profiles === prev.profiles &&
+      state.projectId === prev.projectId
+    ) {
+      return;
+    }
+    if (persistTimer) clearTimeout(persistTimer);
+    persistTimer = setTimeout(() => {
+      persistTimer = null;
+      const current = useProject.getState();
+      const id = current.projectId || getCurrentProjectId() || createProjectId();
+      saveProjectBlob(id, toProject(current));
+    }, 550);
   });
 }

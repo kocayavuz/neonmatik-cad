@@ -23,6 +23,12 @@ export interface BuildInput {
   printer: { name: string; x: number; y: number; z: number };
   density: number;
   fdm: { nozzleDiameter: number; layerHeight: number; minWallThickness: number };
+  separatorPins?: boolean;
+  paintByPath?: boolean;
+  pathColors?: Record<string, string>;
+  partNamePrefix?: string;
+  /** Whole-sign lift along Z (mm). */
+  offsetZ?: number;
 }
 
 export interface ResultMesh {
@@ -33,6 +39,8 @@ export interface ResultMesh {
   indices: Uint32Array;
   export: boolean;
   color?: string;
+  /** Centerline path this preview mesh belongs to (NeonFlex / LED per letter). */
+  pathId?: string;
 }
 
 export interface MaterialInfo {

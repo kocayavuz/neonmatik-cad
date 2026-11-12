@@ -120,6 +120,29 @@ export function outlineToSvg(loops: Vec2[][], width: number, height: number): st
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${width.toFixed(2)}mm" height="${height.toFixed(2)}mm" viewBox="0 ${(-height).toFixed(2)} ${width.toFixed(2)} ${height.toFixed(2)}">${paths}</svg>`;
 }
 
+/** 2D drill / mount template for print-bed layout (no CNC DXF). */
+export function mountsToSvg(
+  mounts: { x: number; y: number; diameter: number; kind: string }[],
+  width: number,
+  height: number,
+  outline?: Vec2[][],
+): string {
+  const outlinePaths = (outline ?? [])
+    .filter((loop) => loop.length > 2)
+    .map((loop) => {
+      const d = loop.map((point, index) => `${index ? 'L' : 'M'}${point.x.toFixed(3)} ${(-point.y).toFixed(3)}`).join(' ') + ' Z';
+      return `<path d="${d}" fill="none" stroke="#888" stroke-width="0.15"/>`;
+    })
+    .join('');
+  const holes = mounts
+    .map((mount) => {
+      const r = Math.max(0.4, mount.diameter / 2);
+      return `<circle cx="${mount.x.toFixed(3)}" cy="${(-mount.y).toFixed(3)}" r="${r.toFixed(3)}" fill="none" stroke="#111" stroke-width="0.25"/><text x="${mount.x.toFixed(3)}" y="${(-mount.y - r - 1.2).toFixed(3)}" font-size="2.2" text-anchor="middle" fill="#333">${escapeXml(mount.kind)} Ø${mount.diameter.toFixed(1)}</text>`;
+    })
+    .join('');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${width.toFixed(2)}mm" height="${height.toFixed(2)}mm" viewBox="0 ${(-height).toFixed(2)} ${width.toFixed(2)} ${height.toFixed(2)}">${outlinePaths}${holes}</svg>`;
+}
+
 function escapeXml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }

@@ -1,15 +1,35 @@
 import { describe, expect, it } from 'vitest';
 import { buildModel } from './buildModel';
 import { meshToStl } from './export/files';
-import { filletPolyline, prepareDrawing } from './paths/process';
+import {
+  areParallelPassSiblings,
+  expandParallelPasses,
+  filletPolyline,
+  parallelOffsets,
+  parallelOffsetsSides,
+  prepareDrawing,
+} from './paths/process';
+import { migrateParallelSides } from '../types/project';
+import { analyzeManufacture } from './paths/manufactureCheck';
+import { offsetStroke } from './channel/offset';
 import { buildSection, sectionArea } from './profiles/section';
 import { flattenPathData } from './svg/pathData';
 import { parseSvg } from './svg/parseSvg';
 import { textToMonolineSvg } from '../design/textToSvg';
-import { channelOuterWidth, minCenterlineGapMm } from '../design/spacing';
+import { channelOuterWidth, LETTER_CLEARANCE_MM, minCenterlineGapMm } from '../design/spacing';
 import { defaultGen1, defaultGen2, defaultGen3, defaultManufacturing } from '../types/project';
 import type { BuildInput } from './modelTypes';
 import { validateMesh } from './validation/validate';
+
+function loopPerimeter(loop: { x: number; y: number }[]): number {
+  let sum = 0;
+  for (let i = 0; i < loop.length; i++) {
+    const a = loop[i];
+    const b = loop[(i + 1) % loop.length];
+    sum += Math.hypot(b.x - a.x, b.y - a.y);
+  }
+  return sum;
+}
 
 function line(length: number, y = 0): BuildInput['paths'] {
   return [{ id: 'p', points: [{ x: 0, y }, { x: length, y }], closed: false }];
@@ -77,6 +97,68 @@ describe('svg and paths', () => {
     const corner = filleted.points.reduce((best, point) => (Math.hypot(point.x - 20, point.y) < Math.hypot(best.x - 20, best.y) ? point : best));
     expect(Math.hypot(corner.x - 20, corner.y)).toBeGreaterThan(1);
     expect(filleted.points[0]).toEqual({ x: 0, y: 0 });
+  });
+
+  it('samples monoline O denser at fine curve resolution', () => {
+    const svg = textToMonolineSvg('O', { sizeMm: 48 });
+    const coarse = prepareDrawing(svg, {
+      resolution: 0.35,
+      cornerRadius: 0,
+      cleanup: true,
+      minSegment: 0.2,
+      includeFilled: false,
+      minBendRadius: 2,
+      maxGap: 20,
+    });
+    const fine = prepareDrawing(svg, {
+      resolution: 0.12,
+      cornerRadius: 0,
+      cleanup: true,
+      minSegment: 0.12,
+      includeFilled: false,
+      minBendRadius: 2,
+      maxGap: 20,
+    });
+    expect(fine.paths[0].points.length).toBeGreaterThan(coarse.paths[0].points.length * 1.4);
+    expect(fine.paths[0].points.length).toBeGreaterThan(40);
+  });
+});
+
+describe('channel remates', () => {
+  it('round end caps outline longer than butt ends', () => {
+    const pts = [{ x: 0, y: 0 }, { x: 40, y: 0 }];
+    const round = offsetStroke(pts, 4, false, 'round');
+    const butt = offsetStroke(pts, 4, false, 'butt');
+    expect(round.length).toBeGreaterThan(0);
+    expect(butt.length).toBeGreaterThan(0);
+    const roundLen = round.reduce((sum, loop) => sum + loopPerimeter(loop), 0);
+    const buttLen = butt.reduce((sum, loop) => sum + loopPerimeter(loop), 0);
+    expect(roundLen).toBeGreaterThan(buttLen);
+  });
+
+  it('round joins yield denser L-corner outline than miter', () => {
+    const L = [
+      { x: 0, y: 0 },
+      { x: 40, y: 0 },
+      { x: 40, y: 30 },
+    ];
+    const round = offsetStroke(L, 4, false, 'round', 'round');
+    const miter = offsetStroke(L, 4, false, 'round', 'miter');
+    expect(round.length).toBeGreaterThan(0);
+    expect(miter.length).toBeGreaterThan(0);
+    const roundVerts = round.reduce((sum, loop) => sum + loop.length, 0);
+    const miterVerts = miter.reduce((sum, loop) => sum + loop.length, 0);
+    const roundLen = round.reduce((sum, loop) => sum + loopPerimeter(loop), 0);
+    const miterLen = miter.reduce((sum, loop) => sum + loopPerimeter(loop), 0);
+    expect(roundVerts).toBeGreaterThan(miterVerts);
+    expect(roundLen).toBeGreaterThan(miterLen * 0.98);
+  });
+
+  it('defaults base flange to SignFlex 8×3', () => {
+    expect(defaultGen1().baseMargin).toBe(8);
+    expect(defaultGen1().baseHeight).toBe(3);
+    expect(defaultGen2().baseMargin).toBe(8);
+    expect(defaultGen2().baseHeight).toBe(3);
   });
 });
 
@@ -219,5 +301,87 @@ describe('channel-safe typography', () => {
     const widthOf = (svg: string) => Number(/width="([\d.]+)mm"/.exec(svg)?.[1] ?? 0);
     expect(widthOf(spaced)).toBeGreaterThan(widthOf(tight) + gap * 0.5);
     expect(widthOf(spaced)).toBeLessThan(widthOf(tight) + gap * 1.35);
+  });
+});
+
+describe('parallel neon passes', () => {
+  const opts = {
+    resolution: 0.5,
+    cornerRadius: 0,
+    cleanup: true,
+    minSegment: 0.2,
+    includeFilled: false,
+    minBendRadius: 2,
+    maxGap: 20,
+  };
+
+  it('centers N offsets and expands path ids with -pN', () => {
+    expect(parallelOffsets(1, 10)).toEqual([0]);
+    expect(parallelOffsets(2, 10)).toEqual([-5, 5]);
+    expect(parallelOffsets(3, 10)).toEqual([-10, 0, 10]);
+    expect(parallelOffsets(5, 8)).toEqual([-16, -8, 0, 8, 16]);
+    const expanded = expandParallelPasses(
+      [{ id: 'path-1', points: [{ x: 0, y: 0 }, { x: 40, y: 0 }], closed: false }],
+      3,
+      10,
+    );
+    expect(expanded).toHaveLength(3);
+    expect(expanded.map((p) => p.id)).toEqual(['path-1-p1', 'path-1-p2', 'path-1-p3']);
+    const ys = expanded.map((p) => p.points[0].y).sort((a, b) => a - b);
+    expect(ys[1] - ys[0]).toBeCloseTo(10, 5);
+    expect(ys[2] - ys[1]).toBeCloseTo(10, 5);
+  });
+
+  it('builds independent inner / outer offsets', () => {
+    expect(parallelOffsetsSides(0, 0, 10)).toEqual([0]);
+    expect(parallelOffsetsSides(1, 0, 10)).toEqual([-10, 0]);
+    expect(parallelOffsetsSides(0, 1, 10)).toEqual([0, 10]);
+    expect(parallelOffsetsSides(2, 1, 8)).toEqual([-16, -8, 0, 8]);
+    expect(migrateParallelSides({ parallelPasses: 1 })).toEqual({ parallelInner: 0, parallelOuter: 0 });
+    expect(migrateParallelSides({ parallelPasses: 3 })).toEqual({ parallelInner: 1, parallelOuter: 1 });
+    expect(migrateParallelSides({ parallelPasses: 5 })).toEqual({ parallelInner: 2, parallelOuter: 2 });
+    expect(migrateParallelSides({ parallelInner: 2, parallelOuter: 0 })).toEqual({
+      parallelInner: 2,
+      parallelOuter: 0,
+    });
+    const onlyInner = expandParallelPasses(
+      [{ id: 'path-1', points: [{ x: 0, y: 0 }, { x: 40, y: 0 }], closed: false }],
+      2,
+      10,
+      0,
+    );
+    expect(onlyInner).toHaveLength(3);
+    // offsetCurve uses right-normal: negative distance → +Y on a left-to-right segment.
+    expect(onlyInner.map((p) => p.points[0].y)).toEqual([20, 10, 0]);
+  });
+
+  it('detects parallel-pass siblings', () => {
+    expect(areParallelPassSiblings('path-1-p1', 'path-1-p2')).toBe(true);
+    expect(areParallelPassSiblings('path-1-p1', 'path-2-p1')).toBe(false);
+    expect(areParallelPassSiblings('path-1', 'path-1-p1')).toBe(false);
+  });
+
+  it('expands prepareDrawing and grows bounds without sibling clearance warnings', () => {
+    const svg = '<svg width="40mm" height="2mm" viewBox="0 0 40 2"><path d="M0 1 L40 1" fill="none" stroke="#000"/></svg>';
+    const single = prepareDrawing(svg, { ...opts, parallelInner: 0, parallelOuter: 0, parallelSpacing: 10, minChannelClearance: 9.5 });
+    const triple = prepareDrawing(svg, { ...opts, parallelInner: 1, parallelOuter: 1, parallelSpacing: 10, minChannelClearance: 9.5 });
+    const innerOnly = prepareDrawing(svg, { ...opts, parallelInner: 2, parallelOuter: 0, parallelSpacing: 10, minChannelClearance: 9.5 });
+    expect(single.paths).toHaveLength(1);
+    expect(triple.paths).toHaveLength(3);
+    expect(innerOnly.paths).toHaveLength(3);
+    expect(triple.height).toBeGreaterThan(single.height + 18);
+    expect(triple.warnings.some((w) => w.message.includes('parallel NeonFlex'))).toBe(true);
+    expect(triple.warnings.some((w) => /closer than the/.test(w.message))).toBe(false);
+
+    const outer = 9;
+    const issues = analyzeManufacture(triple, {
+      minBendRadius: 10,
+      outerChannelWidth: outer,
+      wallThickness: 1.2,
+      currentCornerRadius: 0,
+      currentScale: 1,
+    });
+    expect(issues.some((i) => i.kind === 'channel_clearance')).toBe(false);
+    expect(minCenterlineGapMm(outer)).toBeCloseTo(outer + LETTER_CLEARANCE_MM, 5);
   });
 });
