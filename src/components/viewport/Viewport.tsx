@@ -114,6 +114,15 @@ export function Viewport() {
   // Orbit tool: LMB rotate. Select tool: LMB picks only (no fight with OrbitControls).
   // Pan/zoom always via right / middle. Bridge/hole keep LMB for placing.
   const canOrbit = uiTool === 'orbit' && !manufacturing.paintByPath;
+  // Stable reference — recreating mouseButtons every render hitch OrbitControls mid-damping.
+  const mouseButtons = useMemo(
+    () => ({
+      LEFT: THREE.MOUSE.ROTATE,
+      MIDDLE: THREE.MOUSE.DOLLY,
+      RIGHT: THREE.MOUSE.PAN,
+    }),
+    [],
+  );
   const generation = useProject((state) => state.generation);
   const setGeneration = useProject((state) => state.setGeneration);
   const uiTheme = useProject((state) => state.uiTheme);
@@ -160,19 +169,23 @@ export function Viewport() {
 
   useEffect(() => {
     if (!openPanel) return;
-    const onPointer = (event: MouseEvent) => {
-      const target = event.target as Node | null;
-      if (!target) return;
-      if (chromeLeftRef.current?.contains(target)) return;
+    // Close on click (not mousedown) so controls still receive their click.
+    const onClick = (event: MouseEvent) => {
+      const el = event.target as HTMLElement | null;
+      if (!el) return;
+      const openGroup = chromeLeftRef.current?.querySelector('.tool-group.is-open');
+      if (openGroup?.contains(el)) return;
+      // Let another group's toggle switch panels without a lost-click race.
+      if (el.closest('.tool-group-toggle')) return;
       setOpenPanel(null);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpenPanel(null);
     };
-    window.addEventListener('mousedown', onPointer);
+    window.addEventListener('click', onClick);
     window.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('mousedown', onPointer);
+      window.removeEventListener('click', onClick);
       window.removeEventListener('keydown', onKey);
     };
   }, [openPanel]);
@@ -569,11 +582,7 @@ export function Viewport() {
           rotateSpeed={0.9}
           zoomSpeed={0.9}
           panSpeed={0.85}
-          mouseButtons={{
-            LEFT: canOrbit ? THREE.MOUSE.ROTATE : undefined,
-            MIDDLE: THREE.MOUSE.DOLLY,
-            RIGHT: THREE.MOUSE.PAN,
-          }}
+          mouseButtons={mouseButtons}
         />
         <ProjectionCamera />
         <CameraRig />
@@ -835,6 +844,7 @@ function Scene() {
   const posePreview = useProject((state) => state.posePreview);
   const screenshotClean = useProject((state) => state.screenshotClean);
   const bridgeThickness = useProject((state) => state.manufacturing.bridges.thickness);
+  const uiTool = useProject((state) => state.uiTool);
   const litPreset = LIT_LEVEL[litLevelFromAppearance(appearance)];
   const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), []);
   const size = result?.material.size ?? { x: 100, y: 60, z: 10 };
@@ -899,7 +909,11 @@ function Scene() {
         )}
 
       {!screenshotClean && show.mounts !== false && (
-        <MountHandles z={(result?.nominal.outerHeight ?? 12) + designZ + 6} placing={placing} />
+        <MountHandles
+          z={(result?.nominal.outerHeight ?? 12) + designZ + 6}
+          placing={placing}
+          pickable={uiTool === 'select' || uiTool === 'hole' || placing}
+        />
       )}
       {!screenshotClean && placing && show.mounts !== false && <HoleCandidates z={designZ + 1.6} />}
       <BridgeBars z={bridgeZ} thickness={bridgeThick} />
@@ -995,7 +1009,7 @@ function Scene() {
         />
       )}
     </group>
-    {!screenshotClean && (
+    {!screenshotClean && uiTool === 'select' && (
       <MoveGizmo
         origin={origin}
         size={size}
@@ -1259,7 +1273,15 @@ function SelectionMissClear() {
   return null;
 }
 
-function MountHandles({ z, placing }: { z: number; placing: boolean }) {
+function MountHandles({
+  z,
+  placing,
+  pickable,
+}: {
+  z: number;
+  placing: boolean;
+  pickable: boolean;
+}) {
   const mounts = useProject((state) => state.manufacturing.mounts);
   const selected = useProject((state) => state.selectedMountId);
   const dragging = useRef<string | null>(null);
@@ -1269,7 +1291,7 @@ function MountHandles({ z, placing }: { z: number; placing: boolean }) {
   if (!mounts.length) return null;
   return (
     <group>
-      {dragging.current && (
+      {pickable && dragging.current && (
         <mesh
           position={[0, 0, z]}
           renderOrder={40}
@@ -1300,22 +1322,31 @@ function MountHandles({ z, placing }: { z: number; placing: boolean }) {
           key={mount.id}
           position={[mount.x, mount.y, z]}
           renderOrder={41}
-          onPointerDown={(event) => {
-            event.stopPropagation();
-            if (placing) {
-              useProject.getState().removeMount(mount.id);
-              return;
-            }
-            moved.current = false;
-            start.current = { x: event.point.x, y: event.point.y };
-            dragging.current = mount.id;
-            useProject.getState().selectMount(mount.id);
-            bump((n) => n + 1);
-          }}
-          onDoubleClick={(event) => {
-            event.stopPropagation();
-            useProject.getState().removeMount(mount.id);
-          }}
+          raycast={pickable ? undefined : noopRaycast}
+          onPointerDown={
+            pickable
+              ? (event) => {
+                  event.stopPropagation();
+                  if (placing) {
+                    useProject.getState().removeMount(mount.id);
+                    return;
+                  }
+                  moved.current = false;
+                  start.current = { x: event.point.x, y: event.point.y };
+                  dragging.current = mount.id;
+                  useProject.getState().selectMount(mount.id);
+                  bump((n) => n + 1);
+                }
+              : undefined
+          }
+          onDoubleClick={
+            pickable
+              ? (event) => {
+                  event.stopPropagation();
+                  useProject.getState().removeMount(mount.id);
+                }
+              : undefined
+          }
         >
           <sphereGeometry args={[selected === mount.id ? 4.2 : 3.4, 16, 16]} />
           <meshStandardMaterial

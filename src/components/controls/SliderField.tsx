@@ -30,7 +30,9 @@ export function SliderField({
   const dragging = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(local);
+  const onChangeRef = useRef(onChange);
   latest.current = local;
+  onChangeRef.current = onChange;
 
   // Track store when user is not dragging the range.
   useEffect(() => {
@@ -44,22 +46,26 @@ export function SliderField({
       timer.current = null;
     }
     const clamped = Math.min(max, Math.max(min, next));
-    onChange(clamped);
+    onChangeRef.current(clamped);
   };
 
   const schedule = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = null;
-      onChange(Math.min(max, Math.max(min, latest.current)));
+      onChangeRef.current(Math.min(max, Math.max(min, latest.current)));
     }, 300);
   };
 
+  // Flush pending debounce on unmount (Strict Mode / remount must not drop sizes).
   useEffect(
     () => () => {
-      if (timer.current) clearTimeout(timer.current);
+      if (!timer.current) return;
+      clearTimeout(timer.current);
+      timer.current = null;
+      onChangeRef.current(Math.min(max, Math.max(min, latest.current)));
     },
-    [],
+    [min, max],
   );
 
   const shown = Math.round(local * 1000) / 1000;
@@ -80,15 +86,22 @@ export function SliderField({
           step={step}
           value={clamped}
           aria-label={label}
-          onPointerDown={() => {
+          onPointerDown={(event) => {
             dragging.current = true;
+            event.currentTarget.setPointerCapture(event.pointerId);
           }}
-          onPointerUp={() => {
+          onPointerUp={(event) => {
             dragging.current = false;
+            if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+              event.currentTarget.releasePointerCapture(event.pointerId);
+            }
             flush(latest.current);
           }}
-          onPointerCancel={() => {
+          onPointerCancel={(event) => {
             dragging.current = false;
+            if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+              event.currentTarget.releasePointerCapture(event.pointerId);
+            }
             flush(latest.current);
           }}
           onChange={(event) => {

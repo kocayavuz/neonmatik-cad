@@ -65,10 +65,16 @@ export function DraftNumberInput({
   'aria-label'?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const canceling = useRef(false);
   const focused = draft !== null;
   const display = focused ? draft : formatNumber(value);
 
   const commit = (raw: string) => {
+    if (canceling.current) {
+      canceling.current = false;
+      setDraft(null);
+      return;
+    }
     const next = parseCommit(raw, min, max);
     setDraft(null);
     if (next === null) return;
@@ -87,6 +93,7 @@ export function DraftNumberInput({
       data-step={step}
       onPointerDown={(event) => event.stopPropagation()}
       onFocus={(event) => {
+        canceling.current = false;
         setDraft(formatNumber(value));
         event.currentTarget.select();
       }}
@@ -99,6 +106,7 @@ export function DraftNumberInput({
           (event.target as HTMLInputElement).blur();
         } else if (event.key === 'Escape') {
           event.preventDefault();
+          canceling.current = true;
           setDraft(null);
           (event.target as HTMLInputElement).blur();
         }

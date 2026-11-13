@@ -40,12 +40,15 @@ function warningText(
 
 export function DesignPanel({ mode = 'full' }: { mode?: 'simple' | 'full' }) {
   const t = useT();
-  const state = useProject();
-  const locale = state.locale;
+  const locale = useProject((s) => s.locale);
+  const drawing = useProject((s) => s.drawing);
+  const svgText = useProject((s) => s.svgText);
+  const name = useProject((s) => s.name);
+  const pathOptions = useProject((s) => s.pathOptions);
+  const projectId = useProject((s) => s.projectId);
   const simple = mode === 'simple';
   const fileRef = useRef<HTMLInputElement>(null);
   const projectRef = useRef<HTMLInputElement>(null);
-  const drawing = state.drawing;
 
   return (
     <div className={`stage-panel ${simple ? 'stage-panel-simple' : ''}`}>
@@ -59,13 +62,13 @@ export function DesignPanel({ mode = 'full' }: { mode?: 'simple' | 'full' }) {
       <div className="action-stack svg-drop">
         <a className="primary button-link" href="#/workshop">{t('openWorkshop')}</a>
         <button type="button" className="primary" onClick={() => fileRef.current?.click()}>{t('uploadSvg')}</button>
-        <button type="button" onClick={() => state.setSvg(SAMPLE_SVG, t('sampleName'))}>{t('loadSample')}</button>
+        <button type="button" onClick={() => useProject.getState().setSvg(SAMPLE_SVG, t('sampleName'))}>{t('loadSample')}</button>
         <button
           type="button"
           title={t('clearDesignTip')}
-          disabled={!state.svgText}
+          disabled={!svgText}
           onClick={() => {
-            if (window.confirm(t('clearDesignConfirm'))) state.clearDesign();
+            if (window.confirm(t('clearDesignConfirm'))) useProject.getState().clearDesign();
           }}
         >
           {t('clearDesign')}
@@ -78,7 +81,7 @@ export function DesignPanel({ mode = 'full' }: { mode?: 'simple' | 'full' }) {
           onChange={(event) => {
             const file = event.target.files?.[0];
             if (!file) return;
-            file.text().then((content) => state.setSvg(content, file.name));
+            file.text().then((content) => useProject.getState().setSvg(content, file.name));
           }}
         />
       </div>
@@ -110,31 +113,31 @@ export function DesignPanel({ mode = 'full' }: { mode?: 'simple' | 'full' }) {
       {!simple && (
         <>
           <Section title={t('designTransform')} open={false} dense>
-            <NumberField label={t('designScale')} value={state.pathOptions.scale} min={0.1} max={10} step={0.05} unit="×" onChange={(scale) => state.patchPath({ scale })} />
-            <NumberField label={t('designOffsetX')} value={state.pathOptions.offsetX} step={1} onChange={(offsetX) => state.patchPath({ offsetX })} />
-            <NumberField label={t('designOffsetY')} value={state.pathOptions.offsetY} step={1} onChange={(offsetY) => state.patchPath({ offsetY })} />
-            <NumberField label={t('designOffsetZ')} value={state.pathOptions.offsetZ ?? 0} step={1} onChange={(offsetZ) => state.patchPath({ offsetZ })} />
-            <NumberField label={t('designRotation')} value={state.pathOptions.rotationDeg} step={1} unit="°" onChange={(rotationDeg) => state.patchPath({ rotationDeg })} />
+            <NumberField label={t('designScale')} value={pathOptions.scale} min={0.1} max={10} step={0.05} unit="×" onChange={(scale) => useProject.getState().patchPath({ scale })} />
+            <NumberField label={t('designOffsetX')} value={pathOptions.offsetX} step={1} onChange={(offsetX) => useProject.getState().patchPath({ offsetX })} />
+            <NumberField label={t('designOffsetY')} value={pathOptions.offsetY} step={1} onChange={(offsetY) => useProject.getState().patchPath({ offsetY })} />
+            <NumberField label={t('designOffsetZ')} value={pathOptions.offsetZ ?? 0} step={1} onChange={(offsetZ) => useProject.getState().patchPath({ offsetZ })} />
+            <NumberField label={t('designRotation')} value={pathOptions.rotationDeg} step={1} unit="°" onChange={(rotationDeg) => useProject.getState().patchPath({ rotationDeg })} />
           </Section>
 
           <Section title={t('essentials')} open={false}>
-            <NumberField label={t('curveResolution')} value={state.pathOptions.resolution} step={0.02} min={0.06} max={1.2} tip={t('curveResolutionTip')} onChange={(resolution) => state.patchPath({ resolution })} />
-            <NumberField label={t('cornerRadius')} value={state.pathOptions.cornerRadius} min={0} tip={t('cornerRadiusTip')} onChange={(cornerRadius) => state.patchPath({ cornerRadius })} />
+            <NumberField label={t('curveResolution')} value={pathOptions.resolution} step={0.02} min={0.06} max={1.2} tip={t('curveResolutionTip')} onChange={(resolution) => useProject.getState().patchPath({ resolution })} />
+            <NumberField label={t('cornerRadius')} value={pathOptions.cornerRadius} min={0} tip={t('cornerRadiusTip')} onChange={(cornerRadius) => useProject.getState().patchPath({ cornerRadius })} />
           </Section>
 
           <Section title={t('pathCleanup')} open={false}>
-            <NumberField label={t('minimumBend')} value={state.pathOptions.minBendRadius} min={0} tip={t('minimumBendTip')} onChange={(minBendRadius) => state.patchPath({ minBendRadius })} />
-            <Check label={t('removeShort')} checked={state.pathOptions.cleanup} tip={t('removeShortTip')} onChange={(cleanup) => state.patchPath({ cleanup })} />
-            {state.pathOptions.cleanup && <NumberField label={t('minimumSegment')} value={state.pathOptions.minSegment} min={0.05} step={0.05} onChange={(minSegment) => state.patchPath({ minSegment })} />}
-            <Check label={t('useFilled')} checked={state.pathOptions.includeFilled} tip={t('useFilledTip')} onChange={(includeFilled) => state.patchPath({ includeFilled })} />
-            <Check label={t('splitClosed')} checked={state.pathOptions.splitClosed} tip={t('splitClosedTip')} onChange={(splitClosed) => state.patchPath({ splitClosed })} />
+            <NumberField label={t('minimumBend')} value={pathOptions.minBendRadius} min={0} tip={t('minimumBendTip')} onChange={(minBendRadius) => useProject.getState().patchPath({ minBendRadius })} />
+            <Check label={t('removeShort')} checked={pathOptions.cleanup} tip={t('removeShortTip')} onChange={(cleanup) => useProject.getState().patchPath({ cleanup })} />
+            {pathOptions.cleanup && <NumberField label={t('minimumSegment')} value={pathOptions.minSegment} min={0.05} step={0.05} onChange={(minSegment) => useProject.getState().patchPath({ minSegment })} />}
+            <Check label={t('useFilled')} checked={pathOptions.includeFilled} tip={t('useFilledTip')} onChange={(includeFilled) => useProject.getState().patchPath({ includeFilled })} />
+            <Check label={t('splitClosed')} checked={pathOptions.splitClosed} tip={t('splitClosedTip')} onChange={(splitClosed) => useProject.getState().patchPath({ splitClosed })} />
           </Section>
 
           <Section title={t('project')} open>
-            <label className="field">
+            <div className="field">
               <span>{t('name')}</span>
-              <input value={state.name} onChange={(event) => state.patch({ name: event.target.value })} />
-            </label>
+              <input value={name} onChange={(event) => useProject.getState().patch({ name: event.target.value })} />
+            </div>
             <div className="row">
               <button
                 type="button"
@@ -142,7 +145,7 @@ export function DesignPanel({ mode = 'full' }: { mode?: 'simple' | 'full' }) {
                 onClick={() => {
                   const label = window.prompt(t('newProjectPrompt'), t('newProjectDefault'));
                   if (label === null) return;
-                  state.newProject(label.trim() || undefined);
+                  useProject.getState().newProject(label.trim() || undefined);
                 }}
               >
                 {t('newProject')}
@@ -151,26 +154,26 @@ export function DesignPanel({ mode = 'full' }: { mode?: 'simple' | 'full' }) {
                 type="button"
                 onClick={() => {
                   if (!window.confirm(t('resetProjectConfirm'))) return;
-                  state.resetProject();
+                  useProject.getState().resetProject();
                 }}
               >
                 {t('resetProject')}
               </button>
             </div>
             <div className="projects-list" role="list">
-              {state.listProjects().map((item) => (
-                <div key={item.id} className={`projects-row ${item.id === state.projectId ? 'on' : ''}`}>
-                  <button type="button" className="projects-open" onClick={() => state.openProject(item.id)}>
+              {useProject.getState().listProjects().map((item) => (
+                <div key={item.id} className={`projects-row ${item.id === projectId ? 'on' : ''}`}>
+                  <button type="button" className="projects-open" onClick={() => useProject.getState().openProject(item.id)}>
                     <strong>{item.name || t('newProjectDefault')}</strong>
                     <span>{new Date(item.updatedAt).toLocaleDateString()}</span>
                   </button>
                   <button
                     type="button"
                     className="danger"
-                    disabled={state.listProjects().length <= 1 && item.id === state.projectId}
+                    disabled={useProject.getState().listProjects().length <= 1 && item.id === projectId}
                     onClick={() => {
                       if (!window.confirm(t('deleteProjectConfirm', { name: item.name || t('newProjectDefault') }))) return;
-                      state.deleteProject(item.id);
+                      useProject.getState().deleteProject(item.id);
                     }}
                   >
                     {t('delete')}
@@ -179,22 +182,22 @@ export function DesignPanel({ mode = 'full' }: { mode?: 'simple' | 'full' }) {
               ))}
             </div>
             <div className="row">
-              <button type="button" onClick={() => download(`${safe(state.name)}.json`, JSON.stringify(projectJson(), null, 2), 'application/json')}>{t('saveJson')}</button>
+              <button type="button" onClick={() => download(`${safe(name)}.json`, JSON.stringify(projectJson(), null, 2), 'application/json')}>{t('saveJson')}</button>
               <button type="button" onClick={() => projectRef.current?.click()}>{t('openJson')}</button>
               <input ref={projectRef} hidden type="file" accept="application/json" onChange={(event) => {
                 const file = event.target.files?.[0];
-                if (file) file.text().then((content) => state.loadProject(JSON.parse(content)));
+                if (file) file.text().then((content) => useProject.getState().loadProject(JSON.parse(content)));
               }} />
             </div>
-            <button type="button" onClick={() => state.resetAll()}>{t('resetAll')}</button>
+            <button type="button" onClick={() => useProject.getState().resetAll()}>{t('resetAll')}</button>
           </Section>
         </>
       )}
 
       {simple ? (
-        <button type="button" className="primary stage-next" onClick={() => state.setStage('manufacture')}>{t('continueExport')}</button>
+        <button type="button" className="primary stage-next" onClick={() => useProject.getState().setStage('manufacture')}>{t('continueExport')}</button>
       ) : (
-        <button type="button" className="primary stage-next" onClick={() => state.setStage('build')}>{t('continueProfile')}</button>
+        <button type="button" className="primary stage-next" onClick={() => useProject.getState().setStage('build')}>{t('continueProfile')}</button>
       )}
     </div>
   );

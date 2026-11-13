@@ -67,8 +67,8 @@ export function BridgeBars({ z, thickness }: { z: number; thickness: number }) {
           thickness={thickness}
           enabled={bridges.enabledIds.includes(bar.id)}
           selected={selectedBridgeId === bar.id}
-          // NeonFlex paint mode: don’t let bridge handles eat letter clicks.
-          pickable={!placing && !paintByPath}
+          // Orbit must not lose LMB to bridges — only pick in Select tool.
+          pickable={!placing && !paintByPath && selectMode}
         />
       ))}
     </group>
@@ -228,17 +228,22 @@ function BridgeBarMesh({
           opacity={enabled ? 1 : 0.45}
         />
       </mesh>
-      {/* Invisible hit volume for drag / select */}
+      {/* Invisible hit volume for drag / select — disabled in orbit so LMB rotates freely. */}
       <mesh
         position={[mx, my, z + barH / 2 + 1.2]}
         rotation={[0, 0, angle]}
-        onPointerDown={begin}
-        onPointerMove={move}
-        onPointerUp={end}
-        onDoubleClick={(event) => {
-          event.stopPropagation();
-          useProject.getState().removeBridge(bar.id);
-        }}
+        raycast={pickable ? undefined : () => {}}
+        onPointerDown={pickable ? begin : undefined}
+        onPointerMove={pickable ? move : undefined}
+        onPointerUp={pickable ? end : undefined}
+        onDoubleClick={
+          pickable
+            ? (event) => {
+                event.stopPropagation();
+                useProject.getState().removeBridge(bar.id);
+              }
+            : undefined
+        }
       >
         <boxGeometry args={[len + 2, hitW, Math.max(5, barH + 3)]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />

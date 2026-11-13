@@ -17,7 +17,6 @@ export function LeftPanel() {
   const t = useT();
   const stage = useProject((state) => state.stage);
   const drawing = useProject((state) => state.drawing);
-  const scale = useProject((state) => state.pathOptions.scale);
   const [mode, setMode] = useState<'simple' | 'full'>(() => {
     try {
       const saved = localStorage.getItem(UI_MODE_KEY);
@@ -35,8 +34,9 @@ export function LeftPanel() {
     }
   }, [mode]);
 
+  // drawing.width is already scale-baked in prepareDrawing — do not multiply by scale again.
   const designWidth =
-    drawing && drawing.width > 0.01 ? Math.round(drawing.width * scale * 10) / 10 : 0;
+    drawing && drawing.width > 0.01 ? Math.round(drawing.width * 10) / 10 : 0;
 
   return (
     <aside className="panel panel-left">
@@ -67,7 +67,9 @@ export function LeftPanel() {
               const state = useProject.getState();
               const d = state.drawing;
               if (!d || d.width < 0.01) return;
-              const nextScale = width / d.width;
+              const cur = state.pathOptions.scale || 1;
+              // Relative to current baked width so we don't fight prepareDrawing's scale.
+              const nextScale = cur * (width / d.width);
               if (!Number.isFinite(nextScale) || nextScale <= 0) return;
               state.patchPath({ scale: nextScale });
             }}

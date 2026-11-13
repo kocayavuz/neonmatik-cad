@@ -903,11 +903,10 @@ input[type="color"] {
   gap: 6px 8px;
   align-items: center;
   padding: 6px 8px;
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
   border: 1px solid var(--line-soft);
   border-radius: 8px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(12px);
   pointer-events: auto;
 }
 .neon-paint-title {
@@ -1064,7 +1063,8 @@ input[type="color"] {
   gap: 6px;
   width: auto;
   max-width: 100%;
-  pointer-events: none;
+  /* Hit strip so gaps between groups don't fall through to WebGL. */
+  pointer-events: auto;
 }
 .tool-group {
   position: relative;
