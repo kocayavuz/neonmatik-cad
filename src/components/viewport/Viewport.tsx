@@ -23,6 +23,15 @@ import { ScreenshotCapture } from './ScreenshotCapture';
 /** Stable no-op so React doesn't thrash mesh.raycast every render. */
 const noopRaycast = () => {};
 
+/** Apply ACES exposure without remounting Canvas when lit level changes. */
+function ToneExposure({ value }: { value: number }) {
+  const { gl } = useThree();
+  useEffect(() => {
+    gl.toneMappingExposure = value;
+  }, [gl, value]);
+  return null;
+}
+
 function ToolGroup({
   label,
   children,
@@ -102,8 +111,9 @@ export function Viewport() {
   const drawing = useProject((state) => state.drawing);
   const selectedMountId = useProject((state) => state.selectedMountId);
   const selectedBridgeId = useProject((state) => state.selectedBridgeId);
-  // CAD-like: select/orbit navigate with LMB; bridge/hole keep LMB for placing.
-  const canOrbit = (uiTool === 'orbit' || uiTool === 'select') && !manufacturing.paintByPath;
+  // Orbit tool: LMB rotate. Select tool: LMB picks only (no fight with OrbitControls).
+  // Pan/zoom always via right / middle. Bridge/hole keep LMB for placing.
+  const canOrbit = uiTool === 'orbit' && !manufacturing.paintByPath;
   const generation = useProject((state) => state.generation);
   const setGeneration = useProject((state) => state.setGeneration);
   const uiTheme = useProject((state) => state.uiTheme);
@@ -517,7 +527,7 @@ export function Viewport() {
           preserveDrawingBuffer: true,
           localClippingEnabled: true,
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: screenshotClean ? litPreset.exposure * 1.1 : litPreset.exposure,
+          toneMappingExposure: 1.06,
         }}
         onCreated={({ camera, gl }) => {
           camera.up.set(0, 0, 1);
@@ -530,6 +540,7 @@ export function Viewport() {
           useProject.getState().selectPath(null);
         }}
       >
+        <ToneExposure value={screenshotClean ? litPreset.exposure * 1.1 : litPreset.exposure} />
         {screenshotClean && <color attach="background" args={['#0b0d11']} />}
         <ambientLight intensity={screenshotClean ? (appearance.ledOn ? 0.14 : 0.42) : appearance.ledOn ? 0.05 : 0.38} />
         <hemisphereLight
@@ -551,11 +562,13 @@ export function Viewport() {
         <OrbitControls
           makeDefault
           enableDamping
-          dampingFactor={0.1}
+          dampingFactor={0.08}
           enableRotate={canOrbit}
           // Right-drag pan + middle zoom always — like a normal CAD view.
           enablePan
-          rotateSpeed={0.85}
+          rotateSpeed={0.9}
+          zoomSpeed={0.9}
+          panSpeed={0.85}
           mouseButtons={{
             LEFT: canOrbit ? THREE.MOUSE.ROTATE : undefined,
             MIDDLE: THREE.MOUSE.DOLLY,
@@ -566,11 +579,11 @@ export function Viewport() {
         <CameraRig />
         <ScreenshotCapture />
         <SelectionMissClear />
-        {/* Live: bloom only on High. Mid uses emissive. Screenshots always get bloom. */}
+        {/* Live view: emissive only (smooth). Bloom only for product screenshots. */}
         <AdaptiveBloom
-          enabled={litPreset.bloom || screenshotClean}
-          beauty={screenshotClean}
-          intensity={appearance.brightness * appearance.glowIntensity * (screenshotClean ? 0.42 : 0.28)}
+          enabled={screenshotClean}
+          beauty
+          intensity={appearance.brightness * appearance.glowIntensity * 0.42}
         />
       </Canvas>
       <NeonPaintDock />
@@ -1426,7 +1439,7 @@ function Solid({
     materialColor = lit ? look.core : look.off;
     emissive = lit ? look.glow : selected ? look.glow : '#d8dde4';
     emissiveIntensity = lit
-      ? Math.max(1.85, glow * 2.35) * (selected ? 1.2 : 1)
+      ? Math.max(2.1, glow * 2.55) * (selected ? 1.2 : 1)
       : selected
         ? 0.35
         : 0.04;

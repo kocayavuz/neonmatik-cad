@@ -18,7 +18,6 @@ export function LeftPanel() {
   const stage = useProject((state) => state.stage);
   const drawing = useProject((state) => state.drawing);
   const scale = useProject((state) => state.pathOptions.scale);
-  const patchPath = useProject((state) => state.patchPath);
   const [mode, setMode] = useState<'simple' | 'full'>(() => {
     try {
       const saved = localStorage.getItem(UI_MODE_KEY);
@@ -59,14 +58,18 @@ export function LeftPanel() {
           <h2 className="sf-block-title">1 · {t('size')}</h2>
           <SliderField
             label={t('designWidth')}
-            value={designWidth || 200}
+            value={designWidth > 0 ? designWidth : 200}
             min={20}
             max={2000}
             step={1}
             tip={t('designWidthTip')}
             onChange={(width) => {
-              if (!drawing || drawing.width < 0.01) return;
-              patchPath({ scale: width / drawing.width });
+              const state = useProject.getState();
+              const d = state.drawing;
+              if (!d || d.width < 0.01) return;
+              const nextScale = width / d.width;
+              if (!Number.isFinite(nextScale) || nextScale <= 0) return;
+              state.patchPath({ scale: nextScale });
             }}
           />
           {!drawing && <p className="note">{t('designWidthNeed')}</p>}

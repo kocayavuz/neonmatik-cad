@@ -375,7 +375,7 @@ function runtimeReset(project: ProjectData, projectId: string): Partial<State> {
     selectedMountId: null,
     selectedBridgeId: null,
     selectedPathId: null,
-    uiTool: 'select',
+    uiTool: 'orbit',
     posePreview: null,
     screenshotClean: false,
   };
@@ -460,7 +460,7 @@ export const useProject = create<State>((set, get) => ({
       get().requestRebuild();
     }
   },
-  uiTool: 'select',
+  uiTool: 'orbit',
   setUiTool: (tool) => {
     set((state) => ({
       uiTool: tool,
@@ -637,10 +637,11 @@ export const useProject = create<State>((set, get) => ({
     let timer: ReturnType<typeof setTimeout> | null = null;
     return () => {
       if (timer) clearTimeout(timer);
+      // Longer debounce so slider gestures don't thrash Manifold / freeze chrome.
       timer = setTimeout(() => {
         timer = null;
         set((state) => ({ revision: state.revision + 1, status: 'building' as const }));
-      }, 220);
+      }, 360);
     };
   })(),
   patchAppearance: (patch) => set((state) => ({ appearance: { ...state.appearance, ...patch } })),

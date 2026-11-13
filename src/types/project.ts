@@ -534,11 +534,12 @@ export const LIT_LEVEL: Record<
   LitLevel,
   { ledOn: boolean; brightness: number; glowIntensity: number; exposure: number; pointMul: number; bloom: boolean }
 > = {
+  // Live bloom off for all tiers — EffectComposer stuttered on every Mac. Glow = emissive + point.
+  // Screenshots still enable AdaptiveBloom separately.
   off: { ledOn: false, brightness: 1.2, glowIntensity: 0.85, exposure: 0.95, pointMul: 0, bloom: false },
-  low: { ledOn: true, brightness: 1.15, glowIntensity: 0.9, exposure: 1.02, pointMul: 1.8, bloom: false },
-  // Mid = bright emissive only (no EffectComposer). Bloom only on high / screenshots.
-  mid: { ledOn: true, brightness: 1.45, glowIntensity: 1.2, exposure: 1.06, pointMul: 2.4, bloom: false },
-  high: { ledOn: true, brightness: 1.65, glowIntensity: 1.4, exposure: 1.1, pointMul: 3.0, bloom: true },
+  low: { ledOn: true, brightness: 1.2, glowIntensity: 0.95, exposure: 1.02, pointMul: 2.0, bloom: false },
+  mid: { ledOn: true, brightness: 1.5, glowIntensity: 1.25, exposure: 1.06, pointMul: 2.8, bloom: false },
+  high: { ledOn: true, brightness: 1.75, glowIntensity: 1.55, exposure: 1.1, pointMul: 3.6, bloom: false },
 };
 
 export function litLevelFromAppearance(

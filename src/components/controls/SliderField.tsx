@@ -1,6 +1,11 @@
+import { useEffect, useRef, useState } from 'react';
 import { DraftNumberInput } from './Fields';
 
-/** SignFlex-style slider + mm spin paired control. */
+/**
+ * SignFlex-style slider + mm box.
+ * Local value while dragging/typing; parent onChange is debounced and flushed on release
+ * so CAD rebuilds don't freeze the control mid-gesture.
+ */
 export function SliderField({
   label,
   value,
@@ -21,12 +26,51 @@ export function SliderField({
   tip?: string;
 }) {
   const safe = Number.isFinite(value) ? value : min;
-  const shown = Math.round(safe * 1000) / 1000;
+  const [local, setLocal] = useState(safe);
+  const dragging = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef(local);
+  latest.current = local;
+
+  // Track store when user is not dragging the range.
+  useEffect(() => {
+    if (dragging.current) return;
+    setLocal(Number.isFinite(value) ? value : min);
+  }, [value, min]);
+
+  const flush = (next: number) => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    const clamped = Math.min(max, Math.max(min, next));
+    onChange(clamped);
+  };
+
+  const schedule = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      onChange(Math.min(max, Math.max(min, latest.current)));
+    }, 300);
+  };
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const shown = Math.round(local * 1000) / 1000;
   const clamped = Math.min(max, Math.max(min, shown));
 
   return (
-    // div — not label: a label wrapping range+text steals keys / fights typing in Chrome.
-    <div className="slider-field" title={tip}>
+    <div
+      className="slider-field"
+      title={tip}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
       <div className="slider-field-label">{label}</div>
       <div className="slider-field-row">
         <input
@@ -36,7 +80,23 @@ export function SliderField({
           step={step}
           value={clamped}
           aria-label={label}
-          onChange={(event) => onChange(Number(event.target.value))}
+          onPointerDown={() => {
+            dragging.current = true;
+          }}
+          onPointerUp={() => {
+            dragging.current = false;
+            flush(latest.current);
+          }}
+          onPointerCancel={() => {
+            dragging.current = false;
+            flush(latest.current);
+          }}
+          onChange={(event) => {
+            const next = Number(event.target.value);
+            setLocal(next);
+            latest.current = next;
+            schedule();
+          }}
         />
         <span className="field-input slider-field-num">
           <DraftNumberInput
@@ -45,7 +105,11 @@ export function SliderField({
             max={max}
             step={step}
             aria-label={label}
-            onChange={onChange}
+            onChange={(next) => {
+              setLocal(next);
+              latest.current = next;
+              flush(next);
+            }}
           />
           <i>{unit}</i>
         </span>

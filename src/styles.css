@@ -1542,6 +1542,7 @@ input[type="color"] {
 .slider-field {
   display: grid;
   gap: 4px;
+  touch-action: manipulation;
 }
 .slider-field-label {
   font-size: 11px;
@@ -1556,6 +1557,8 @@ input[type="color"] {
 .slider-field-row input[type='range'] {
   width: 100%;
   accent-color: var(--accent);
+  cursor: pointer;
+  touch-action: none;
 }
 .slider-field-num {
   width: 104px;
@@ -1564,6 +1567,13 @@ input[type="color"] {
 .slider-field-num input {
   width: 100%;
   min-width: 0;
+  cursor: text;
+}
+.field-input,
+.slider-field,
+.tool-group button,
+.lit-level-keys button {
+  touch-action: manipulation;
 }
 .manufacture-issues .issue-list {
   list-style: none;

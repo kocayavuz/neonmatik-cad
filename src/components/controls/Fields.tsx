@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 export function Section({
   title,
@@ -11,11 +11,10 @@ export function Section({
   open?: boolean;
   dense?: boolean;
 }) {
-  // Uncontrolled after mount — controlled `open`+onToggle closed panels on every store re-render.
+  // Uncontrolled after mount — controlled `open` would close panels on every store re-render.
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.open = open;
-    // intentionally once
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
@@ -45,8 +44,8 @@ export function parseCommit(raw: string, min?: number, max?: number): number | n
 
 /**
  * Number box that stays editable while typing.
- * Uncontrolled during focus so parent/slider re-renders cannot overwrite keystrokes.
- * Commits on blur / Enter only.
+ * Local React state while focused — parent rebuilds cannot clobber keystrokes.
+ * Commits on blur / Enter.
  */
 export function DraftNumberInput({
   value,
@@ -65,46 +64,33 @@ export function DraftNumberInput({
   className?: string;
   'aria-label'?: string;
 }) {
-  const ref = useRef<HTMLInputElement>(null);
-  const editing = useRef(false);
-  const valueRef = useRef(value);
-  valueRef.current = value;
-
-  // Sync from store only when the user is not typing.
-  useEffect(() => {
-    if (editing.current || !ref.current) return;
-    const next = formatNumber(value);
-    if (ref.current.value !== next) ref.current.value = next;
-  }, [value]);
+  const [draft, setDraft] = useState<string | null>(null);
+  const focused = draft !== null;
+  const display = focused ? draft : formatNumber(value);
 
   const commit = (raw: string) => {
-    editing.current = false;
-    const el = ref.current;
     const next = parseCommit(raw, min, max);
-    if (next === null) {
-      if (el) el.value = formatNumber(valueRef.current);
-      return;
-    }
-    if (el) el.value = formatNumber(next);
-    if (next !== valueRef.current) onChange(next);
+    setDraft(null);
+    if (next === null) return;
+    if (next !== value) onChange(next);
   };
 
   return (
     <input
-      ref={ref}
       type="text"
       inputMode="decimal"
       autoComplete="off"
       spellCheck={false}
       className={className}
       aria-label={ariaLabel}
-      defaultValue={formatNumber(value)}
+      value={display}
       data-step={step}
       onPointerDown={(event) => event.stopPropagation()}
       onFocus={(event) => {
-        editing.current = true;
+        setDraft(formatNumber(value));
         event.currentTarget.select();
       }}
+      onChange={(event) => setDraft(event.target.value)}
       onBlur={(event) => commit(event.currentTarget.value)}
       onKeyDown={(event) => {
         event.stopPropagation();
@@ -113,8 +99,7 @@ export function DraftNumberInput({
           (event.target as HTMLInputElement).blur();
         } else if (event.key === 'Escape') {
           event.preventDefault();
-          if (ref.current) ref.current.value = formatNumber(valueRef.current);
-          editing.current = false;
+          setDraft(null);
           (event.target as HTMLInputElement).blur();
         }
       }}
@@ -143,13 +128,14 @@ export function NumberField({
   tip?: string;
 }) {
   return (
-    <label className="field" title={tip}>
+    // div — not label: wrapping range/text in <label> steals focus / fights typing.
+    <div className="field" title={tip}>
       <span>{label}</span>
       <span className="field-input">
         <DraftNumberInput value={value} onChange={onChange} min={min} max={max} step={step} aria-label={label} />
         <i>{unit}</i>
       </span>
-    </label>
+    </div>
   );
 }
 
@@ -164,7 +150,7 @@ export function Check({ label, checked, onChange, tip }: { label: string; checke
 
 export function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: { id: string; label: string }[] }) {
   return (
-    <label className="field field-span">
+    <div className="field field-span">
       <span>{label}</span>
       <select value={value} onChange={(event) => onChange(event.target.value)}>
         {options.map((option) => (
@@ -173,6 +159,6 @@ export function Select({ label, value, onChange, options }: { label: string; val
           </option>
         ))}
       </select>
-    </label>
+    </div>
   );
 }
