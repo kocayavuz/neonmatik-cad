@@ -89,7 +89,6 @@ export function LightboxPage() {
     download(`${id}.stl`, meshToStl(toOrigin(part.mesh)), 'model/stl');
   };
 
-  const visibleParts = (state.result?.parts ?? []).filter((p) => !hidden[p.id]);
   const viewParts = useMemo(() => {
     const parts = (state.result?.parts ?? []).filter((p) => !hidden[p.id]);
     return parts.map((p) => ({

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { BuildInput, BuildResult } from '../geometry/modelTypes';
+import type { PreparedDrawing } from '../geometry/paths/process';
 import { activePrinter, refreshDrawing, useProject } from '../state/store';
 
 function buildOnMain(input: BuildInput): Promise<BuildResult> {
@@ -8,6 +9,21 @@ function buildOnMain(input: BuildInput): Promise<BuildResult> {
 
 let worker: Worker | null = null;
 let seq = 0;
+
+const EMPTY_DRAWING: PreparedDrawing = {
+  paths: [],
+  bridges: [],
+  warnings: [],
+  width: 0,
+  height: 0,
+  length: 0,
+  openCount: 0,
+  closedCount: 0,
+  selfIntersections: [],
+  crossingPairs: [],
+  tightBends: [],
+  unitNote: '',
+};
 
 function resetWorker() {
   if (!worker) return;
@@ -119,13 +135,38 @@ export function useModel() {
 
   // Path/SVG/gen cavity changes — do not re-parse SVG on every manufacturing revision (bridges, mounts…).
   useEffect(() => {
-    const state = useProject.getState();
-    state.setDrawing(refreshDrawing(state));
+    try {
+      const state = useProject.getState();
+      if (!state.svgText?.trim()) {
+        state.setDrawing(EMPTY_DRAWING);
+        return;
+      }
+      state.setDrawing(refreshDrawing(state));
+    } catch (err) {
+      useProject.getState().setResult(null, err instanceof Error ? err.message : String(err));
+    }
   }, [svgText, pathPrepKey, maxGap, genPrepKey]);
 
   useEffect(() => {
     const state = useProject.getState();
-    const drawing = state.drawing ?? refreshDrawing(state);
+    if (!state.svgText?.trim()) {
+      useProject.getState().setResult(null);
+      return;
+    }
+
+    let drawing = state.drawing;
+    try {
+      // Prefer freshly parsed paths when drawing is empty/stale after setSvg.
+      if (!drawing?.paths?.length) drawing = refreshDrawing(state);
+    } catch (err) {
+      useProject.getState().setResult(null, err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (!drawing?.paths?.length) {
+      useProject.getState().setResult(null);
+      return;
+    }
+
     const enabled = new Set(state.manufacturing.bridges.enabledIds);
     const placements = state.manufacturing.bridges.placements ?? {};
     const placed = (id: string, x1: number, y1: number, x2: number, y2: number) =>

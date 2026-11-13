@@ -667,7 +667,7 @@ export const useProject = create<State>((set, get) => ({
   toggleShow: (key) => set((state) => ({ appearance: { ...state.appearance, show: { ...state.appearance.show, [key]: !state.appearance.show[key] } } })),
   // New SVG / sample / text apply: always start as a single NeonFlex tube.
   // Multi-pass is an explicit choice after import (do not keep a prior 2–5 setting).
-  setSvg: (svgText, svgName) =>
+  setSvg: (svgText, svgName) => {
     set((state) =>
       apply(
         state,
@@ -693,7 +693,20 @@ export const useProject = create<State>((set, get) => ({
         },
         true,
       ),
-    ),
+    );
+    // Sync parse immediately so Load Sample / Upload never race a stale drawing.
+    try {
+      const drawing = refreshDrawing(get());
+      set({ drawing, error: null, status: drawing.paths.length ? 'building' : 'idle' });
+    } catch (err) {
+      set({
+        drawing: null,
+        result: null,
+        status: 'error',
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  },
   addMount: (x, y) => {
     const defaults = get().manufacturing.mountDefaults;
     const scale = get().manufacturing.scaleAccessories !== false ? Math.max(0.25, get().pathOptions.scale || 1) : 1;
