@@ -17,9 +17,7 @@ const LEVELS: { id: LitLevel; key: MessageKey }[] = [
 /** Four-key neon light control: off · low · mid · high. */
 export function LitLevelKeys({ compact = false }: { compact?: boolean }) {
   const t = useT();
-  const appearance = useProject((s) => s.appearance);
-  const patchAppearance = useProject((s) => s.patchAppearance);
-  const active = litLevelFromAppearance(appearance);
+  const active = useProject((s) => litLevelFromAppearance(s.appearance));
 
   return (
     <div
@@ -34,7 +32,12 @@ export function LitLevelKeys({ compact = false }: { compact?: boolean }) {
           key={level.id}
           className={active === level.id ? 'on' : ''}
           title={t(level.key)}
-          onClick={() => patchAppearance(appearanceForLitLevel(level.id, appearance))}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            const appearance = useProject.getState().appearance;
+            useProject.getState().patchAppearance(appearanceForLitLevel(level.id, appearance));
+          }}
         >
           {t(level.key)}
         </button>

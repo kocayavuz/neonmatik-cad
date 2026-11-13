@@ -292,14 +292,16 @@ function hydrateProject(parsed: ProjectData): ProjectData {
         pathColors: parsed.appearance?.pathColors ?? base.appearance.pathColors,
         channel: parsed.appearance?.channel || base.appearance.channel,
         // Previous recovery forced glowIntensity:0 — restore a usable light layer if missing/zeroed.
+        // Do NOT Math.max toward defaults (that forced heavy bloom on every hydrate / other device).
         ledOn: typeof parsed.appearance?.ledOn === 'boolean' ? parsed.appearance.ledOn : base.appearance.ledOn,
+        litLevel: parsed.appearance?.litLevel ?? base.appearance.litLevel,
         glowIntensity:
           typeof parsed.appearance?.glowIntensity === 'number' && parsed.appearance.glowIntensity > 0.3
-            ? Math.max(parsed.appearance.glowIntensity, base.appearance.glowIntensity)
+            ? parsed.appearance.glowIntensity
             : base.appearance.glowIntensity,
         brightness:
           typeof parsed.appearance?.brightness === 'number' && parsed.appearance.brightness > 0.5
-            ? Math.max(parsed.appearance.brightness, base.appearance.brightness)
+            ? parsed.appearance.brightness
             : base.appearance.brightness,
         presentation: parsed.appearance?.presentation ?? base.appearance.presentation,
         surfaceMode: parsed.appearance?.surfaceMode ?? base.appearance.surfaceMode,

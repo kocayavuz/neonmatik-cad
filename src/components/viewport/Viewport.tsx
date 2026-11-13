@@ -1,6 +1,5 @@
 import { Line, OrbitControls } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
-import { Bloom, EffectComposer } from '@react-three/postprocessing';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { LitLevelKeys } from '../controls/LitLevelKeys';
@@ -17,6 +16,7 @@ import {
   type PresentationMode,
   type SurfaceMode,
 } from '../../types/project';
+import { AdaptiveBloom } from './AdaptiveBloom';
 import { BridgeBars } from './BridgeBars';
 import { ScreenshotCapture } from './ScreenshotCapture';
 
@@ -506,6 +506,8 @@ export function Viewport() {
         </button>
       </div>
       <Canvas
+        // Demand loop: idle GPU idle. OrbitControls/damping call invalidate().
+        frameloop="demand"
         dpr={screenshotClean ? [Math.min(2, typeof window !== 'undefined' ? window.devicePixelRatio || 2 : 2), 2] : [1, 1]}
         performance={{ min: 0.5 }}
         camera={{ position: [180, -220, 140], fov: 35, up: [0, 0, 1], near: 0.1, far: 8000 }}
@@ -566,26 +568,11 @@ export function Viewport() {
         <CameraRig />
         <ScreenshotCapture />
         <SelectionMissClear />
-        {(litPreset.bloom || screenshotClean) && (
-          <EffectComposer
-            key={screenshotClean ? 'shot' : 'live'}
-            multisampling={0}
-            enabled
-            resolutionScale={screenshotClean ? 1 : 0.45}
-          >
-            <Bloom
-              intensity={
-                screenshotClean
-                  ? Math.max(0.55, appearance.brightness * appearance.glowIntensity * 0.48)
-                  : appearance.brightness * appearance.glowIntensity * 0.32
-              }
-              luminanceThreshold={screenshotClean ? 0.26 : 0.42}
-              luminanceSmoothing={0.65}
-              mipmapBlur
-              radius={screenshotClean ? 0.7 : 0.55}
-            />
-          </EffectComposer>
-        )}
+        <AdaptiveBloom
+          enabled={litPreset.bloom || screenshotClean}
+          beauty={screenshotClean}
+          intensity={appearance.brightness * appearance.glowIntensity * 0.3}
+        />
       </Canvas>
       <NeonPaintDock />
     </div>

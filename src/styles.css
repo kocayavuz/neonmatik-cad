@@ -1073,12 +1073,12 @@ input[type="color"] {
   flex-direction: column;
   gap: 4px;
   padding: 4px;
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  /* Solid fill — backdrop-filter over WebGL causes stutter / delayed clicks on some Macs. */
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
   border: 1px solid var(--line-soft);
   border-radius: 10px;
   box-shadow: 0 6px 18px rgba(20, 8, 24, 0.4);
   pointer-events: auto;
-  backdrop-filter: blur(10px);
   min-width: 0;
 }
 .tool-group.is-open {
@@ -1145,11 +1145,10 @@ input[type="color"] {
   width: max(220px, 100%);
   max-width: min(360px, 70vw);
   padding: 6px;
-  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  background: var(--surface);
   border: 1px solid var(--line-soft);
   border-radius: 10px;
   box-shadow: 0 10px 28px rgba(20, 8, 24, 0.45);
-  backdrop-filter: blur(12px);
 }
 .tool-group-pinned .tool-group-buttons {
   display: flex;
@@ -1216,12 +1215,11 @@ input[type="color"] {
   gap: 2px;
   align-items: center;
   padding: 3px;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-lg);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
   pointer-events: auto;
-  backdrop-filter: blur(10px);
 }
 .view-tools button,
 .accessory-strip button {
@@ -1267,12 +1265,11 @@ input[type="color"] {
   align-items: center;
   max-width: min(560px, 100%);
   padding: 6px 8px;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-lg);
   box-shadow: 0 6px 18px rgba(20, 8, 24, 0.35);
   pointer-events: auto;
-  backdrop-filter: blur(10px);
 }
 .bridge-pick-strip button {
   height: 26px;

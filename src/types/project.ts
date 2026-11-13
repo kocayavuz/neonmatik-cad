@@ -207,10 +207,14 @@ export interface Manufacturing {
 export type PresentationMode = 'product' | 'manufacturing' | 'exploded';
 /** Clean technical CAD vs FDM printed-product shading (same geometry). */
 export type SurfaceMode = 'cad' | 'printed';
+/** Simple neon light keys: off / low / mid / high. */
+export type LitLevel = 'off' | 'low' | 'mid' | 'high';
 
 export interface Appearance {
   led: string;
   ledOn: boolean;
+  /** Discrete light key — preferred over deriving from brightness×glow (avoids sticky wrong key). */
+  litLevel?: LitLevel;
   brightness: number;
   glowIntensity: number;
   /** When true, Gen2 LED chips stay visible through / without relying on diffuser hide. */
@@ -526,20 +530,23 @@ export function defaultManufacturing(): Manufacturing {
   };
 }
 
-/** Simple neon light keys: off / low / mid / high. */
-export type LitLevel = 'off' | 'low' | 'mid' | 'high';
-
 export const LIT_LEVEL: Record<
   LitLevel,
   { ledOn: boolean; brightness: number; glowIntensity: number; exposure: number; pointMul: number; bloom: boolean }
 > = {
   off: { ledOn: false, brightness: 1.2, glowIntensity: 0.85, exposure: 0.95, pointMul: 0, bloom: false },
-  low: { ledOn: true, brightness: 1.1, glowIntensity: 0.85, exposure: 1.02, pointMul: 2.2, bloom: false },
-  mid: { ledOn: true, brightness: 1.45, glowIntensity: 1.25, exposure: 1.08, pointMul: 3.4, bloom: true },
-  high: { ledOn: true, brightness: 1.8, glowIntensity: 1.7, exposure: 1.14, pointMul: 4.8, bloom: true },
+  low: { ledOn: true, brightness: 1.1, glowIntensity: 0.85, exposure: 1.02, pointMul: 2.0, bloom: false },
+  // Mid bloom kept; high is the only “heavy” glow tier (large displays / M-series Mini fill-rate).
+  mid: { ledOn: true, brightness: 1.4, glowIntensity: 1.15, exposure: 1.06, pointMul: 2.8, bloom: true },
+  high: { ledOn: true, brightness: 1.7, glowIntensity: 1.45, exposure: 1.1, pointMul: 3.8, bloom: true },
 };
 
-export function litLevelFromAppearance(a: Pick<Appearance, 'ledOn' | 'brightness' | 'glowIntensity'>): LitLevel {
+export function litLevelFromAppearance(
+  a: Pick<Appearance, 'ledOn' | 'brightness' | 'glowIntensity' | 'litLevel'>,
+): LitLevel {
+  if (a.litLevel === 'off' || a.litLevel === 'low' || a.litLevel === 'mid' || a.litLevel === 'high') {
+    return a.litLevel;
+  }
   if (!a.ledOn) return 'off';
   const score = a.brightness * a.glowIntensity;
   if (score < 1.15) return 'low';
@@ -551,6 +558,7 @@ export function appearanceForLitLevel(level: LitLevel, current: Appearance): App
   const preset = LIT_LEVEL[level];
   return {
     ...current,
+    litLevel: level,
     ledOn: preset.ledOn,
     brightness: preset.brightness,
     glowIntensity: preset.glowIntensity,
@@ -561,6 +569,7 @@ export function defaultAppearance(): Appearance {
   return {
     led: '#FFB86B',
     ledOn: true,
+    litLevel: 'mid',
     brightness: LIT_LEVEL.mid.brightness,
     glowIntensity: LIT_LEVEL.mid.glowIntensity,
     dotted: false,
@@ -604,16 +613,16 @@ export function defaultAppearance(): Appearance {
 export function appearanceForPresentation(mode: PresentationMode, current: Appearance): Appearance {
   const base = { ...current, presentation: mode };
   if (mode === 'product') {
+    // Keep the user’s lit key — don’t crush brightness into a mismatched mid.
+    const level = litLevelFromAppearance(current);
+    const lit = appearanceForLitLevel(level === 'off' ? 'mid' : level, current);
     return {
       ...base,
+      ...lit,
       exploded: false,
       section: false,
-      ledOn: true,
       background: 'studio',
       surfaceMode: 'printed',
-      // Keep lit readable without crushed whites / toy bloom.
-      brightness: Math.min(current.brightness || 1.45, 1.4),
-      glowIntensity: Math.min(current.glowIntensity || 1.05, 0.95),
       show: {
         design: false,
         channel: true,
