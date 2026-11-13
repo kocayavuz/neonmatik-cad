@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { NumberField } from '../components/controls/Fields';
 import { SimpleMeshView } from '../components/viewport/SimpleMeshView';
 import { download, meshTo3mf, meshToStl, toOrigin } from '../geometry/export/files';
 import { SAMPLE_LETTERS_SVG } from '../geometry/letters/buildLetters';
@@ -87,18 +88,9 @@ export function LettersPage() {
 
           <section className="product-block">
             <h2>{tr ? 'Boyut' : 'Size'}</h2>
-            <label className="field">
-              <span>{tr ? 'Hedef genişlik' : 'Target width'} (mm)</span>
-              <input type="number" value={state.targetWidthMm} min={20} max={800} step={1} onChange={(e) => state.set({ targetWidthMm: Number(e.target.value) || 200 })} />
-            </label>
-            <label className="field">
-              <span>{tr ? 'Derinlik' : 'Depth'} (mm)</span>
-              <input type="number" value={state.depthMm} min={2} max={80} step={0.5} onChange={(e) => state.set({ depthMm: Number(e.target.value) || 20 })} />
-            </label>
-            <label className="field">
-              <span>{tr ? 'Draft' : 'Draft'} (°)</span>
-              <input type="number" value={state.draftDeg} min={0} max={8} step={0.5} onChange={(e) => state.set({ draftDeg: Number(e.target.value) || 0 })} />
-            </label>
+            <NumberField label={tr ? 'Hedef genişlik' : 'Target width'} value={state.targetWidthMm} min={20} max={800} step={1} onChange={(targetWidthMm) => state.set({ targetWidthMm })} />
+            <NumberField label={tr ? 'Derinlik' : 'Depth'} value={state.depthMm} min={2} max={80} step={0.5} onChange={(depthMm) => state.set({ depthMm })} />
+            <NumberField label={tr ? 'Draft' : 'Draft'} value={state.draftDeg} min={0} max={8} step={0.5} unit="°" onChange={(draftDeg) => state.set({ draftDeg })} />
           </section>
 
           <section className="product-block">
@@ -108,19 +100,10 @@ export function LettersPage() {
               <span>{tr ? 'İçi boş (shell)' : 'Hollow shell'}</span>
             </label>
             {state.hollow && (
-              <label className="field">
-                <span>{tr ? 'Duvar' : 'Wall'} (mm)</span>
-                <input type="number" value={state.wallMm} min={0.8} max={8} step={0.1} onChange={(e) => state.set({ wallMm: Number(e.target.value) || 2 })} />
-              </label>
+              <NumberField label={tr ? 'Duvar' : 'Wall'} value={state.wallMm} min={0.8} max={8} step={0.1} onChange={(wallMm) => state.set({ wallMm })} />
             )}
-            <label className="field">
-              <span>{tr ? 'Taban payı' : 'Base margin'} (mm)</span>
-              <input type="number" value={state.baseMarginMm} min={0} max={40} step={0.5} onChange={(e) => state.set({ baseMarginMm: Number(e.target.value) || 0 })} />
-            </label>
-            <label className="field">
-              <span>{tr ? 'Taban yüksekliği' : 'Base height'} (mm)</span>
-              <input type="number" value={state.baseHeightMm} min={0} max={20} step={0.5} onChange={(e) => state.set({ baseHeightMm: Number(e.target.value) || 0 })} />
-            </label>
+            <NumberField label={tr ? 'Taban payı' : 'Base margin'} value={state.baseMarginMm} min={0} max={40} step={0.5} onChange={(baseMarginMm) => state.set({ baseMarginMm })} />
+            <NumberField label={tr ? 'Taban yüksekliği' : 'Base height'} value={state.baseHeightMm} min={0} max={20} step={0.5} onChange={(baseHeightMm) => state.set({ baseHeightMm })} />
           </section>
 
           {state.result && (
@@ -141,7 +124,7 @@ export function LettersPage() {
           {state.result ? (
             <SimpleMeshView
               lit
-              lightColor="#ffd4a8"
+              lightColor="#FFB86B"
               parts={state.result.parts.map((p) => ({
                 id: p.id,
                 mesh: p.mesh,

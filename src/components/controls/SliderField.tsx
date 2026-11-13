@@ -1,18 +1,4 @@
-import { useState } from 'react';
-
-function formatNumber(value: number) {
-  if (!Number.isFinite(value)) return '0';
-  const rounded = Math.round(value * 1e6) / 1e6;
-  return String(rounded);
-}
-
-function parseCommit(raw: string, min: number, max: number): number | null {
-  const trimmed = raw.trim().replace(',', '.');
-  if (trimmed === '' || trimmed === '-' || trimmed === '.' || trimmed === '-.') return null;
-  const next = Number(trimmed);
-  if (!Number.isFinite(next)) return null;
-  return Math.min(max, Math.max(min, next));
-}
+import { DraftNumberInput } from './Fields';
 
 /** SignFlex-style slider + mm spin paired control. */
 export function SliderField({
@@ -34,15 +20,9 @@ export function SliderField({
   unit?: string;
   tip?: string;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
   const safe = Number.isFinite(value) ? value : min;
-  const display = draft ?? formatNumber(safe);
-
-  const commit = (raw: string) => {
-    const next = parseCommit(raw, min, max);
-    setDraft(null);
-    if (next !== null) onChange(next);
-  };
+  // Round display for computed widths (e.g. designWidth = drawing.width * scale).
+  const shown = Math.round(safe * 1000) / 1000;
 
   return (
     <label className="slider-field" title={tip}>
@@ -53,36 +33,18 @@ export function SliderField({
           min={min}
           max={max}
           step={step}
-          value={safe}
+          value={Math.min(max, Math.max(min, shown))}
           aria-label={label}
-          onChange={(event) => {
-            setDraft(null);
-            onChange(Number(event.target.value));
-          }}
+          onChange={(event) => onChange(Number(event.target.value))}
         />
         <span className="field-input slider-field-num">
-          <input
-            type="text"
-            inputMode="decimal"
-            autoComplete="off"
-            spellCheck={false}
+          <DraftNumberInput
+            value={shown}
             min={min}
             max={max}
             step={step}
-            value={display}
-            onFocus={() => setDraft(formatNumber(safe))}
-            onChange={(event) => setDraft(event.target.value)}
-            onBlur={() => commit(draft ?? display)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                (event.target as HTMLInputElement).blur();
-              } else if (event.key === 'Escape') {
-                event.preventDefault();
-                setDraft(null);
-                (event.target as HTMLInputElement).blur();
-              }
-            }}
+            aria-label={label}
+            onChange={onChange}
           />
           <i>{unit}</i>
         </span>

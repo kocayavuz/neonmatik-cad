@@ -26,14 +26,14 @@ export function Section({
   );
 }
 
-function formatNumber(value: number) {
+export function formatNumber(value: number) {
   if (!Number.isFinite(value)) return '0';
   const rounded = Math.round(value * 1e6) / 1e6;
   return String(rounded);
 }
 
-function parseCommit(raw: string, min?: number, max?: number): number | null {
-  const trimmed = raw.trim().replace(',', '.');
+export function parseCommit(raw: string, min?: number, max?: number): number | null {
+  const trimmed = raw.trim().replace(',', '.').replace(/[^\d.eE+-]/g, '');
   if (trimmed === '' || trimmed === '-' || trimmed === '.' || trimmed === '-.') return null;
   const next = Number(trimmed);
   if (!Number.isFinite(next)) return null;
@@ -41,6 +41,68 @@ function parseCommit(raw: string, min?: number, max?: number): number | null {
   if (min !== undefined) value = Math.max(min, value);
   if (max !== undefined) value = Math.min(max, value);
   return value;
+}
+
+/** Compact draft number input — commits on blur/Enter, never fights mid-typing. */
+export function DraftNumberInput({
+  value,
+  onChange,
+  min,
+  max,
+  step,
+  className,
+  'aria-label': ariaLabel,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+  min?: number;
+  max?: number;
+  step?: number;
+  className?: string;
+  'aria-label'?: string;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const focused = useRef(false);
+  const display = draft !== null ? draft : formatNumber(value);
+
+  const commit = (raw: string) => {
+    const next = parseCommit(raw, min, max);
+    focused.current = false;
+    setDraft(null);
+    if (next !== null && next !== value) onChange(next);
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      spellCheck={false}
+      className={className}
+      aria-label={ariaLabel}
+      value={display}
+      step={step}
+      min={min}
+      max={max}
+      onFocus={(event) => {
+        focused.current = true;
+        setDraft(event.currentTarget.value);
+      }}
+      onChange={(event) => setDraft(event.currentTarget.value)}
+      onBlur={(event) => commit(event.currentTarget.value)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          (event.target as HTMLInputElement).blur();
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          focused.current = false;
+          setDraft(null);
+          (event.target as HTMLInputElement).blur();
+        }
+      }}
+    />
+  );
 }
 
 /** Local draft while typing so store updates don't clobber half-edited values. */
@@ -63,42 +125,11 @@ export function NumberField({
   unit?: string;
   tip?: string;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const display = draft ?? formatNumber(value);
-
-  const commit = (raw: string) => {
-    const next = parseCommit(raw, min, max);
-    setDraft(null);
-    if (next !== null) onChange(next);
-  };
-
   return (
     <label className="field" title={tip}>
       <span>{label}</span>
       <span className="field-input">
-        <input
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          spellCheck={false}
-          value={display}
-          step={step}
-          min={min}
-          max={max}
-          onFocus={() => setDraft(formatNumber(value))}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={() => commit(draft ?? display)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              (event.target as HTMLInputElement).blur();
-            } else if (event.key === 'Escape') {
-              event.preventDefault();
-              setDraft(null);
-              (event.target as HTMLInputElement).blur();
-            }
-          }}
-        />
+        <DraftNumberInput value={value} onChange={onChange} min={min} max={max} step={step} aria-label={label} />
         <i>{unit}</i>
       </span>
     </label>

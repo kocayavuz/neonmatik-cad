@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { NumberField } from '../components/controls/Fields';
 import { SimpleMeshView } from '../components/viewport/SimpleMeshView';
 import { download, meshTo3mf, meshToStl, toOrigin } from '../geometry/export/files';
 import { faceCutSvg } from '../geometry/lightbox/buildLightbox';
@@ -122,30 +123,15 @@ export function LightboxPage() {
                 </button>
               ))}
             </div>
-            <label className="field">
-              <span>{tr ? 'Genişlik / çap' : 'Width or diameter'} (mm)</span>
-              <input type="number" value={state.widthMm} onChange={(e) => state.set({ widthMm: Number(e.target.value) || 300 })} />
-            </label>
+            <NumberField label={tr ? 'Genişlik / çap' : 'Width or diameter'} value={state.widthMm} min={40} max={2000} step={1} onChange={(widthMm) => state.set({ widthMm })} />
             {state.shape === 'rectangle' && (
-              <label className="field">
-                <span>{tr ? 'Yükseklik' : 'Height'} (mm)</span>
-                <input type="number" value={state.heightMm} onChange={(e) => state.set({ heightMm: Number(e.target.value) || 200 })} />
-              </label>
+              <NumberField label={tr ? 'Yükseklik' : 'Height'} value={state.heightMm} min={40} max={2000} step={1} onChange={(heightMm) => state.set({ heightMm })} />
             )}
             {state.shape !== 'round' && (
-              <label className="field">
-                <span>{tr ? 'Köşe yarıçapı' : 'Corner radius'} (mm)</span>
-                <input type="number" value={state.cornerRadiusMm} onChange={(e) => state.set({ cornerRadiusMm: Number(e.target.value) || 0 })} />
-              </label>
+              <NumberField label={tr ? 'Köşe yarıçapı' : 'Corner radius'} value={state.cornerRadiusMm} min={0} max={200} step={0.5} onChange={(cornerRadiusMm) => state.set({ cornerRadiusMm })} />
             )}
-            <label className="field">
-              <span>{tr ? 'Halka derinliği' : 'Ring depth'} (mm)</span>
-              <input type="number" value={state.ringDepthMm} onChange={(e) => state.set({ ringDepthMm: Number(e.target.value) || 70 })} />
-            </label>
-            <label className="field">
-              <span>{tr ? 'Duvar kalınlığı' : 'Wall thickness'} (mm)</span>
-              <input type="number" step={0.1} value={state.wallMm} onChange={(e) => state.set({ wallMm: Number(e.target.value) || 2.6 })} />
-            </label>
+            <NumberField label={tr ? 'Halka derinliği' : 'Ring depth'} value={state.ringDepthMm} min={10} max={300} step={1} onChange={(ringDepthMm) => state.set({ ringDepthMm })} />
+            <NumberField label={tr ? 'Duvar kalınlığı' : 'Wall thickness'} value={state.wallMm} min={0.8} max={8} step={0.1} onChange={(wallMm) => state.set({ wallMm })} />
           </section>
 
           <section className="product-block">
@@ -160,16 +146,12 @@ export function LightboxPage() {
             </div>
             {state.sides === 'double' && state.mount === 'wall' && (
               <>
-                <label className="field"><span>{tr ? 'Duvardan mesafe' : 'Distance from wall'} (mm)</span>
-                  <input type="number" value={state.wallDistanceMm} onChange={(e) => state.set({ wallDistanceMm: Number(e.target.value) || 45 })} /></label>
-                <label className="field"><span>{tr ? 'Kol yüksekliği' : 'Arm height'} (mm)</span>
-                  <input type="number" value={state.armHeightMm} onChange={(e) => state.set({ armHeightMm: Number(e.target.value) || 70 })} /></label>
-                <label className="field"><span>{tr ? 'Kırlangıç boşluk' : 'Dovetail clearance'} (mm)</span>
-                  <input type="number" step={0.1} value={state.dovetailClearanceMm} onChange={(e) => state.set({ dovetailClearanceMm: Number(e.target.value) || 0.5 })} /></label>
+                <NumberField label={tr ? 'Duvardan mesafe' : 'Distance from wall'} value={state.wallDistanceMm} min={5} max={200} step={1} onChange={(wallDistanceMm) => state.set({ wallDistanceMm })} />
+                <NumberField label={tr ? 'Kol yüksekliği' : 'Arm height'} value={state.armHeightMm} min={10} max={200} step={1} onChange={(armHeightMm) => state.set({ armHeightMm })} />
+                <NumberField label={tr ? 'Kırlangıç boşluk' : 'Dovetail clearance'} value={state.dovetailClearanceMm} min={0} max={2} step={0.1} onChange={(dovetailClearanceMm) => state.set({ dovetailClearanceMm })} />
               </>
             )}
-            <label className="field"><span>{tr ? 'Kablo deliği' : 'Cable hole'} (mm)</span>
-              <input type="number" value={state.cableHoleMm} onChange={(e) => state.set({ cableHoleMm: Number(e.target.value) || 8 })} /></label>
+            <NumberField label={tr ? 'Kablo deliği' : 'Cable hole'} value={state.cableHoleMm} min={0} max={40} step={0.5} onChange={(cableHoleMm) => state.set({ cableHoleMm })} />
           </section>
 
           <section className="product-block">
@@ -178,23 +160,17 @@ export function LightboxPage() {
               <button type="button" className={state.face === 'acrylic' ? 'on' : ''} onClick={() => state.set({ face: 'acrylic' })}>{tr ? 'Akrilik' : 'Acrylic'}</button>
               <button type="button" className={state.face === 'printed' ? 'on' : ''} onClick={() => state.set({ face: 'printed' })}>{tr ? 'Baskılı' : 'Translucent printed'}</button>
             </div>
-            <label className="field"><span>{tr ? 'Akrilik kalınlık' : 'Acrylic thickness'} (mm)</span>
-              <input type="number" step={0.1} value={state.acrylicMm} onChange={(e) => state.set({ acrylicMm: Number(e.target.value) || 3 })} /></label>
-            <label className="field"><span>{tr ? 'Baskı yüz kalınlık' : 'Printed face'} (mm)</span>
-              <input type="number" step={0.1} value={state.printedFaceMm} onChange={(e) => state.set({ printedFaceMm: Number(e.target.value) || 1.2 })} /></label>
-            <label className="field"><span>{tr ? 'Kapak örtüsü' : 'Lid cover'} (mm)</span>
-              <input type="number" value={state.lidCoverMm} onChange={(e) => state.set({ lidCoverMm: Number(e.target.value) || 6 })} /></label>
-            <label className="field"><span>{tr ? 'Kapak click' : 'Lid click'} (mm)</span>
-              <input type="number" step={0.1} value={state.lidClickMm} onChange={(e) => state.set({ lidClickMm: Number(e.target.value) || 0.4 })} /></label>
-            <label className="field"><span>{tr ? 'Kapak bindirme' : 'Lid overlap'} (mm)</span>
-              <input type="number" value={state.lidOverlapMm} onChange={(e) => state.set({ lidOverlapMm: Number(e.target.value) || 7 })} /></label>
+            <NumberField label={tr ? 'Akrilik kalınlık' : 'Acrylic thickness'} value={state.acrylicMm} min={0.5} max={12} step={0.1} onChange={(acrylicMm) => state.set({ acrylicMm })} />
+            <NumberField label={tr ? 'Baskı yüz kalınlık' : 'Printed face'} value={state.printedFaceMm} min={0.4} max={6} step={0.1} onChange={(printedFaceMm) => state.set({ printedFaceMm })} />
+            <NumberField label={tr ? 'Kapak örtüsü' : 'Lid cover'} value={state.lidCoverMm} min={1} max={30} step={0.5} onChange={(lidCoverMm) => state.set({ lidCoverMm })} />
+            <NumberField label={tr ? 'Kapak click' : 'Lid click'} value={state.lidClickMm} min={0} max={2} step={0.1} onChange={(lidClickMm) => state.set({ lidClickMm })} />
+            <NumberField label={tr ? 'Kapak bindirme' : 'Lid overlap'} value={state.lidOverlapMm} min={1} max={30} step={0.5} onChange={(lidOverlapMm) => state.set({ lidOverlapMm })} />
             <label className="check">
               <input type="checkbox" checked={state.innerLip} onChange={(e) => state.set({ innerLip: e.target.checked })} />
               <span>{tr ? 'İç dudak' : 'Inner lip'}</span>
             </label>
             {state.innerLip && (
-              <label className="field"><span>{tr ? 'Dudak genişliği' : 'Lip width'} (mm)</span>
-                <input type="number" value={state.lipWidthMm} onChange={(e) => state.set({ lipWidthMm: Number(e.target.value) || 3 })} /></label>
+              <NumberField label={tr ? 'Dudak genişliği' : 'Lip width'} value={state.lipWidthMm} min={0.5} max={20} step={0.5} onChange={(lipWidthMm) => state.set({ lipWidthMm })} />
             )}
           </section>
 
@@ -202,10 +178,8 @@ export function LightboxPage() {
             <h2>{tr ? 'Yüzdeki yazı' : 'Text on the face'}</h2>
             <label className="field"><span>{tr ? 'Metin' : 'Text'}</span>
               <input value={state.text} onChange={(e) => state.set({ text: e.target.value })} /></label>
-            <label className="field"><span>{tr ? 'Harf yüksekliği' : 'Letter height'} (mm)</span>
-              <input type="number" value={state.letterHeightMm} onChange={(e) => state.set({ letterHeightMm: Number(e.target.value) || 60 })} /></label>
-            <label className="field"><span>{tr ? 'Dikey kaydır' : 'Move up/down'} (mm)</span>
-              <input type="number" value={state.textOffsetYMm} onChange={(e) => state.set({ textOffsetYMm: Number(e.target.value) || 0 })} /></label>
+            <NumberField label={tr ? 'Harf yüksekliği' : 'Letter height'} value={state.letterHeightMm} min={5} max={400} step={1} onChange={(letterHeightMm) => state.set({ letterHeightMm })} />
+            <NumberField label={tr ? 'Dikey kaydır' : 'Move up/down'} value={state.textOffsetYMm} min={-200} max={200} step={1} onChange={(textOffsetYMm) => state.set({ textOffsetYMm })} />
             <label className="field"><span>{tr ? 'Renk' : 'Colour'}</span>
               <input type="color" value={state.textColor} onChange={(e) => state.set({ textColor: e.target.value })} /></label>
           </section>
@@ -218,8 +192,7 @@ export function LightboxPage() {
               if (f) f.text().then((t) => state.set({ logoSvg: t }));
             }} />
             {state.logoSvg && <button type="button" onClick={() => state.set({ logoSvg: null })}>{tr ? 'Logoyu kaldır' : 'Remove logo'}</button>}
-            <label className="field"><span>{tr ? 'Logo genişliği' : 'Logo width'} (mm)</span>
-              <input type="number" value={state.logoWidthMm} onChange={(e) => state.set({ logoWidthMm: Number(e.target.value) || 150 })} /></label>
+            <NumberField label={tr ? 'Logo genişliği' : 'Logo width'} value={state.logoWidthMm} min={10} max={800} step={1} onChange={(logoWidthMm) => state.set({ logoWidthMm })} />
           </section>
 
           <section className="product-block">
@@ -228,8 +201,7 @@ export function LightboxPage() {
               <input type="checkbox" checked={state.ledMarks} onChange={(e) => state.set({ ledMarks: e.target.checked })} />
               <span>{tr ? 'LED şerit işaretleri' : 'LED strip marks'}</span>
             </label>
-            <label className="field"><span>{tr ? 'Şerit alanı' : 'Strip area'} (mm)</span>
-              <input type="number" value={state.ledStripWidthMm} onChange={(e) => state.set({ ledStripWidthMm: Number(e.target.value) || 10 })} /></label>
+            <NumberField label={tr ? 'Şerit alanı' : 'Strip area'} value={state.ledStripWidthMm} min={2} max={40} step={0.5} onChange={(ledStripWidthMm) => state.set({ ledStripWidthMm })} />
             <label className="field"><span>{tr ? 'Işık rengi' : 'Light colour'}</span>
               <input type="color" value={state.lightColor} onChange={(e) => state.set({ lightColor: e.target.value })} /></label>
             <label className="field"><span>{tr ? 'Halka rengi' : 'Ring'}</span>

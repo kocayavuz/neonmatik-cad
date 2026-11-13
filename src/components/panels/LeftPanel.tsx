@@ -36,7 +36,8 @@ export function LeftPanel() {
     }
   }, [mode]);
 
-  const designWidth = drawing && drawing.width > 0.01 ? drawing.width * scale : 0;
+  const designWidth =
+    drawing && drawing.width > 0.01 ? Math.round(drawing.width * scale * 10) / 10 : 0;
 
   return (
     <aside className="panel panel-left">
