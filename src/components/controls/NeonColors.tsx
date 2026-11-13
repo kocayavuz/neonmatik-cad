@@ -53,7 +53,7 @@ export function NeonColors({ compact = false }: { compact?: boolean }) {
           <span>RGB</span>
           <input
             type="color"
-            value={/^#([0-9a-fA-F]{6})$/.test(activeHex) ? activeHex : '#ffd4a8'}
+            value={/^#([0-9a-fA-F]{6})$/.test(activeHex) ? activeHex : '#FFB86B'}
             aria-label={t('customLed')}
             onChange={(event) => applyColor(event.target.value)}
           />

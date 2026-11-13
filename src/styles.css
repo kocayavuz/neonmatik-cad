@@ -821,8 +821,8 @@ input[type="color"] {
 .neon-colors { display: grid; gap: 8px; }
 .neon-swatches {
   display: grid;
-  grid-template-columns: repeat(10, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
 }
 .neon-swatches button {
   aspect-ratio: 1;
@@ -874,7 +874,17 @@ input[type="color"] {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.path-neon-swatches { grid-template-columns: repeat(10, 1fr); }
+.path-neon-swatches {
+  grid-template-columns: repeat(6, 22px);
+  gap: 5px;
+  width: max-content;
+}
+.path-neon-swatches button {
+  width: 22px;
+  height: 22px;
+  aspect-ratio: auto;
+  border-radius: 4px;
+}
 .path-neon-actions { gap: 6px; }
 .path-neon-selected {
   margin: 0;
@@ -885,13 +895,14 @@ input[type="color"] {
   position: absolute;
   z-index: 6;
   left: 12px;
-  right: 12px;
   bottom: 92px;
+  right: auto;
+  max-width: min(320px, calc(100% - 24px));
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 10px;
+  gap: 6px 8px;
   align-items: center;
-  padding: 8px 10px;
+  padding: 6px 8px;
   background: color-mix(in srgb, var(--surface) 94%, transparent);
   border: 1px solid var(--line-soft);
   border-radius: 8px;
@@ -900,19 +911,27 @@ input[type="color"] {
   pointer-events: auto;
 }
 .neon-paint-title {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
+  width: 100%;
 }
 .neon-paint-dock .path-neon-swatches {
-  flex: 1;
-  min-width: 180px;
+  flex: 0 0 auto;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(6, 22px);
+}
+.neon-paint-dock .path-neon-swatches button {
+  width: 22px;
+  height: 22px;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--swatch, #fff) 45%, transparent);
 }
 .neon-paint-dock input[type='color'] {
-  width: 34px;
-  height: 28px;
+  width: 26px;
+  height: 22px;
   padding: 0;
   border: 1px solid var(--line-soft);
   background: transparent;
@@ -1670,7 +1689,7 @@ input[type="color"] {
     border-top: 1px solid var(--line-soft);
   }
   .stage-seg .step { display: none; }
-  .neon-swatches { grid-template-columns: repeat(8, 1fr); }
+  .neon-swatches { grid-template-columns: repeat(6, 1fr); }
 }
 
 /* —— Sign workshop (taller) —— */

@@ -596,14 +596,18 @@ function NeonPaintDock() {
                 title={color.name}
                 aria-selected={current.toLowerCase() === color.hex.toLowerCase()}
                 className={current.toLowerCase() === color.hex.toLowerCase() ? 'on' : ''}
-                style={{ background: color.hex }}
+                style={{
+                  background: color.hex,
+                  ['--swatch' as string]: color.glow ?? color.hex,
+                  boxShadow: `0 0 10px ${(color.glow ?? color.hex)}88`,
+                }}
                 onClick={() => useProject.getState().setPathColor(selectedPathId, color.hex)}
               />
             ))}
           </div>
           <input
             type="color"
-            value={/^#([0-9a-fA-F]{6})$/.test(current) ? current : '#ffd4a8'}
+            value={/^#([0-9a-fA-F]{6})$/.test(current) ? current : '#FFB86B'}
             aria-label={t('pathColorPick')}
             onChange={(event) => useProject.getState().setPathColor(selectedPathId, event.target.value)}
           />

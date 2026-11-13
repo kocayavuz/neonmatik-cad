@@ -334,27 +334,20 @@ export const FIT_CLEARANCE: Record<Exclude<FitName, 'custom'>, number> = {
 
 export const WIDTH_PRESETS = [5, 6, 8, 10, 12, 15];
 
+/** Real NeonFlex / LED neon tube hues used in sign shops (compact paint set). */
 export const LED_PRESETS: { name: string; hex: string; glow?: string; off?: string }[] = [
-  { name: 'Warm white', hex: '#FFD4A8', glow: '#FFC078', off: '#E8DCC8' },
-  { name: 'Cool white', hex: '#E8F1FF', glow: '#C8DCFF', off: '#D8E0EA' },
-  { name: 'Pure white', hex: '#F7FBFF', glow: '#FFFFFF', off: '#E8ECF0' },
-  { name: 'Neutral white', hex: '#FFF2DC', glow: '#FFE8C0', off: '#E6DFD2' },
-  { name: 'Red', hex: '#FF2D2D', glow: '#FF5555', off: '#C9A0A0' },
-  { name: 'Orange', hex: '#FF8A1E', glow: '#FFB35A', off: '#C9B09A' },
-  { name: 'Amber', hex: '#FFB020', glow: '#FFCC66', off: '#C9B896' },
-  { name: 'Yellow', hex: '#FFE14A', glow: '#FFF08A', off: '#C9C49A' },
-  { name: 'Lime', hex: '#B6F236', glow: '#D4FF7A', off: '#B8C49A' },
-  { name: 'Green', hex: '#3DDC67', glow: '#6EFF95', off: '#9CB8A4' },
-  { name: 'Emerald', hex: '#10B981', glow: '#34E0A8', off: '#90B8A8' },
-  { name: 'Cyan', hex: '#22D3EE', glow: '#67E8F9', off: '#98B8C0' },
-  { name: 'Ice blue', hex: '#A5F3FC', glow: '#CFFAFE', off: '#B8D0D6' },
-  { name: 'Blue', hex: '#3B82F6', glow: '#60A5FA', off: '#9AACC9' },
-  { name: 'Royal blue', hex: '#2563EB', glow: '#4F83F1', off: '#8FA0C4' },
-  { name: 'Purple', hex: '#A855F7', glow: '#C084FC', off: '#B4A0C9' },
-  { name: 'Violet', hex: '#8B5CF6', glow: '#A78BFA', off: '#ACA0C9' },
-  { name: 'Pink', hex: '#FF5FA2', glow: '#FF8FC0', off: '#C9A8B6' },
-  { name: 'Hot pink', hex: '#FF2D8A', glow: '#FF6BB0', off: '#C99AB0' },
-  { name: 'Magenta', hex: '#E11D8F', glow: '#F472B6', off: '#C99AB4' },
+  { name: 'Warm white', hex: '#FFB86B', glow: '#FFD4A0', off: '#E8D5C0' },
+  { name: 'Cool white', hex: '#EAF4FF', glow: '#FFFFFF', off: '#D4DCE6' },
+  { name: 'Red', hex: '#FF1E1E', glow: '#FF5A5A', off: '#C89494' },
+  { name: 'Orange', hex: '#FF6B00', glow: '#FF9A3D', off: '#C8A890' },
+  { name: 'Amber', hex: '#FFB000', glow: '#FFD24D', off: '#C8B890' },
+  { name: 'Yellow', hex: '#FFE600', glow: '#FFF066', off: '#C8C490' },
+  { name: 'Green', hex: '#00E676', glow: '#69F0AE', off: '#90B8A0' },
+  { name: 'Turquoise', hex: '#00E5C8', glow: '#64FFDA', off: '#90B8B0' },
+  { name: 'Blue', hex: '#2979FF', glow: '#82B1FF', off: '#90A8C8' },
+  { name: 'Ice blue', hex: '#40C4FF', glow: '#80D8FF', off: '#98C0D4' },
+  { name: 'Purple', hex: '#D500F9', glow: '#E040FB', off: '#B8A0C8' },
+  { name: 'Pink', hex: '#FF4081', glow: '#FF80AB', off: '#C8A0B0' },
 ];
 
 export const MATERIAL_PRESETS: { name: string; hex: string; finish: ChannelFinish; material?: Appearance['channelMaterial'] }[] = [
@@ -566,7 +559,7 @@ export function appearanceForLitLevel(level: LitLevel, current: Appearance): App
 
 export function defaultAppearance(): Appearance {
   return {
-    led: '#FFD4A8',
+    led: '#FFB86B',
     ledOn: true,
     brightness: LIT_LEVEL.mid.brightness,
     glowIntensity: LIT_LEVEL.mid.glowIntensity,
