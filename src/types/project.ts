@@ -542,8 +542,7 @@ export const LIT_LEVEL: Record<
 > = {
   off: { ledOn: false, brightness: 1.2, glowIntensity: 0.85, exposure: 0.95, pointMul: 0, bloom: false },
   low: { ledOn: true, brightness: 1.1, glowIntensity: 0.85, exposure: 1.02, pointMul: 2.2, bloom: false },
-  // Mid stays bright via emissive — bloom only on High (postprocessing is flaky across GPUs/browsers).
-  mid: { ledOn: true, brightness: 1.5, glowIntensity: 1.35, exposure: 1.1, pointMul: 3.6, bloom: false },
+  mid: { ledOn: true, brightness: 1.45, glowIntensity: 1.25, exposure: 1.08, pointMul: 3.4, bloom: true },
   high: { ledOn: true, brightness: 1.8, glowIntensity: 1.7, exposure: 1.14, pointMul: 4.8, bloom: true },
 };
 

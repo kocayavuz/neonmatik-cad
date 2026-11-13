@@ -509,28 +509,16 @@ export function Viewport() {
         gl={{
           alpha: true,
           antialias: false,
-          // `default` is more reliable across machines than forcing discrete GPU.
-          powerPreference: 'default',
+          powerPreference: 'high-performance',
           preserveDrawingBuffer: false,
           localClippingEnabled: true,
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: litPreset.exposure,
-          failIfMajorPerformanceCaveat: false,
         }}
         onCreated={({ camera, gl }) => {
           camera.up.set(0, 0, 1);
-          gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+          gl.setPixelRatio(1);
           gl.setClearColor(0x000000, 0);
-          const canvas = gl.domElement;
-          const onLost = (event: Event) => {
-            event.preventDefault();
-          };
-          const onRestored = () => {
-            gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-            gl.setClearColor(0x000000, 0);
-          };
-          canvas.addEventListener('webglcontextlost', onLost, false);
-          canvas.addEventListener('webglcontextrestored', onRestored, false);
         }}
         onPointerMissed={() => {
           useProject.getState().selectBridge(null);

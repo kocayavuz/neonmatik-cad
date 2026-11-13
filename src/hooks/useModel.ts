@@ -8,7 +8,6 @@ function buildOnMain(input: BuildInput): Promise<BuildResult> {
 
 let worker: Worker | null = null;
 let seq = 0;
-let firstBuildDone = false;
 
 function resetWorker() {
   if (!worker) return;
@@ -26,7 +25,6 @@ function getWorker(): Worker | null {
     try {
       worker = new Worker(new URL('../workers/geometry.worker.ts', import.meta.url), { type: 'module' });
       worker.addEventListener('error', () => {
-        // Stale / crashed worker (common after tab sleep or deploy swap) — recreate next time.
         resetWorker();
       });
     } catch {
@@ -49,7 +47,6 @@ function runBuild(
         if (id === seq) {
           useProject.getState().setResult(result);
           useProject.getState().setPosePreview(null);
-          firstBuildDone = true;
         }
       })
       .catch((error: unknown) => finish(false, error instanceof Error ? error.message : String(error)));
@@ -62,7 +59,6 @@ function runBuild(
     if (event.data.error) {
       resetWorker();
       if (attempt < 1) {
-        // One clean retry — fixes flaky first WASM load on a fresh browser profile / Vercel.
         runBuild(input, id, attempt + 1, finish);
         return;
       }
@@ -72,7 +68,6 @@ function runBuild(
     if (event.data.result && id === seq) {
       useProject.getState().setResult(event.data.result);
       useProject.getState().setPosePreview(null);
-      firstBuildDone = true;
     }
   };
   current.addEventListener('message', onMessage);
@@ -184,28 +179,9 @@ export function useModel() {
       if (!ok && error) useProject.getState().setResult(null, error);
     };
 
-    // First paint before WASM: other browsers / cold Vercel tabs feel “stuck” if build starts immediately.
-    const delay = firstBuildDone ? 180 : 420;
-    let cancelled = false;
-    let timer = 0;
-    const start = () => {
-      if (cancelled || id !== seq) return;
+    const handle = window.setTimeout(() => {
       runBuild(input, id, 0, finish);
-    };
-    if (!firstBuildDone && typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-      const idle = window.requestIdleCallback(() => {
-        timer = window.setTimeout(start, 50);
-      }, { timeout: delay });
-      return () => {
-        cancelled = true;
-        window.cancelIdleCallback(idle);
-        window.clearTimeout(timer);
-      };
-    }
-    timer = window.setTimeout(start, delay);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
+    }, 180);
+    return () => window.clearTimeout(handle);
   }, [revision]);
 }
