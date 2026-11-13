@@ -55,6 +55,15 @@ export const useLetters = create<LettersState>((set, get) => ({
   error: null,
   set: (patch) => {
     set(patch);
+    const next = get();
+    // Text presets must regenerate SVG — rebuild alone keeps stale letter paths.
+    if (
+      next.sourceMode === 'text' &&
+      ('text' in patch || 'fontId' in patch || 'letterHeightMm' in patch || 'letterSpacing' in patch)
+    ) {
+      void get().applyText();
+      return;
+    }
     void get().rebuild();
   },
   loadSvg: (svg) => {

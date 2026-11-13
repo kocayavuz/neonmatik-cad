@@ -25,6 +25,8 @@ export function LeftPanel() {
       return 'simple';
     }
   });
+  // Optimistic width until drawing.width catches up after scale patch (avoids snap-back).
+  const [pendingWidth, setPendingWidth] = useState<number | null>(null);
 
   useEffect(() => {
     try {
@@ -35,8 +37,16 @@ export function LeftPanel() {
   }, [mode]);
 
   // drawing.width is already scale-baked in prepareDrawing — do not multiply by scale again.
-  const designWidth =
+  const bakedWidth =
     drawing && drawing.width > 0.01 ? Math.round(drawing.width * 10) / 10 : 0;
+
+  useEffect(() => {
+    if (pendingWidth == null) return;
+    if (bakedWidth > 0 && Math.abs(bakedWidth - pendingWidth) <= 1) setPendingWidth(null);
+  }, [bakedWidth, pendingWidth]);
+
+  const designWidth = pendingWidth ?? bakedWidth;
+  const hasDrawing = bakedWidth > 0;
 
   return (
     <aside className="panel panel-left">
@@ -56,25 +66,28 @@ export function LeftPanel() {
 
         <section className="sf-block">
           <h2 className="sf-block-title">1 · {t('size')}</h2>
-          <SliderField
-            label={t('designWidth')}
-            value={designWidth > 0 ? designWidth : 200}
-            min={20}
-            max={2000}
-            step={1}
-            tip={t('designWidthTip')}
-            onChange={(width) => {
-              const state = useProject.getState();
-              const d = state.drawing;
-              if (!d || d.width < 0.01) return;
-              const cur = state.pathOptions.scale || 1;
-              // Relative to current baked width so we don't fight prepareDrawing's scale.
-              const nextScale = cur * (width / d.width);
-              if (!Number.isFinite(nextScale) || nextScale <= 0) return;
-              state.patchPath({ scale: nextScale });
-            }}
-          />
-          {!drawing && <p className="note">{t('designWidthNeed')}</p>}
+          {hasDrawing ? (
+            <SliderField
+              label={t('designWidth')}
+              value={designWidth}
+              min={20}
+              max={2000}
+              step={1}
+              tip={t('designWidthTip')}
+              onChange={(width) => {
+                const state = useProject.getState();
+                const d = state.drawing;
+                if (!d || d.width < 0.01) return;
+                const cur = state.pathOptions.scale || 1;
+                const nextScale = cur * (width / d.width);
+                if (!Number.isFinite(nextScale) || nextScale <= 0) return;
+                setPendingWidth(Math.round(width * 10) / 10);
+                state.patchPath({ scale: nextScale });
+              }}
+            />
+          ) : (
+            <p className="note">{t('designWidthNeed')}</p>
+          )}
         </section>
 
         <NeonChannelPanel />

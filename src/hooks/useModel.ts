@@ -107,12 +107,21 @@ export function useModel() {
       p.offsetY,
     ].join('|');
   });
+  // Wall/neon width changes parallelSpacing / clearance used in refreshDrawing.
+  const genPrepKey = useProject((state) => {
+    const g = state.generation === 2 ? state.gen2 : state.gen1;
+    const tube =
+      state.generation === 2
+        ? `${(g as typeof state.gen2).diffuserWidth}|${(g as typeof state.gen2).channelWidth}`
+        : `${(g as typeof state.gen1).neonWidth}|${(g as typeof state.gen1).internalChannelWidth}`;
+    return `${state.generation}|${g.wallThickness}|${tube}|${g.insertionClearance}|${g.printingTolerance}|${g.internalMode}`;
+  });
 
-  // Path/SVG changes only — do not re-parse SVG on every manufacturing revision (bridges, mounts…).
+  // Path/SVG/gen cavity changes — do not re-parse SVG on every manufacturing revision (bridges, mounts…).
   useEffect(() => {
     const state = useProject.getState();
     state.setDrawing(refreshDrawing(state));
-  }, [svgText, pathPrepKey, maxGap]);
+  }, [svgText, pathPrepKey, maxGap, genPrepKey]);
 
   useEffect(() => {
     const state = useProject.getState();

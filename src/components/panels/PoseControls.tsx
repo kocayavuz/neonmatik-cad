@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useT } from '../../i18n/useT';
 import { useProject } from '../../state/store';
 
@@ -15,6 +15,7 @@ export function PoseControls() {
   const requestRebuild = useProject((s) => s.requestRebuild);
   const [step, setStep] = useState(1);
   const [drafts, setDrafts] = useState<Partial<Record<'offsetX' | 'offsetY' | 'offsetZ', string>>>({});
+  const canceling = useRef(false);
 
   const nudge = (key: 'offsetX' | 'offsetY' | 'offsetZ', dir: 1 | -1) => {
     const cur = key === 'offsetZ' ? pathOptions.offsetZ ?? 0 : pathOptions[key];
@@ -28,6 +29,15 @@ export function PoseControls() {
   };
 
   const commitAxis = (key: 'offsetX' | 'offsetY' | 'offsetZ', raw: string) => {
+    if (canceling.current) {
+      canceling.current = false;
+      setDrafts((d) => {
+        const next = { ...d };
+        delete next[key];
+        return next;
+      });
+      return;
+    }
     const trimmed = raw.trim().replace(',', '.');
     setDrafts((d) => {
       const next = { ...d };
@@ -61,7 +71,7 @@ export function PoseControls() {
           const value = key === 'offsetZ' ? pathOptions.offsetZ ?? 0 : pathOptions[key];
           const display = drafts[key] ?? formatNumber(value);
           return (
-            <label key={axis} className={`move-axis move-${axis.toLowerCase()}`}>
+            <div key={axis} className={`move-axis move-${axis.toLowerCase()}`}>
               <span>{axis}</span>
               <button type="button" onClick={() => nudge(key, -1)}>{t('nudgeMinus')}</button>
               <input
@@ -70,15 +80,20 @@ export function PoseControls() {
                 autoComplete="off"
                 spellCheck={false}
                 value={display}
-                onFocus={() => setDrafts((d) => ({ ...d, [key]: formatNumber(value) }))}
+                onFocus={() => {
+                  canceling.current = false;
+                  setDrafts((d) => ({ ...d, [key]: formatNumber(value) }));
+                }}
                 onChange={(e) => setDrafts((d) => ({ ...d, [key]: e.target.value }))}
                 onBlur={() => commitAxis(key, drafts[key] ?? display)}
                 onKeyDown={(e) => {
+                  e.stopPropagation();
                   if (e.key === 'Enter') {
                     e.preventDefault();
                     (e.target as HTMLInputElement).blur();
                   } else if (e.key === 'Escape') {
                     e.preventDefault();
+                    canceling.current = true;
                     setDrafts((d) => {
                       const next = { ...d };
                       delete next[key];
@@ -89,7 +104,7 @@ export function PoseControls() {
                 }}
               />
               <button type="button" onClick={() => nudge(key, 1)}>{t('nudgePlus')}</button>
-            </label>
+            </div>
           );
         })}
       </div>

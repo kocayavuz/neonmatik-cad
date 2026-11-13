@@ -1,7 +1,7 @@
 import { OrbitControls } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer } from '@react-three/postprocessing';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { MeshData } from '../../geometry/math';
 import { meshBounds } from '../../geometry/math';
@@ -48,9 +48,21 @@ function PartMesh({ part, lit }: { part: ViewPart; lit: boolean }) {
   );
 }
 
+/** Fit once per geometry identity — not on every parent re-render / status flip. */
+function fitKey(parts: ViewPart[]): string {
+  return parts
+    .filter((p) => p.visible !== false)
+    .map((p) => `${p.id}:${p.mesh.positions.length}:${p.mesh.indices.length}`)
+    .join('|');
+}
+
 function FitCamera({ parts }: { parts: ViewPart[] }) {
   const { camera, controls } = useThree();
+  const key = fitKey(parts);
+  const fitted = useRef('');
   useEffect(() => {
+    if (!key || key === fitted.current) return;
+    fitted.current = key;
     const visible = parts.filter((p) => p.visible !== false);
     if (!visible.length) return;
     let minX = Infinity;
@@ -83,7 +95,7 @@ function FitCamera({ parts }: { parts: ViewPart[] }) {
       orbit.target.set(cx, cy, cz);
       orbit.update?.();
     }
-  }, [parts, camera, controls]);
+  }, [key, parts, camera, controls]);
   return null;
 }
 
@@ -116,7 +128,7 @@ export function SimpleMeshView({
         <FitCamera parts={parts} />
         <OrbitControls makeDefault />
         <EffectComposer multisampling={0} enabled={lit}>
-          <Bloom intensity={0.85} luminanceThreshold={0.28} luminanceSmoothing={0.7} mipmapBlur radius={0.5} />
+          <Bloom intensity={0.55} luminanceThreshold={0.35} luminanceSmoothing={0.7} mipmapBlur />
         </EffectComposer>
       </Canvas>
     </div>

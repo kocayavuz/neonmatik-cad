@@ -113,7 +113,8 @@ export function Viewport() {
   const selectedBridgeId = useProject((state) => state.selectedBridgeId);
   // Orbit tool: LMB rotate. Select tool: LMB picks only (no fight with OrbitControls).
   // Pan/zoom always via right / middle. Bridge/hole keep LMB for placing.
-  const canOrbit = uiTool === 'orbit' && !manufacturing.paintByPath;
+  // Orbit always works when Orbit tool is selected (paint only blocks mesh picks, not rotate).
+  const canOrbit = uiTool === 'orbit';
   // Stable reference — recreating mouseButtons every render hitch OrbitControls mid-damping.
   const mouseButtons = useMemo(
     () => ({
@@ -1182,7 +1183,9 @@ function MoveGizmo({
     if (!dragging.current) return;
     dragging.current = null;
     const delta = live.current;
-    useProject.getState().patchPath({
+    const store = useProject.getState();
+    store.setPosePreview(null);
+    store.patchPath({
       offsetX: Math.round((start.current.ox + delta.x) * 10) / 10,
       offsetY: Math.round((start.current.oy + delta.y) * 10) / 10,
       offsetZ: Math.round((start.current.oz + delta.z) * 10) / 10,

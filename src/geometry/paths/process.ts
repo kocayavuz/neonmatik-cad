@@ -444,7 +444,7 @@ function bendRadius(a: Vec2, b: Vec2, c: Vec2): number {
 }
 
 export function suggestBridges(paths: CenterPath[], maxGap: number): BridgeSuggestion[] {
-  const gap = Math.max(40, maxGap);
+  const gap = Math.max(1, maxGap);
   const found: BridgeSuggestion[] = [];
 
   // Closest sampled points between each path pair — works for open/closed glyphs.

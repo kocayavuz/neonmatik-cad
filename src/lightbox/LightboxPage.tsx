@@ -90,6 +90,25 @@ export function LightboxPage() {
   };
 
   const visibleParts = (state.result?.parts ?? []).filter((p) => !hidden[p.id]);
+  const viewParts = useMemo(() => {
+    const parts = (state.result?.parts ?? []).filter((p) => !hidden[p.id]);
+    return parts.map((p) => ({
+      id: p.id,
+      mesh: p.mesh,
+      color: p.color,
+      emissive:
+        state.lit && (p.id === 'face' || p.id === 'face-back' || p.id === 'led-marks')
+          ? state.lightColor
+          : undefined,
+      emissiveIntensity:
+        state.lit && (p.id === 'face' || p.id === 'face-back')
+          ? 1.4
+          : state.lit && p.id === 'led-marks'
+            ? 2.2
+            : 0,
+      opacity: p.id === 'led-marks' ? 0.55 : 1,
+    }));
+  }, [state.result, hidden, state.lit, state.lightColor]);
 
   const railLabels = {
     source: tr ? 'Metin' : 'Text',
@@ -133,18 +152,7 @@ export function LightboxPage() {
       }
       stage={
         state.result ? (
-          <SimpleMeshView
-            parts={visibleParts.map((p) => ({
-              id: p.id,
-              mesh: p.mesh,
-              color: p.color,
-              emissive: state.lit && (p.id === 'face' || p.id === 'face-back' || p.id === 'led-marks') ? state.lightColor : undefined,
-              emissiveIntensity: state.lit && (p.id === 'face' || p.id === 'face-back') ? 1.4 : state.lit && p.id === 'led-marks' ? 2.2 : 0,
-              opacity: p.id === 'led-marks' ? 0.55 : 1,
-            }))}
-            lit={state.lit}
-            lightColor={state.lightColor}
-          />
+          <SimpleMeshView parts={viewParts} lit={state.lit} lightColor={state.lightColor} />
         ) : (
           <div className="product-empty">{tr ? 'Model hazırlanıyor…' : 'Preparing model…'}</div>
         )

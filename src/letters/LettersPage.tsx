@@ -76,8 +76,16 @@ export function LettersPage() {
     localStorage.setItem(PRESETS_KEY, JSON.stringify(next));
   };
 
-  const visibleParts =
-    state.result?.parts.filter((p) => !state.hiddenRoles[p.role]) ?? [];
+  const viewParts = useMemo(() => {
+    const parts = state.result?.parts.filter((p) => !state.hiddenRoles[p.role]) ?? [];
+    return parts.map((p) => ({
+      id: p.id,
+      mesh: p.mesh,
+      color: p.color,
+      emissive: p.role === 'face' ? '#ffe8c0' : '#000000',
+      emissiveIntensity: p.role === 'face' ? 0.55 : 0,
+    }));
+  }, [state.result, state.hiddenRoles]);
 
   const railLabels = {
     source: tr ? 'Kaynak' : 'Source',
@@ -119,17 +127,7 @@ export function LettersPage() {
       }
       stage={
         state.result ? (
-          <SimpleMeshView
-            lit
-            lightColor="#FFB86B"
-            parts={visibleParts.map((p) => ({
-              id: p.id,
-              mesh: p.mesh,
-              color: p.color,
-              emissive: p.role === 'face' ? '#ffe8c0' : '#000000',
-              emissiveIntensity: p.role === 'face' ? 0.55 : 0,
-            }))}
-          />
+          <SimpleMeshView lit lightColor="#FFB86B" parts={viewParts} />
         ) : (
           <div className="product-empty">{tr ? 'Metin yazın veya SVG yükleyin' : 'Type text or upload SVG'}</div>
         )
@@ -242,8 +240,21 @@ export function LettersPage() {
               min={20}
               max={800}
               step={1}
-              tip={tr ? 'Metin modunda harf yüksekliği kaynaktan gelir; buradan orantılı ölçeklenir.' : 'In text mode letter height comes from Source; this scales proportionally.'}
-              onChange={(targetWidthMm) => state.set({ targetWidthMm })}
+              tip={
+                tr
+                  ? 'Orantılı ölçek. Metin modunda harf yüksekliği de buna göre güncellenir.'
+                  : 'Uniform scale. In text mode letter height updates to match.'
+              }
+              onChange={(targetWidthMm) => {
+                if (state.sourceMode === 'text' && state.targetWidthMm > 0.1) {
+                  const ratio = targetWidthMm / state.targetWidthMm;
+                  const letterHeightMm = Math.round(state.letterHeightMm * ratio * 10) / 10;
+                  useLetters.setState({ targetWidthMm, letterHeightMm });
+                  void useLetters.getState().applyText();
+                  return;
+                }
+                state.set({ targetWidthMm });
+              }}
             />
             <NumberField label={tr ? 'Derinlik' : 'Depth'} value={state.depthMm} min={4} max={120} step={0.5} onChange={(depthMm) => state.set({ depthMm })} />
             <NumberField label={tr ? 'Duvar' : 'Wall'} value={state.wallMm} min={0.8} max={6} step={0.1} onChange={(wallMm) => state.set({ wallMm })} />
@@ -290,7 +301,15 @@ export function LettersPage() {
                 <button
                   key={p.name}
                   type="button"
-                  onClick={() => state.set(p.data as Partial<typeof state>)}
+                  onClick={() => {
+                    const data = p.data as Partial<typeof state> & { text?: string };
+                    useLetters.setState({ ...data, sourceMode: data.text != null ? 'text' : state.sourceMode });
+                    if (data.text != null || data.fontId != null || data.letterHeightMm != null) {
+                      void useLetters.getState().applyText();
+                    } else {
+                      void useLetters.getState().rebuild();
+                    }
+                  }}
                 >
                   {p.name}
                 </button>

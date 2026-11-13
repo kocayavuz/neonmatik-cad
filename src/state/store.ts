@@ -207,14 +207,14 @@ function hydrateProject(parsed: ProjectData): ProjectData {
       gen1: {
         ...base.gen1,
         ...parsed.gen1,
-        // Legacy projects often saved flange 0/0 — restore SignFlex margen/altura.
+        // Preserve explicit 0 flanges; only fill when missing.
         baseMargin:
-          Number.isFinite(parsed.gen1?.baseMargin) && (parsed.gen1!.baseMargin > 0 || parsed.gen1!.baseHeight > 0)
-            ? parsed.gen1!.baseMargin
+          typeof parsed.gen1?.baseMargin === 'number' && Number.isFinite(parsed.gen1.baseMargin)
+            ? parsed.gen1.baseMargin
             : base.gen1.baseMargin,
         baseHeight:
-          Number.isFinite(parsed.gen1?.baseHeight) && (parsed.gen1!.baseMargin > 0 || parsed.gen1!.baseHeight > 0)
-            ? parsed.gen1!.baseHeight
+          typeof parsed.gen1?.baseHeight === 'number' && Number.isFinite(parsed.gen1.baseHeight)
+            ? parsed.gen1.baseHeight
             : base.gen1.baseHeight,
       },
       gen2: {
@@ -223,12 +223,12 @@ function hydrateProject(parsed: ProjectData): ProjectData {
         lipZ: Number.isFinite(parsed.gen2?.lipZ) ? parsed.gen2!.lipZ : base.gen2.lipZ,
         ledPitch: Number.isFinite(parsed.gen2?.ledPitch) && (parsed.gen2!.ledPitch as number) > 0 ? parsed.gen2!.ledPitch : base.gen2.ledPitch,
         baseMargin:
-          Number.isFinite(parsed.gen2?.baseMargin) && (parsed.gen2!.baseMargin > 0 || parsed.gen2!.baseHeight > 0)
-            ? parsed.gen2!.baseMargin
+          typeof parsed.gen2?.baseMargin === 'number' && Number.isFinite(parsed.gen2.baseMargin)
+            ? parsed.gen2.baseMargin
             : base.gen2.baseMargin,
         baseHeight:
-          Number.isFinite(parsed.gen2?.baseHeight) && (parsed.gen2!.baseMargin > 0 || parsed.gen2!.baseHeight > 0)
-            ? parsed.gen2!.baseHeight
+          typeof parsed.gen2?.baseHeight === 'number' && Number.isFinite(parsed.gen2.baseHeight)
+            ? parsed.gen2.baseHeight
             : base.gen2.baseHeight,
       },
       gen3: { ...base.gen3, ...parsed.gen3 },
@@ -256,10 +256,10 @@ function hydrateProject(parsed: ProjectData): ProjectData {
         bridges: {
           ...base.manufacturing.bridges,
           ...(parsed.manufacturing as Manufacturing)?.bridges,
-          maxGap: Math.max(
-            base.manufacturing.bridges.maxGap,
-            (parsed.manufacturing as Manufacturing)?.bridges?.maxGap ?? 0,
-          ),
+          maxGap: (() => {
+            const g = (parsed.manufacturing as Manufacturing)?.bridges?.maxGap;
+            return typeof g === 'number' && Number.isFinite(g) && g > 0 ? g : base.manufacturing.bridges.maxGap;
+          })(),
           placements: {
             ...base.manufacturing.bridges.placements,
             ...((parsed.manufacturing as Manufacturing)?.bridges?.placements ?? {}),
@@ -291,16 +291,15 @@ function hydrateProject(parsed: ProjectData): ProjectData {
         transparentHoles: parsed.appearance?.transparentHoles ?? base.appearance.transparentHoles,
         pathColors: parsed.appearance?.pathColors ?? base.appearance.pathColors,
         channel: parsed.appearance?.channel || base.appearance.channel,
-        // Previous recovery forced glowIntensity:0 — restore a usable light layer if missing/zeroed.
-        // Do NOT Math.max toward defaults (that forced heavy bloom on every hydrate / other device).
         ledOn: typeof parsed.appearance?.ledOn === 'boolean' ? parsed.appearance.ledOn : base.appearance.ledOn,
         litLevel: parsed.appearance?.litLevel ?? base.appearance.litLevel,
+        // Preserve saved dim values; only fill when missing/NaN.
         glowIntensity:
-          typeof parsed.appearance?.glowIntensity === 'number' && parsed.appearance.glowIntensity > 0.3
+          typeof parsed.appearance?.glowIntensity === 'number' && Number.isFinite(parsed.appearance.glowIntensity)
             ? parsed.appearance.glowIntensity
             : base.appearance.glowIntensity,
         brightness:
-          typeof parsed.appearance?.brightness === 'number' && parsed.appearance.brightness > 0.5
+          typeof parsed.appearance?.brightness === 'number' && Number.isFinite(parsed.appearance.brightness)
             ? parsed.appearance.brightness
             : base.appearance.brightness,
         presentation: parsed.appearance?.presentation ?? base.appearance.presentation,
@@ -322,21 +321,8 @@ function hydrateProject(parsed: ProjectData): ProjectData {
           parallelOuter: parsed.pathOptions?.parallelOuter,
           parallelPasses: (parsed.pathOptions as { parallelPasses?: number } | undefined)?.parallelPasses,
         }),
-        // Upgrade legacy projects that never had SignFlex-style path quality defaults.
-        ...(parsed.pathOptions?.cleanup === false ? { cleanup: true } : {}),
-        ...(typeof parsed.pathOptions?.cornerRadius === 'number' && parsed.pathOptions.cornerRadius < 0.5
-          ? { cornerRadius: base.pathOptions.cornerRadius }
-          : {}),
-        ...(parsed.pathOptions?.splitClosed === false ? { splitClosed: true } : {}),
-        // Legacy chord-error defaults (0.35) and coarser values looked faceted in the viewport.
-        ...(typeof parsed.pathOptions?.resolution !== 'number' ||
-        parsed.pathOptions.resolution === 0.35 ||
-        parsed.pathOptions.resolution >= 0.55
-          ? { resolution: base.pathOptions.resolution }
-          : {}),
-        ...(typeof parsed.pathOptions?.minSegment !== 'number' || parsed.pathOptions.minSegment >= 0.3
-          ? { minSegment: base.pathOptions.minSegment }
-          : {}),
+        // Only rewrite the known legacy chord default (0.35) — keep user coarse settings.
+        ...(parsed.pathOptions?.resolution === 0.35 ? { resolution: base.pathOptions.resolution } : {}),
       },
     };
 }
