@@ -1,6 +1,7 @@
 import { useRef, type RefObject } from 'react';
 import { Check, NumberField, Section, Select } from '../controls/Fields';
 import { useT } from '../../i18n/useT';
+import { EMPTY_STRINGS } from '../../state/emptyRefs';
 import { activePrinter, useProject } from '../../state/store';
 import { WIDTH_PRESETS, type Gen3Params } from '../../types/project';
 import { download } from '../../geometry/export/files';
@@ -376,7 +377,7 @@ function Bridges() {
   const addManualBridge = useProject((state) => state.addManualBridge);
   const removeBridge = useProject((state) => state.removeBridge);
   const clearBridges = useProject((state) => state.clearBridges);
-  const dismissed = useProject((state) => state.manufacturing.bridges.dismissedIds ?? []);
+  const dismissed = useProject((state) => state.manufacturing.bridges.dismissedIds ?? EMPTY_STRINGS);
   return (
     <div className="bridges">
       <p className="note">{t('bridgesNote')}</p>

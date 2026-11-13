@@ -1,15 +1,11 @@
-import { StrictMode, Suspense, lazy, useEffect, useState } from 'react';
+import { StrictMode, Suspense, lazy, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { routeFromHash, type AppRoute } from './shell/routes';
 import { applyTheme, readStoredTheme } from './theme/themes';
 import './styles.css';
 
 applyTheme(readStoredTheme());
 
 const App = lazy(() => import('./app/App').then((m) => ({ default: m.App })));
-const LettersPage = lazy(() => import('./letters/LettersPage').then((m) => ({ default: m.LettersPage })));
-const LightboxPage = lazy(() => import('./lightbox/LightboxPage').then((m) => ({ default: m.LightboxPage })));
-const WorkshopPage = lazy(() => import('./workshop/WorkshopPage').then((m) => ({ default: m.WorkshopPage })));
 
 function BootFallback() {
   return (
@@ -30,30 +26,27 @@ function BootFallback() {
 }
 
 function Root() {
-  const [route, setRoute] = useState<AppRoute>(() => routeFromHash());
-
+  // Old bookmarks (#/workshop, #/letters, #/lightbox) all land on the generator.
   useEffect(() => {
-    const onHash = () => setRoute(routeFromHash());
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
+    const hash = window.location.hash.replace(/^#/, '') || '/';
+    if (
+      hash.startsWith('/workshop') ||
+      hash.startsWith('/taller') ||
+      hash.startsWith('/letters') ||
+      hash.startsWith('/corporea') ||
+      hash.startsWith('/lightbox') ||
+      hash.startsWith('/luminosos') ||
+      hash.includes('modo=corporea')
+    ) {
+      window.location.hash = '#/generator';
+    }
   }, []);
 
-  let page;
-  switch (route) {
-    case 'workshop':
-      page = <WorkshopPage />;
-      break;
-    case 'letters':
-      page = <LettersPage />;
-      break;
-    case 'lightbox':
-      page = <LightboxPage />;
-      break;
-    default:
-      page = <App />;
-  }
-
-  return <Suspense fallback={<BootFallback />}>{page}</Suspense>;
+  return (
+    <Suspense fallback={<BootFallback />}>
+      <App />
+    </Suspense>
+  );
 }
 
 createRoot(document.getElementById('root')!).render(

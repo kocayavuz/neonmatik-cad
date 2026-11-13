@@ -15,7 +15,6 @@ import { offsetStroke } from './channel/offset';
 import { buildSection, sectionArea } from './profiles/section';
 import { flattenPathData } from './svg/pathData';
 import { parseSvg } from './svg/parseSvg';
-import { textToMonolineSvg } from '../design/textToSvg';
 import { channelOuterWidth, LETTER_CLEARANCE_MM, minCenterlineGapMm } from '../design/spacing';
 import { defaultGen1, defaultGen2, defaultGen3, defaultManufacturing } from '../types/project';
 import type { BuildInput } from './modelTypes';
@@ -118,8 +117,11 @@ describe('svg and paths', () => {
     expect(filleted.points[0]).toEqual({ x: 0, y: 0 });
   });
 
-  it('samples monoline O denser at fine curve resolution', () => {
-    const svg = textToMonolineSvg('O', { sizeMm: 48 });
+  it('samples a curved monoline denser at fine curve resolution', () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="48mm" height="48mm" viewBox="0 0 48 48">' +
+      '<path d="M24 4 C36 4 44 12 44 24 C44 36 36 44 24 44 C12 44 4 36 4 24 C4 12 12 4 24 4" fill="none" stroke="#000" stroke-width="1"/>' +
+      '</svg>';
     const coarse = prepareDrawing(svg, {
       resolution: 0.35,
       cornerRadius: 0,
@@ -325,16 +327,13 @@ describe('print-first geometry suite', () => {
   });
 });
 
-describe('channel-safe typography', () => {
-  it('spaces monoline glyphs by outer channel width', () => {
+describe('channel-safe spacing', () => {
+  it('computes outer channel width and centerline gap', () => {
     const outer = channelOuterWidth(1, defaultGen1(), defaultGen2());
     expect(outer).toBeGreaterThan(8);
     const gap = minCenterlineGapMm(outer);
-    const tight = textToMonolineSvg('NE', { sizeMm: 48, letterSpacing: 0, gapMm: 0 });
-    const spaced = textToMonolineSvg('NE', { sizeMm: 48, gapMm: gap });
-    const widthOf = (svg: string) => Number(/width="([\d.]+)mm"/.exec(svg)?.[1] ?? 0);
-    expect(widthOf(spaced)).toBeGreaterThan(widthOf(tight) + gap * 0.5);
-    expect(widthOf(spaced)).toBeLessThan(widthOf(tight) + gap * 1.35);
+    expect(gap).toBeGreaterThan(outer);
+    expect(LETTER_CLEARANCE_MM).toBeGreaterThan(0);
   });
 });
 

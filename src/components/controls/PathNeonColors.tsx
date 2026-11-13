@@ -1,3 +1,4 @@
+import { EMPTY_ARRAY } from '../../state/emptyRefs';
 import { LED_PRESETS } from '../../types/project';
 import { useT } from '../../i18n/useT';
 import { useProject } from '../../state/store';
@@ -7,7 +8,7 @@ export function PathNeonColors() {
   const t = useT();
   const paintOn = useProject((s) => s.manufacturing.paintByPath);
   const selectedPathId = useProject((s) => s.selectedPathId);
-  const paths = useProject((s) => s.drawing?.paths ?? []);
+  const paths = useProject((s) => s.drawing?.paths ?? EMPTY_ARRAY);
   const pathColors = useProject((s) => s.appearance.pathColors);
   const led = useProject((s) => s.appearance.led);
 

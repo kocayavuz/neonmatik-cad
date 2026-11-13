@@ -25,6 +25,8 @@ const EMPTY_DRAWING: PreparedDrawing = {
   unitNote: '',
 };
 
+const BUILD_TIMEOUT_MS = 120_000;
+
 function resetWorker() {
   if (!worker) return;
   try {
@@ -40,9 +42,6 @@ function getWorker(): Worker | null {
   if (!worker) {
     try {
       worker = new Worker(new URL('../workers/geometry.worker.ts', import.meta.url), { type: 'module' });
-      worker.addEventListener('error', () => {
-        resetWorker();
-      });
     } catch {
       return null;
     }
@@ -56,43 +55,66 @@ function runBuild(
   attempt: number,
   finish: (ok: boolean, error?: string) => void,
 ) {
+  const applyResult = (result: BuildResult) => {
+    if (id !== seq) return;
+    useProject.getState().setResult(result);
+    useProject.getState().setPosePreview(null);
+    finish(true);
+  };
+
+  const failOrRetry = (_reason: string) => {
+    resetWorker();
+    if (attempt < 1) {
+      runBuild(input, id, attempt + 1, finish);
+      return;
+    }
+    buildOnMain(input)
+      .then(applyResult)
+      .catch((error: unknown) => finish(false, error instanceof Error ? error.message : String(error)));
+  };
+
   const current = getWorker();
   if (!current) {
     buildOnMain(input)
-      .then((result) => {
-        if (id === seq) {
-          useProject.getState().setResult(result);
-          useProject.getState().setPosePreview(null);
-        }
-      })
+      .then(applyResult)
       .catch((error: unknown) => finish(false, error instanceof Error ? error.message : String(error)));
     return;
   }
 
   const onMessage = (event: MessageEvent<{ id: number; result?: BuildResult; error?: string }>) => {
     if (event.data.id !== id) return;
-    current.removeEventListener('message', onMessage);
+    cleanup();
     if (event.data.error) {
-      resetWorker();
-      if (attempt < 1) {
-        runBuild(input, id, attempt + 1, finish);
-        return;
-      }
-      finish(false, event.data.error);
+      failOrRetry(event.data.error);
       return;
     }
-    if (event.data.result && id === seq) {
-      useProject.getState().setResult(event.data.result);
-      useProject.getState().setPosePreview(null);
+    if (event.data.result) {
+      applyResult(event.data.result);
+      return;
     }
+    finish(false, 'Worker returned no build result.');
   };
+
+  const onFail = () => {
+    cleanup();
+    failOrRetry('Geometry worker failed.');
+  };
+
+  const cleanup = () => {
+    current.removeEventListener('message', onMessage);
+    current.removeEventListener('error', onFail);
+    current.removeEventListener('messageerror', onFail);
+  };
+
   current.addEventListener('message', onMessage);
+  current.addEventListener('error', onFail);
+  current.addEventListener('messageerror', onFail);
   try {
     current.postMessage({ id, input });
   } catch (error) {
-    current.removeEventListener('message', onMessage);
-    resetWorker();
+    cleanup();
     if (attempt < 1) {
+      resetWorker();
       runBuild(input, id, attempt + 1, finish);
       return;
     }
@@ -103,37 +125,8 @@ function runBuild(
 export function useModel() {
   const revision = useProject((state) => state.revision);
   const svgText = useProject((state) => state.svgText);
-  const maxGap = useProject((state) => state.manufacturing.bridges.maxGap);
-  // offsetZ is applied in the builder, not during SVG prep — omit it so Z nudges stay light.
-  const pathPrepKey = useProject((state) => {
-    const p = state.pathOptions;
-    return [
-      p.scale,
-      p.rotationDeg,
-      p.resolution,
-      p.cornerRadius,
-      p.cleanup,
-      p.minSegment,
-      p.minBendRadius,
-      p.includeFilled,
-      p.splitClosed,
-      p.parallelInner,
-      p.parallelOuter,
-      p.offsetX,
-      p.offsetY,
-    ].join('|');
-  });
-  // Wall/neon width changes parallelSpacing / clearance used in refreshDrawing.
-  const genPrepKey = useProject((state) => {
-    const g = state.generation === 2 ? state.gen2 : state.gen1;
-    const tube =
-      state.generation === 2
-        ? `${(g as typeof state.gen2).diffuserWidth}|${(g as typeof state.gen2).channelWidth}`
-        : `${(g as typeof state.gen1).neonWidth}|${(g as typeof state.gen1).internalChannelWidth}`;
-    return `${state.generation}|${g.wallThickness}|${tube}|${g.insertionClearance}|${g.printingTolerance}|${g.internalMode}`;
-  });
 
-  // Path/SVG/gen cavity changes — do not re-parse SVG on every manufacturing revision (bridges, mounts…).
+  // Parse only when the SVG source changes. Path/scale tweaks refresh via revision rebuild.
   useEffect(() => {
     try {
       const state = useProject.getState();
@@ -145,7 +138,7 @@ export function useModel() {
     } catch (err) {
       useProject.getState().setResult(null, err instanceof Error ? err.message : String(err));
     }
-  }, [svgText, pathPrepKey, maxGap, genPrepKey]);
+  }, [svgText]);
 
   useEffect(() => {
     const state = useProject.getState();
@@ -154,15 +147,15 @@ export function useModel() {
       return;
     }
 
-    let drawing = state.drawing;
+    let drawing: PreparedDrawing;
     try {
-      // Prefer freshly parsed paths when drawing is empty/stale after setSvg.
-      if (!drawing?.paths?.length) drawing = refreshDrawing(state);
+      drawing = refreshDrawing(state);
+      useProject.getState().setDrawing(drawing);
     } catch (err) {
       useProject.getState().setResult(null, err instanceof Error ? err.message : String(err));
       return;
     }
-    if (!drawing?.paths?.length) {
+    if (!drawing.paths.length) {
       useProject.getState().setResult(null);
       return;
     }
@@ -199,7 +192,7 @@ export function useModel() {
       warnings: [
         ...drawing.warnings.map((warning) => warning.message),
         ...([...linked].some((id) => !enabled.has(id))
-          ? ['A cable link was ignored because its bridge is not confirmed. Enable that bridge to bore a tunnel between the letters.']
+          ? ['A cable link was ignored because its bridge is not confirmed.']
           : []),
       ],
       cover: state.manufacturing.cover,
@@ -221,17 +214,28 @@ export function useModel() {
       offsetZ: state.pathOptions.offsetZ ?? 0,
     };
     const id = ++seq;
-    state.setStatus('building');
+    // Clear stale solids so the viewport cannot show a previous design as "done".
+    useProject.setState({ status: 'building', result: null, error: null });
+
     let settled = false;
     const finish = (ok: boolean, error?: string) => {
       if (settled || id !== seq) return;
       settled = true;
-      if (!ok && error) useProject.getState().setResult(null, error);
+      if (!ok) useProject.getState().setResult(null, error ?? 'Build failed.');
     };
 
-    const handle = window.setTimeout(() => {
+    const start = window.setTimeout(() => {
       runBuild(input, id, 0, finish);
-    }, 180);
-    return () => window.clearTimeout(handle);
+    }, 120);
+
+    const watchdog = window.setTimeout(() => {
+      resetWorker();
+      finish(false, 'Build timed out.');
+    }, BUILD_TIMEOUT_MS);
+
+    return () => {
+      window.clearTimeout(start);
+      window.clearTimeout(watchdog);
+    };
   }, [revision]);
 }

@@ -204,6 +204,15 @@ function hydrateProject(parsed: ProjectData): ProjectData {
   return {
       ...base,
       ...parsed,
+      // Never let null/undefined/whitespace svg wipe the blank sample.
+      svgText:
+        typeof parsed.svgText === 'string' && parsed.svgText.trim()
+          ? parsed.svgText
+          : base.svgText,
+      svgName:
+        typeof parsed.svgName === 'string' && parsed.svgName.trim()
+          ? parsed.svgName
+          : base.svgName,
       gen1: {
         ...base.gen1,
         ...parsed.gen1,
@@ -626,7 +635,12 @@ export const useProject = create<State>((set, get) => ({
       // Longer debounce so slider gestures don't thrash Manifold / freeze chrome.
       timer = setTimeout(() => {
         timer = null;
-        set((state) => ({ revision: state.revision + 1, status: 'building' as const }));
+        set((state) => ({
+          revision: state.revision + 1,
+          status: 'building' as const,
+          result: null,
+          error: null,
+        }));
       }, 360);
     };
   })(),
@@ -668,44 +682,61 @@ export const useProject = create<State>((set, get) => ({
   // New SVG / sample / text apply: always start as a single NeonFlex tube.
   // Multi-pass is an explicit choice after import (do not keep a prior 2–5 setting).
   setSvg: (svgText, svgName) => {
-    set((state) =>
-      apply(
-        state,
-        {
-          svgText,
-          svgName,
-          pathOptions: { ...state.pathOptions, parallelInner: 0, parallelOuter: 0 },
-          appearance: { ...state.appearance, pathColors: {} },
-          manufacturing: {
-            ...state.manufacturing,
-            paintByPath: false,
-            bridges: {
-              ...state.manufacturing.bridges,
-              // New artwork: clear bar state that belonged to the previous drawing.
-              enabledIds: [],
-              manual: [],
-              placements: {},
-              dismissedIds: [],
-              placing: false,
-            },
-            wiring: { ...state.manufacturing.wiring, linkIds: [] },
+    set((state) => {
+      const projectPatch = {
+        svgText,
+        svgName,
+        pathOptions: { ...state.pathOptions, parallelInner: 0, parallelOuter: 0 },
+        appearance: { ...state.appearance, pathColors: {} },
+        manufacturing: {
+          ...state.manufacturing,
+          paintByPath: false,
+          bridges: {
+            ...state.manufacturing.bridges,
+            enabledIds: [],
+            manual: [],
+            placements: {},
+            dismissedIds: [],
+            placing: false,
           },
+          wiring: { ...state.manufacturing.wiring, linkIds: [] },
         },
-        true,
-      ),
-    );
-    // Sync parse immediately so Load Sample / Upload never race a stale drawing.
-    try {
-      const drawing = refreshDrawing(get());
-      set({ drawing, error: null, status: drawing.paths.length ? 'building' : 'idle' });
-    } catch (err) {
-      set({
-        drawing: null,
-        result: null,
-        status: 'error',
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
+      };
+      const next = { ...state, ...apply(state, projectPatch, true) };
+      try {
+        if (!svgText.trim()) {
+          return {
+            ...next,
+            drawing: null,
+            result: null,
+            error: null,
+            status: 'idle' as const,
+            selectedBridgeId: null,
+            selectedMountId: null,
+            selectedPathId: null,
+          };
+        }
+        const drawing = refreshDrawing(next);
+        return {
+          ...next,
+          drawing,
+          result: null,
+          error: null,
+          status: drawing.paths.length ? ('building' as const) : ('idle' as const),
+          selectedBridgeId: null,
+          selectedMountId: null,
+          selectedPathId: null,
+        };
+      } catch (err) {
+        return {
+          ...next,
+          drawing: null,
+          result: null,
+          status: 'error' as const,
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
+    });
   },
   addMount: (x, y) => {
     const defaults = get().manufacturing.mountDefaults;
@@ -904,10 +935,38 @@ export const useProject = create<State>((set, get) => ({
     get().requestRebuild();
   },
   clearDesign: () => {
-    get().setSvg('', '');
-    get().patchMfg((mfg) => ({ ...mfg, mounts: [] }));
-    get().patchAppearance({ pathColors: {} });
-    set({ selectedBridgeId: null, selectedMountId: null, result: null, drawing: null, status: 'idle', error: null });
+    set((state) => {
+      const projectPatch = {
+        svgText: '',
+        svgName: '',
+        pathOptions: { ...state.pathOptions, parallelInner: 0, parallelOuter: 0 },
+        appearance: { ...state.appearance, pathColors: {} },
+        manufacturing: {
+          ...state.manufacturing,
+          paintByPath: false,
+          mounts: [],
+          bridges: {
+            ...state.manufacturing.bridges,
+            enabledIds: [],
+            manual: [],
+            placements: {},
+            dismissedIds: [],
+            placing: false,
+          },
+          wiring: { ...state.manufacturing.wiring, linkIds: [] },
+        },
+      };
+      return {
+        ...apply(state, projectPatch, true),
+        drawing: null,
+        result: null,
+        status: 'idle' as const,
+        error: null,
+        selectedBridgeId: null,
+        selectedMountId: null,
+        selectedPathId: null,
+      };
+    });
   },
   deleteSelection: () => {
     const state = get();

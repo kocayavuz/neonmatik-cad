@@ -7,9 +7,6 @@ import { hrefFor, type AppRoute } from './routes';
 
 const NAV: { id: AppRoute; en: string; tr: string }[] = [
   { id: 'generator', en: 'Generator', tr: 'Jeneratör' },
-  { id: 'letters', en: '3D letters', tr: '3D harfler' },
-  { id: 'lightbox', en: 'Light boxes', tr: 'Işıklı kutular' },
-  { id: 'workshop', en: 'Sign workshop', tr: 'Çizim atölyesi' },
 ];
 
 export function ProductShell({

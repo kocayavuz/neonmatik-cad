@@ -82,7 +82,9 @@ export function LeftPanel() {
                 const nextScale = cur * (width / d.width);
                 if (!Number.isFinite(nextScale) || nextScale <= 0) return;
                 setPendingWidth(Math.round(width * 10) / 10);
-                state.patchPath({ scale: nextScale });
+                // Soft path update + debounced rebuild — avoids history thrash while dragging.
+                state.softPatchPath({ scale: nextScale });
+                state.requestRebuild();
               }}
             />
           ) : (

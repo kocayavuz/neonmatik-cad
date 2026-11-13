@@ -16,6 +16,7 @@ import {
   type PresentationMode,
   type SurfaceMode,
 } from '../../types/project';
+import { EMPTY_ARRAY } from '../../state/emptyRefs';
 import { AdaptiveBloom } from './AdaptiveBloom';
 import { BridgeBars } from './BridgeBars';
 import { ScreenshotCapture } from './ScreenshotCapture';
@@ -512,7 +513,7 @@ export function Viewport() {
           </div>
         </div>
       </div>
-      {(empty || status === 'error') && (
+      {(empty || status === 'building' || status === 'error') && (
         <div className="viewport-empty" role="status">
           {status === 'building'
             ? t('building')
@@ -606,7 +607,7 @@ function NeonPaintDock() {
   const t = useT();
   const paintOn = useProject((s) => s.manufacturing.paintByPath);
   const selectedPathId = useProject((s) => s.selectedPathId);
-  const paths = useProject((s) => s.drawing?.paths ?? []);
+  const paths = useProject((s) => s.drawing?.paths ?? EMPTY_ARRAY);
   const pathColors = useProject((s) => s.appearance.pathColors);
   const led = useProject((s) => s.appearance.led);
   if (!paintOn) return null;
@@ -1092,7 +1093,7 @@ function DimensionOverlay({
   );
 }
 
-function proposeAnchorSpots(paths: { points: { x: number; y: number }[]; closed: boolean }[]): { x: number; y: number }[] {
+function proposeAnchorSpots(paths: readonly { points: { x: number; y: number }[]; closed: boolean }[]): { x: number; y: number }[] {
   const spots: { x: number; y: number }[] = [];
   for (const path of paths) {
     if (!path.points.length) continue;
@@ -1114,7 +1115,7 @@ function proposeAnchorSpots(paths: { points: { x: number; y: number }[]; closed:
 }
 
 function HoleCandidates({ z }: { z: number }) {
-  const paths = useProject((state) => state.drawing?.paths ?? []);
+  const paths = useProject((state) => state.drawing?.paths ?? EMPTY_ARRAY);
   const mounts = useProject((state) => state.manufacturing.mounts);
   const spots = useMemo(() => proposeAnchorSpots(paths), [paths]);
   if (!spots.length) return null;

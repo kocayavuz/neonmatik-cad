@@ -1,22 +1,9 @@
-export type AppRoute = 'generator' | 'letters' | 'lightbox' | 'workshop';
+export type AppRoute = 'generator';
 
-export function routeFromHash(hash = window.location.hash): AppRoute {
-  const path = hash.replace(/^#/, '') || '/';
-  if (path.startsWith('/workshop') || path.startsWith('/taller')) return 'workshop';
-  if (path.startsWith('/letters') || path.startsWith('/corporea') || path.includes('modo=corporea')) return 'letters';
-  if (path.startsWith('/lightbox') || path.startsWith('/luminosos')) return 'lightbox';
+export function routeFromHash(_hash = window.location.hash): AppRoute {
   return 'generator';
 }
 
-export function hrefFor(route: AppRoute): string {
-  switch (route) {
-    case 'workshop':
-      return '#/workshop';
-    case 'letters':
-      return '#/letters';
-    case 'lightbox':
-      return '#/lightbox';
-    default:
-      return '#/generator';
-  }
+export function hrefFor(_route: AppRoute): string {
+  return '#/generator';
 }

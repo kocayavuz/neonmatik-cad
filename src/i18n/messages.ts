@@ -34,10 +34,10 @@ const en = {
   stageDesign: 'Design',
   stageProfile: 'Build',
   stageExport: 'Export',
-  stageDesignHint: 'Draw a monoline path in the workshop or import a single-line SVG, then position the design.',
+  stageDesignHint: 'Import a single-line SVG, then position and size the design.',
   openWorkshop: 'Sign workshop',
   monolineOnlyHint:
-    'Best: workshop or a single-line stroke SVG (fill none). Filled outline pairs are auto-collapsed to a centerline; unpaired outlines need “Use filled outlines”.',
+    'Best: a single-line stroke SVG (fill none). Filled outline pairs are auto-collapsed to a centerline; unpaired outlines need “Use filled outlines”.',
   easyControls: 'Quick controls',
   ledOff: 'LED off',
   nudgeStep: 'Move step',
@@ -196,7 +196,7 @@ const en = {
     'Only filled outlines were found. Nested outline pairs will be collapsed into NeonFlex centerlines.',
   svgOutlineExtra: 'Filled outlines were kept for centerline collapse; stroke paths are preferred when both exist.',
   svgNoCenterline:
-    'No usable centerline was found. Export an open monoline stroke with fill none, or use the workshop.',
+    'No usable centerline was found. Export an open monoline stroke with fill none.',
   svgCollapsed: 'Collapsed {n} outline pair(s) into NeonFlex centerline(s).',
   svgOutlineFallback:
     'No stroke centerline found — using filled outlines as the tube path. Check scale/shape, or enable “Use filled outlines”.',
@@ -598,10 +598,10 @@ const tr: Record<MessageKey, string> = {
   stageDesign: 'Tasarım',
   stageProfile: 'İnşa',
   stageExport: 'Dışa aktar',
-  stageDesignHint: 'Atölyede tek çizgi çizin veya monoline SVG yükleyin, ardından konumu ayarlayın.',
+  stageDesignHint: 'Monoline SVG yükleyin, ardından konum ve ölçüyü ayarlayın.',
   openWorkshop: 'Çizim atölyesi',
   monolineOnlyHint:
-    'En iyisi: atölye veya tek çizgi stroke SVG (fill none). Dolu kontur çiftleri otomatik merkez çizgisine iner; tek kalan kontur için “Dolu konturları kullan” gerekir.',
+    'En iyisi: tek çizgi stroke SVG (fill none). Dolu kontur çiftleri otomatik merkez çizgisine iner; tek kalan kontur için “Dolu konturları kullan” gerekir.',
   easyControls: 'Hızlı kontroller',
   ledOff: 'LED kapalı',
   nudgeStep: 'Taşıma adımı',
@@ -760,7 +760,7 @@ const tr: Record<MessageKey, string> = {
     'Yalnızca dolu konturlar bulundu. İç içe kontur çiftleri NeonFlex merkez çizgisine indirgenecek.',
   svgOutlineExtra: 'Dolu konturlar merkez çizgisi için tutuldu; ikisi de varsa stroke tercih edilir.',
   svgNoCenterline:
-    'Kullanılabilir merkez çizgisi yok. fill=none açık monoline stroke dışa aktarın veya atölyeyi kullanın.',
+    'Kullanılabilir merkez çizgisi yok. fill=none açık monoline stroke dışa aktarın.',
   svgCollapsed: '{n} kontur çifti NeonFlex merkez çizgisine indirildi.',
   svgOutlineFallback:
     'Stroke merkez çizgisi yok — dolu konturlar tüp yolu olarak kullanılıyor. Ölçek/şekli kontrol edin veya “Dolu konturları kullan”ı açın.',

@@ -60,7 +60,6 @@ export function DesignPanel({ mode = 'full' }: { mode?: 'simple' | 'full' }) {
       )}
 
       <div className="action-stack svg-drop">
-        <a className="primary button-link" href="#/workshop">{t('openWorkshop')}</a>
         <button type="button" className="primary" onClick={() => fileRef.current?.click()}>{t('uploadSvg')}</button>
         <button
           type="button"
@@ -88,7 +87,16 @@ export function DesignPanel({ mode = 'full' }: { mode?: 'simple' | 'full' }) {
           onChange={(event) => {
             const file = event.target.files?.[0];
             if (!file) return;
-            file.text().then((content) => useProject.getState().setSvg(content, file.name));
+            const name = file.name;
+            file
+              .text()
+              .then((content) => useProject.getState().setSvg(content, name))
+              .catch((err: unknown) => {
+                useProject
+                  .getState()
+                  .setResult(null, err instanceof Error ? err.message : String(err));
+              });
+            event.target.value = '';
           }}
         />
       </div>
