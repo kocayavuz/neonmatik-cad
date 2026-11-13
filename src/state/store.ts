@@ -167,7 +167,8 @@ export function toProject(state: ProjectData): ProjectData {
     profiles: state.profiles,
     presets: state.presets,
     manufacturing: state.manufacturing,
-    appearance: state.appearance,
+    // Ephemeral view triggers — never persist or reload will re-fire downloads / fits.
+    appearance: { ...state.appearance, screenshotNonce: 0, fitNonce: 0 },
     printers: state.printers,
     activePrinterId: state.activePrinterId,
     pathOptions: state.pathOptions,
@@ -303,6 +304,9 @@ function hydrateProject(parsed: ProjectData): ProjectData {
         background: parsed.appearance?.background ?? base.appearance.background,
         showWall: false,
         show: { ...base.appearance.show, ...parsed.appearance?.show },
+        // Never restore one-shot UI triggers (would auto-download screenshots on load/remount).
+        screenshotNonce: 0,
+        fitNonce: 0,
       },
       pathOptions: {
         ...base.pathOptions,

@@ -15,21 +15,29 @@ function downloadPng(dataUrl: string, filename: string) {
 /**
  * Captures the WebGL canvas after EffectComposer (bloom / glow), not a raw
  * gl.render which would skip neon lights.
+ *
+ * Only fires when screenshotNonce *increases* after mount — never on refresh,
+ * Canvas remount, or generator tab switches.
  */
 export function ScreenshotCapture() {
   const nonce = useProject((s) => s.appearance.screenshotNonce);
   const name = useProject((s) => s.name);
   const { gl, invalidate } = useThree();
-  const lastNonce = useRef(0);
+  /** null = not armed yet (ignore current nonce on mount/remount). */
+  const lastNonce = useRef<number | null>(null);
   const pending = useRef(false);
   const nameRef = useRef(name);
   nameRef.current = name;
 
   useEffect(() => {
-    if (!nonce || nonce === lastNonce.current) return;
-    lastNonce.current = nonce;
+    if (lastNonce.current === null) {
+      lastNonce.current = nonce ?? 0;
+      return;
+    }
+    const next = nonce ?? 0;
+    if (!next || next === lastNonce.current) return;
+    lastNonce.current = next;
     pending.current = true;
-    // Demand another composed frame so bloom is in the drawing buffer.
     invalidate();
   }, [nonce, invalidate]);
 
