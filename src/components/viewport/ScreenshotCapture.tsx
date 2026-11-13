@@ -13,21 +13,21 @@ function downloadPng(dataUrl: string, filename: string) {
 }
 
 /**
- * Captures the WebGL canvas after EffectComposer (bloom / glow), not a raw
- * gl.render which would skip neon lights.
+ * Beauty product capture: opaque studio clear, higher DPR, full-res bloom,
+ * CAD helpers hidden. Reads the canvas *after* EffectComposer.
  *
  * Only fires when screenshotNonce *increases* after mount — never on refresh,
  * Canvas remount, or generator tab switches.
- * Hides CAD helpers (XYZ gizmo, grid, dimensions) for a clean product shot.
  */
 export function ScreenshotCapture() {
   const nonce = useProject((s) => s.appearance.screenshotNonce);
   const name = useProject((s) => s.name);
-  const { gl, invalidate } = useThree();
+  const { gl, size, invalidate } = useThree();
   /** null = not armed yet (ignore current nonce on mount/remount). */
   const lastNonce = useRef<number | null>(null);
-  /** Frames left to wait after helpers hide (React + composer). */
+  /** Frames left to wait after helpers hide + quality bump (React + composer). */
   const waitFrames = useRef(0);
+  const prevPixelRatio = useRef(1);
   const nameRef = useRef(name);
   nameRef.current = name;
 
@@ -39,10 +39,18 @@ export function ScreenshotCapture() {
     const next = nonce ?? 0;
     if (!next || next === lastNonce.current) return;
     lastNonce.current = next;
+
+    prevPixelRatio.current = gl.getPixelRatio();
+    const pr = Math.min(2, typeof window !== 'undefined' ? window.devicePixelRatio || 2 : 2);
+    gl.setPixelRatio(pr);
+    gl.setSize(size.width, size.height, false);
+    // Opaque studio backdrop so the PNG is a full product render (not transparent watermark).
+    gl.setClearColor(0x0b0d11, 1);
+
     useProject.getState().setScreenshotClean(true);
-    waitFrames.current = 3;
+    waitFrames.current = 8;
     invalidate();
-  }, [nonce, invalidate]);
+  }, [nonce, invalidate, gl, size.width, size.height]);
 
   // Priority above EffectComposer (default 1) so we read the post-processed pixels.
   useFrame(() => {
@@ -60,6 +68,9 @@ export function ScreenshotCapture() {
     } catch {
       /* ignore tainted canvas */
     }
+    gl.setPixelRatio(prevPixelRatio.current);
+    gl.setSize(size.width, size.height, false);
+    gl.setClearColor(0x000000, 0);
     useProject.getState().setScreenshotClean(false);
     invalidate();
   }, 1000);

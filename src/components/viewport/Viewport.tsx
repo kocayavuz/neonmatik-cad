@@ -506,7 +506,7 @@ export function Viewport() {
         </button>
       </div>
       <Canvas
-        dpr={[1, 1]}
+        dpr={screenshotClean ? [Math.min(2, typeof window !== 'undefined' ? window.devicePixelRatio || 2 : 2), 2] : [1, 1]}
         performance={{ min: 0.5 }}
         camera={{ position: [180, -220, 140], fov: 35, up: [0, 0, 1], near: 0.1, far: 8000 }}
         gl={{
@@ -517,7 +517,7 @@ export function Viewport() {
           preserveDrawingBuffer: true,
           localClippingEnabled: true,
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: litPreset.exposure,
+          toneMappingExposure: screenshotClean ? litPreset.exposure * 1.12 : litPreset.exposure,
         }}
         onCreated={({ camera, gl }) => {
           camera.up.set(0, 0, 1);
@@ -530,10 +530,20 @@ export function Viewport() {
           useProject.getState().selectPath(null);
         }}
       >
-        <ambientLight intensity={appearance.ledOn ? 0.05 : 0.38} />
-        <hemisphereLight args={['#c5d0dc', '#10141a', appearance.ledOn ? 0.07 : 0.42]} />
-        <directionalLight position={[90, -70, 140]} intensity={appearance.ledOn ? 0.18 : 0.78} castShadow={false} />
-        <directionalLight position={[-70, 50, 90]} intensity={appearance.ledOn ? 0.05 : 0.28} />
+        {screenshotClean && <color attach="background" args={['#0b0d11']} />}
+        <ambientLight intensity={screenshotClean ? (appearance.ledOn ? 0.14 : 0.42) : appearance.ledOn ? 0.05 : 0.38} />
+        <hemisphereLight
+          args={['#c5d0dc', '#10141a', screenshotClean ? (appearance.ledOn ? 0.16 : 0.45) : appearance.ledOn ? 0.07 : 0.42]}
+        />
+        <directionalLight
+          position={[90, -70, 140]}
+          intensity={screenshotClean ? (appearance.ledOn ? 0.32 : 0.85) : appearance.ledOn ? 0.18 : 0.78}
+          castShadow={false}
+        />
+        <directionalLight
+          position={[-70, 50, 90]}
+          intensity={screenshotClean ? (appearance.ledOn ? 0.12 : 0.32) : appearance.ledOn ? 0.05 : 0.28}
+        />
         {showGrid && (
           <gridHelper args={[600, 40, gridMajor, gridMinor]} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.05]} />
         )}
@@ -556,13 +566,23 @@ export function Viewport() {
         <CameraRig />
         <ScreenshotCapture />
         <SelectionMissClear />
-        {litPreset.bloom && (
-          <EffectComposer multisampling={0} enabled resolutionScale={0.45}>
+        {(litPreset.bloom || screenshotClean) && (
+          <EffectComposer
+            key={screenshotClean ? 'shot' : 'live'}
+            multisampling={0}
+            enabled
+            resolutionScale={screenshotClean ? 1 : 0.45}
+          >
             <Bloom
-              intensity={appearance.brightness * appearance.glowIntensity * 0.32}
-              luminanceThreshold={0.42}
-              luminanceSmoothing={0.7}
+              intensity={
+                screenshotClean
+                  ? Math.max(0.55, appearance.brightness * appearance.glowIntensity * 0.48)
+                  : appearance.brightness * appearance.glowIntensity * 0.32
+              }
+              luminanceThreshold={screenshotClean ? 0.26 : 0.42}
+              luminanceSmoothing={0.65}
               mipmapBlur
+              radius={screenshotClean ? 0.7 : 0.55}
             />
           </EffectComposer>
         )}
@@ -964,7 +984,12 @@ function Scene() {
       {appearance.ledOn && show.silicone && litPreset.pointMul > 0 && (
         <pointLight
           position={[cx, cy, size.z + 8]}
-          intensity={appearance.brightness * Math.max(0.35, appearance.glowIntensity) * litPreset.pointMul}
+          intensity={
+            appearance.brightness *
+            Math.max(0.35, appearance.glowIntensity) *
+            litPreset.pointMul *
+            (screenshotClean ? 1.25 : 1)
+          }
           distance={Math.max(160, size.x * 1.15)}
           color={appearance.led}
           decay={2}
