@@ -70,11 +70,30 @@ describe('svg and paths', () => {
     expect(length).toBeGreaterThan(15);
     expect(length).toBeLessThan(16.4);
     const svg = parseSvg('<svg width="20mm" height="10mm" viewBox="0 0 10 5"><g transform="translate(1,0)"><path d="M0 0 L9 0" fill="none" stroke="#000"/></g><text>Hi</text><rect width="2" height="2"/></svg>');
-    expect(svg.paths).toHaveLength(1);
+    expect(svg.paths.filter((p) => p.role === 'stroke')).toHaveLength(1);
+    expect(svg.paths.some((p) => p.role === 'outline')).toBe(true);
     expect(svg.warnings.some((warning) => warning.message.includes('Text'))).toBe(true);
-    expect(svg.warnings.some((warning) => warning.message.includes('rect'))).toBe(true);
     const filled = parseSvg('<svg><path d="M0 0 L10 0 L10 10 Z"/></svg>');
-    expect(filled.paths).toHaveLength(0);
+    expect(filled.paths).toHaveLength(1);
+    expect(filled.paths[0].role).toBe('outline');
+  });
+
+  it('collapses nested filled outlines into a centerline', () => {
+    const drawing = prepareDrawing(
+      '<svg viewBox="0 0 40 40"><path d="M2 2 H38 V38 H2 Z" fill="#000"/><path d="M10 10 H30 V30 H10 Z" fill="#000"/></svg>',
+      {
+        resolution: 0.4,
+        cornerRadius: 0,
+        cleanup: false,
+        minSegment: 0.2,
+        includeFilled: false,
+        minBendRadius: 2,
+        maxGap: 20,
+        splitClosed: false,
+      },
+    );
+    expect(drawing.paths.length).toBeGreaterThanOrEqual(1);
+    expect(drawing.warnings.some((w) => w.code === 'svgCollapsed' || w.message.includes('Collapsed'))).toBe(true);
   });
 
   it('keeps a sharp corner while dropping a tiny segment', () => {
@@ -215,7 +234,14 @@ describe('solids', () => {
     const split = await buildModel(input({
       paths: line(300),
       pathLength: 300,
-      split: { ...defaultManufacturing().split, enabled: true, margin: 0, keys: true },
+      split: {
+        ...defaultManufacturing().split,
+        enabled: true,
+        margin: 0,
+        keys: true,
+        cutsX: [110],
+        cutsY: [],
+      },
       printer: { name: 'Creality K1C', x: 220, y: 220, z: 250 },
     }));
     const parts = split.meshes.filter((mesh) => mesh.role === 'part');

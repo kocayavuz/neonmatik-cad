@@ -1,12 +1,12 @@
 import { Line, OrbitControls } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
-import { Bloom, EffectComposer } from '@react-three/postprocessing';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { resolveNeonLook } from '../controls/NeonColors';
 import type { ResultMesh } from '../../geometry/modelTypes';
 import { useT } from '../../i18n/useT';
 import { useProject } from '../../state/store';
+import { THEMES } from '../../theme/themes';
 import { appearanceForPresentation, LED_PRESETS, type PresentationMode, type SurfaceMode } from '../../types/project';
 import { BridgeBars } from './BridgeBars';
 import { ScreenshotCapture } from './ScreenshotCapture';
@@ -44,7 +44,9 @@ function ToolGroup({
           {expanded ? '▾' : '▸'}
         </span>
       </button>
-      {expanded ? <div className="tool-group-buttons">{children}</div> : null}
+      <div className="tool-group-buttons" hidden={!expanded} inert={!expanded ? true : undefined}>
+        {children}
+      </div>
     </div>
   );
 }
@@ -91,9 +93,11 @@ export function Viewport() {
   const drawing = useProject((state) => state.drawing);
   const selectedMountId = useProject((state) => state.selectedMountId);
   const selectedBridgeId = useProject((state) => state.selectedBridgeId);
-  const canOrbit = uiTool === 'orbit';
+  // CAD-like: select/orbit navigate with LMB; bridge/hole keep LMB for placing.
+  const canOrbit = (uiTool === 'orbit' || uiTool === 'select') && !manufacturing.paintByPath;
   const generation = useProject((state) => state.generation);
   const setGeneration = useProject((state) => state.setGeneration);
+  const uiTheme = useProject((state) => state.uiTheme);
   const show = appearance.show;
   const views = [
     { id: 'top' as const, label: t('viewTop') },
@@ -110,15 +114,16 @@ export function Viewport() {
   const empty = !result?.meshes?.length;
   const presentation = appearance.presentation ?? 'product';
   const studio = appearance.background === 'studio' || presentation === 'product';
+  const themeVars = THEMES[uiTheme].vars;
   const bg = appearance.ledOn
     ? studio
-      ? '#1a0f22'
-      : '#221428'
+      ? themeVars['--chrome-top']
+      : themeVars['--panel']
     : studio
-      ? '#2a1733'
-      : '#32203c';
-  const gridMajor = appearance.ledOn ? '#80436f' : '#9a5a82';
-  const gridMinor = appearance.ledOn ? '#3a2146' : '#4a2a56';
+      ? themeVars['--bg']
+      : themeVars['--surface'];
+  const gridMajor = appearance.ledOn ? themeVars['--grid-major-led'] : themeVars['--grid-major'];
+  const gridMinor = appearance.ledOn ? themeVars['--grid-minor-led'] : themeVars['--grid-minor'];
   const showGrid = appearance.background === 'grid' || presentation === 'manufacturing' || presentation === 'exploded';
 
   const setPresentation = (mode: PresentationMode) => {
@@ -127,6 +132,26 @@ export function Viewport() {
 
   const [openPanel, setOpenPanel] = useState<string | null>(null);
   const togglePanel = (id: string) => setOpenPanel((cur) => (cur === id ? null : id));
+  const chromeLeftRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!openPanel) return;
+    const onPointer = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (chromeLeftRef.current?.contains(target)) return;
+      setOpenPanel(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpenPanel(null);
+    };
+    window.addEventListener('mousedown', onPointer);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onPointer);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [openPanel]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -150,7 +175,7 @@ export function Viewport() {
       {/* Full-viewport brand tiles behind the WebGL layer; opaque model pixels cover them. */}
       <div className="viewport-brand-mark" aria-hidden />
       <div className="view-chrome">
-        <div className="view-chrome-left">
+        <div className="view-chrome-left" ref={chromeLeftRef}>
         <div className="tool-box" aria-label={t('toolbar')}>
             <ToolGroup label={t('toolbarTools')} pinned>
               <button
@@ -334,7 +359,7 @@ export function Viewport() {
                   });
                 }}
               >
-                {appearance.ledOn ? 'LED ON' : 'LED OFF'}
+                {appearance.ledOn ? t('ledOn') : t('ledOff')}
               </button>
             </ToolGroup>
 
@@ -453,7 +478,7 @@ export function Viewport() {
               </button>
             </ToolGroup>
         </div>
-        <BridgeSizeBar />
+        <ToolContextBar />
         <SelectionDock />
         </div>
         <div className="view-chrome-right">
@@ -480,11 +505,9 @@ export function Viewport() {
         </button>
       </div>
       <Canvas
-        key={appearance.projection}
-        orthographic={appearance.projection === 'ortho'}
         dpr={[1, 1]}
         performance={{ min: 0.5 }}
-        camera={{ position: [180, -220, 140], fov: 35, up: [0, 0, 1], near: 0.1, far: 8000, zoom: appearance.projection === 'ortho' ? 3 : 1 }}
+        camera={{ position: [180, -220, 140], fov: 35, up: [0, 0, 1], near: 0.1, far: 8000 }}
         gl={{
           alpha: true,
           antialias: false,
@@ -518,8 +541,8 @@ export function Viewport() {
           enableDamping
           dampingFactor={0.08}
           enableRotate={canOrbit}
-          // In select/paint mode left-drag must not steal NeonFlex clicks.
-          enablePan={canOrbit}
+          // Right-drag pan + middle zoom always — like a normal CAD view.
+          enablePan
           rotateSpeed={0.85}
           mouseButtons={{
             LEFT: canOrbit ? THREE.MOUSE.ROTATE : undefined,
@@ -527,22 +550,11 @@ export function Viewport() {
             RIGHT: THREE.MOUSE.PAN,
           }}
         />
+        <ProjectionCamera />
         <CameraRig />
         <ScreenshotCapture />
         <SelectionMissClear />
-        {/* Bloom is expensive on integrated GPUs — only when glow is pushed high. */}
-        {appearance.ledOn && appearance.glowIntensity > 1.25 && (
-          <EffectComposer multisampling={0} enabled resolutionScale={0.4}>
-            <Bloom
-              intensity={appearance.brightness * appearance.glowIntensity * 0.28}
-              luminanceThreshold={0.5}
-              luminanceSmoothing={0.75}
-              mipmapBlur
-            />
-          </EffectComposer>
-        )}
       </Canvas>
-      <EasyDock />
       <NeonPaintDock />
     </div>
   );
@@ -634,7 +646,7 @@ function SelectionDock() {
               }
               onClick={() => {
                 useProject.getState().setUiTool('select');
-                useProject.getState().enableBridgeWithTunnel(item.id, false);
+                useProject.getState().selectBridge(item.id);
               }}
             >
               {item.label}
@@ -666,23 +678,79 @@ function SelectionDock() {
   );
 }
 
-function BridgeSizeBar() {
+/** Context controls follow the active tool — bridge size vs hole size, not a sticky bridge bar. */
+function ToolContextBar() {
   const t = useT();
+  const uiTool = useProject((s) => s.uiTool);
   const bridges = useProject((s) => s.manufacturing.bridges);
-  const showBridges = useProject((s) => s.appearance.show.bridges);
-  const visible = showBridges || bridges.placing || bridges.enabledIds.length > 0 || bridges.manual.length > 0;
-  if (!visible) return null;
+  const mounts = useProject((s) => s.manufacturing.mounts);
+  const mountDefaults = useProject((s) => s.manufacturing.mountDefaults);
+  const selectedBridge = useProject((s) => s.selectedBridgeId);
+  const selectedMount = useProject((s) => s.selectedMountId);
+
+  // Active tool wins over leftover selection from the previous tool.
+  const showHole = uiTool === 'hole' || (!!selectedMount && uiTool !== 'bridge');
+  const showBridge = uiTool === 'bridge' || (!!selectedBridge && uiTool !== 'hole' && !showHole);
+  if (!showBridge && !showHole) return null;
+
+  if (showHole) {
+    const selected = mounts.find((m) => m.id === selectedMount);
+    const diameter = selected?.diameter ?? mountDefaults.diameter;
+    const countersink = selected?.countersinkDiameter ?? mountDefaults.countersinkDiameter;
+    const patchHole = (key: 'diameter' | 'countersinkDiameter', value: number) => {
+      const state = useProject.getState();
+      if (selectedMount) {
+        state.updateMount(selectedMount, { [key]: value });
+        state.requestRebuild();
+        return;
+      }
+      state.softPatchMfg((mfg) => ({
+        ...mfg,
+        mountDefaults: { ...mfg.mountDefaults, [key]: value },
+      }));
+    };
+    return (
+      <div className="bridge-size-bar tool-context-bar" role="group" aria-label={t('holeTool')}>
+        <span className="bridge-size-title">{t('holeTool')}</span>
+        <label className="bridge-slider" title={t('holeDiameter')}>
+          <span>{t('holeDiameterShort')}</span>
+          <input
+            type="range"
+            min={1}
+            max={12}
+            step={0.5}
+            value={diameter}
+            onChange={(e) => patchHole('diameter', Number(e.target.value))}
+          />
+          <em>{diameter.toFixed(1)}</em>
+        </label>
+        <label className="bridge-slider" title={t('countersinkDiameter')}>
+          <span>{t('countersinkShort')}</span>
+          <input
+            type="range"
+            min={2}
+            max={16}
+            step={0.5}
+            value={countersink}
+            onChange={(e) => patchHole('countersinkDiameter', Number(e.target.value))}
+          />
+          <em>{countersink.toFixed(1)}</em>
+        </label>
+        <span className="bridge-size-hint">{t('holePlaceHint')}</span>
+      </div>
+    );
+  }
 
   const patchBridge = (key: 'width' | 'thickness', value: number) => {
     const state = useProject.getState();
-    // Elevation stays locked at 0 — bars always stick to the floor slab.
     state.patchBridgesLive({ [key]: value, elevation: 0 });
-    state.requestRebuild();
+    if (bridges.enabledIds.length) state.requestRebuild();
   };
+  const enabled = selectedBridge ? bridges.enabledIds.includes(selectedBridge) : false;
 
   return (
-    <div className="bridge-size-bar" role="group" aria-label={t('bridgeSize')}>
-      <span className="bridge-size-title">{t('bridgeSize')}</span>
+    <div className="bridge-size-bar tool-context-bar" role="group" aria-label={t('bridgeSize')}>
+      <span className="bridge-size-title">{t('bridgeTool')}</span>
       <label className="bridge-slider" title={t('bridgeWidth')}>
         <span>{t('bridgeWidthShort')}</span>
         <input
@@ -707,105 +775,17 @@ function BridgeSizeBar() {
         />
         <em>{bridges.thickness.toFixed(1)}</em>
       </label>
-    </div>
-  );
-}
-
-function EasyDock() {
-  const t = useT();
-  const appearance = useProject((s) => s.appearance);
-  const pathOptions = useProject((s) => s.pathOptions);
-  const patchAppearance = useProject((s) => s.patchAppearance);
-  const softPatchPath = useProject((s) => s.softPatchPath);
-  const requestRebuild = useProject((s) => s.requestRebuild);
-  const [step, setStep] = useState(1);
-
-  const nudge = (key: 'offsetX' | 'offsetY' | 'offsetZ', dir: 1 | -1) => {
-    const cur = key === 'offsetZ' ? pathOptions.offsetZ ?? 0 : pathOptions[key];
-    softPatchPath({ [key]: Math.round((cur + dir * step) * 10) / 10 });
-    requestRebuild();
-  };
-
-  return (
-    <div className="easy-dock" role="toolbar" aria-label={t('easyControls')}>
-      <div className="easy-dock-group" role="group" aria-label={t('toolbarView')}>
-        <span className="easy-dock-label">{t('toolbarView')}</span>
+      {selectedBridge && (
         <button
           type="button"
-          className={`easy-lit ${appearance.ledOn ? 'on' : ''}`}
-          onClick={() =>
-            patchAppearance({
-              ledOn: !appearance.ledOn,
-              ...(!appearance.ledOn && appearance.glowIntensity <= 0.02 ? { glowIntensity: 1.15 } : {}),
-              ...(!appearance.ledOn && appearance.brightness <= 0.2 ? { brightness: 1.45 } : {}),
-            })
-          }
+          className={enabled ? 'on' : ''}
+          title={t('bridgeUseTip')}
+          onClick={() => useProject.getState().toggleBridge(selectedBridge)}
         >
-          {appearance.ledOn ? t('ledOn') : t('ledOff')}
+          {enabled ? t('bridgeInModel') : t('bridgeUse')}
         </button>
-        <label className="easy-slider">
-          <span>{t('brightness')}</span>
-          <input
-            type="range"
-            min={0.4}
-            max={3}
-            step={0.05}
-            value={appearance.brightness}
-            onChange={(e) => patchAppearance({ brightness: Number(e.target.value), ledOn: true })}
-          />
-        </label>
-        <label className="easy-slider">
-          <span>{t('glowIntensity')}</span>
-          <input
-            type="range"
-            min={0}
-            max={2.5}
-            step={0.05}
-            value={appearance.glowIntensity}
-            onChange={(e) => patchAppearance({ glowIntensity: Number(e.target.value), ledOn: true })}
-          />
-        </label>
-      </div>
-      <div className="easy-dock-group easy-move" role="group" aria-label={t('moveObject')}>
-        <span className="easy-dock-label">{t('moveObject')}</span>
-        <div className="chip-row easy-steps" role="group" aria-label={t('nudgeStep')}>
-          {[1, 5, 10].map((n) => (
-            <button type="button" key={n} className={step === n ? 'on' : ''} onClick={() => setStep(n)}>
-              {n} mm
-            </button>
-          ))}
-        </div>
-        {([
-          ['X', 'offsetX'] as const,
-          ['Y', 'offsetY'] as const,
-          ['Z', 'offsetZ'] as const,
-        ]).map(([axis, key]) => (
-          <label key={axis} className={`move-axis move-${axis.toLowerCase()}`}>
-            <span>{axis}</span>
-            <button type="button" onClick={() => nudge(key, -1)}>{t('nudgeMinus')}</button>
-            <input
-              type="number"
-              step={step}
-              value={Number(((key === 'offsetZ' ? pathOptions.offsetZ ?? 0 : pathOptions[key])).toFixed(1))}
-              onChange={(e) => {
-                softPatchPath({ [key]: Number(e.target.value) || 0 });
-                requestRebuild();
-              }}
-            />
-            <button type="button" onClick={() => nudge(key, 1)}>{t('nudgePlus')}</button>
-          </label>
-        ))}
-        <button
-          type="button"
-          className="move-reset"
-          onClick={() => {
-            softPatchPath({ offsetX: 0, offsetY: 0, offsetZ: 0 });
-            requestRebuild();
-          }}
-        >
-          {t('moveReset')}
-        </button>
-      </div>
+      )}
+      {uiTool === 'bridge' && <span className="bridge-size-hint">{t('bridgePlaceHint')}</span>}
     </div>
   );
 }
@@ -964,7 +944,7 @@ function Scene() {
       {appearance.ledOn && show.silicone && (
         <pointLight
           position={[cx, cy, size.z + 8]}
-          intensity={appearance.brightness * Math.max(0.25, appearance.glowIntensity) * 4}
+          intensity={appearance.brightness * Math.max(0.2, appearance.glowIntensity) * 1.6}
           distance={Math.max(140, size.x)}
           color={appearance.led}
           decay={2}
@@ -1259,6 +1239,7 @@ function MountHandles({ z, placing }: { z: number; placing: boolean }) {
           }}
           onPointerUp={(event) => {
             event.stopPropagation();
+            if (moved.current) useProject.getState().requestRebuild();
             dragging.current = null;
             moved.current = false;
             bump((n) => n + 1);
@@ -1520,6 +1501,45 @@ function Solid({
       {material}
     </mesh>
   );
+}
+
+/** Swap perspective/ortho without remounting the whole Canvas (was key={projection}). */
+function ProjectionCamera() {
+  const projection = useProject((state) => state.appearance.projection);
+  const { set, size, camera, controls } = useThree();
+  const mode = useRef(projection);
+
+  useEffect(() => {
+    if (mode.current === projection) return;
+    mode.current = projection;
+    const position = camera.position.clone();
+    const up = camera.up.clone();
+    const target =
+      controls && 'target' in controls
+        ? (controls as { target: THREE.Vector3 }).target.clone()
+        : new THREE.Vector3(0, 0, 0);
+    const aspect = size.width / Math.max(1, size.height);
+    if (projection === 'ortho') {
+      const half = 140;
+      const next = new THREE.OrthographicCamera(-half * aspect, half * aspect, half, -half, 0.1, 8000);
+      next.position.copy(position);
+      next.up.copy(up);
+      next.lookAt(target);
+      next.zoom = 3;
+      next.updateProjectionMatrix();
+      set({ camera: next });
+    } else {
+      const next = new THREE.PerspectiveCamera(35, aspect, 0.1, 8000);
+      next.position.copy(position);
+      next.up.copy(up);
+      next.lookAt(target);
+      next.updateProjectionMatrix();
+      set({ camera: next });
+    }
+    if (controls && 'update' in controls) (controls as { update: () => void }).update();
+  }, [projection, set, size.width, size.height, camera, controls]);
+
+  return null;
 }
 
 function CameraRig() {

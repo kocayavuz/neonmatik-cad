@@ -1,7 +1,10 @@
 import { useEffect } from 'react';
-import { buildModel } from '../geometry/buildModel';
-import type { BuildInput } from '../geometry/modelTypes';
+import type { BuildInput, BuildResult } from '../geometry/modelTypes';
 import { activePrinter, refreshDrawing, useProject } from '../state/store';
+
+function buildOnMain(input: BuildInput): Promise<BuildResult> {
+  return import('../geometry/buildModel').then(({ buildModel }) => buildModel(input));
+}
 
 let worker: Worker | null = null;
 let seq = 0;
@@ -114,7 +117,7 @@ export function useModel() {
     const handle = window.setTimeout(() => {
       const current = getWorker();
       if (!current) {
-        buildModel(input)
+        buildOnMain(input)
           .then((result) => {
             if (id === seq) {
               useProject.getState().setResult(result);
@@ -124,22 +127,16 @@ export function useModel() {
           .catch((error: unknown) => finish(false, error instanceof Error ? error.message : String(error)));
         return;
       }
-      const onMessage = (event: MessageEvent<{ id: number; result?: BuildInput extends never ? never : Awaited<ReturnType<typeof buildModel>>; error?: string }>) => {
+      const onMessage = (event: MessageEvent<{ id: number; result?: BuildResult; error?: string }>) => {
         if (event.data.id !== id) return;
         current.removeEventListener('message', onMessage);
         if (event.data.error) {
-            buildModel(input)
-              .then((result) => {
-                if (id === seq) {
-                  useProject.getState().setResult(result);
-                  useProject.getState().setPosePreview(null);
-                }
-              })
-              .catch((error: unknown) => finish(false, error instanceof Error ? error.message : String(error)));
-          } else if (event.data.result && id === seq) {
-            useProject.getState().setResult(event.data.result);
-            useProject.getState().setPosePreview(null);
-          }
+          // Keep failure on the worker path — re-running Manifold on the UI thread freezes the app.
+          finish(false, event.data.error);
+        } else if (event.data.result && id === seq) {
+          useProject.getState().setResult(event.data.result);
+          useProject.getState().setPosePreview(null);
+        }
       };
       current.addEventListener('message', onMessage);
       current.postMessage({ id, input });

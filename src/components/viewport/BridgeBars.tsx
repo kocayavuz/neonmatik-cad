@@ -211,8 +211,8 @@ function BridgeBarMesh({
       else state.setBridgePlacement(bar.id, next);
       return;
     }
-    // Click = select + enable as a plain bar (no tunnel / channel bore).
-    state.enableBridgeWithTunnel(bar.id, false);
+    // Click = select only. Enabling for the solid is an explicit context-bar action.
+    state.selectBridge(bar.id);
   };
 
   return (

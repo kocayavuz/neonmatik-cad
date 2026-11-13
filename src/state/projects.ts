@@ -63,8 +63,6 @@ export function saveProjectBlob(id: string, project: ProjectData) {
     : [{ id, name, updatedAt }, ...index];
   writeIndex(next.sort((a, b) => b.updatedAt - a.updatedAt));
   setCurrentProjectId(id);
-  // Keep legacy key in sync for older builds / recovery.
-  localStorage.setItem(LEGACY_KEY, JSON.stringify(project));
 }
 
 export function deleteProjectBlob(id: string) {

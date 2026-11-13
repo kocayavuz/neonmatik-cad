@@ -68,7 +68,7 @@ export function App() {
   return (
     <ProductShell
       route="generator"
-      title={locale === 'tr' ? 'GENERATOR' : 'GENERATOR'}
+      title={locale === 'tr' ? 'JENERATÖR' : 'GENERATOR'}
       subtitle={locale === 'tr' ? 'Monoline SVG → neon kanal' : 'Monoline SVG → neon channel'}
       fullscreen={fullscreen}
       onToggleFullscreen={() => setFullscreen((v) => !v)}

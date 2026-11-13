@@ -1,11 +1,33 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, Suspense, lazy, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './app/App';
-import { LettersPage } from './letters/LettersPage';
-import { LightboxPage } from './lightbox/LightboxPage';
 import { routeFromHash, type AppRoute } from './shell/routes';
-import { WorkshopPage } from './workshop/WorkshopPage';
+import { applyTheme, readStoredTheme } from './theme/themes';
 import './styles.css';
+
+applyTheme(readStoredTheme());
+
+const App = lazy(() => import('./app/App').then((m) => ({ default: m.App })));
+const LettersPage = lazy(() => import('./letters/LettersPage').then((m) => ({ default: m.LettersPage })));
+const LightboxPage = lazy(() => import('./lightbox/LightboxPage').then((m) => ({ default: m.LightboxPage })));
+const WorkshopPage = lazy(() => import('./workshop/WorkshopPage').then((m) => ({ default: m.WorkshopPage })));
+
+function BootFallback() {
+  return (
+    <div
+      style={{
+        height: '100%',
+        display: 'grid',
+        placeItems: 'center',
+        background: 'var(--bg, #2a1733)',
+        color: 'var(--muted, #e8b89a)',
+        fontFamily: 'var(--font, sans-serif)',
+        fontSize: 13,
+      }}
+    >
+      Neonmatik CAD…
+    </div>
+  );
+}
 
 function Root() {
   const [route, setRoute] = useState<AppRoute>(() => routeFromHash());
@@ -16,16 +38,22 @@ function Root() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
+  let page;
   switch (route) {
     case 'workshop':
-      return <WorkshopPage />;
+      page = <WorkshopPage />;
+      break;
     case 'letters':
-      return <LettersPage />;
+      page = <LettersPage />;
+      break;
     case 'lightbox':
-      return <LightboxPage />;
+      page = <LightboxPage />;
+      break;
     default:
-      return <App />;
+      page = <App />;
   }
+
+  return <Suspense fallback={<BootFallback />}>{page}</Suspense>;
 }
 
 createRoot(document.getElementById('root')!).render(

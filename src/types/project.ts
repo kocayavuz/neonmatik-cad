@@ -358,16 +358,16 @@ export const LED_PRESETS: { name: string; hex: string; glow?: string; off?: stri
 ];
 
 export const MATERIAL_PRESETS: { name: string; hex: string; finish: ChannelFinish; material?: Appearance['channelMaterial'] }[] = [
-  { name: 'Black', hex: '#1A1A1A', finish: 'satin', material: 'pla' },
-  { name: 'Matte black', hex: '#121212', finish: 'matte', material: 'pla' },
+  { name: 'Black', hex: '#1A1A1A', finish: 'satin', material: 'petg' },
+  { name: 'Matte black', hex: '#121212', finish: 'matte', material: 'petg' },
   { name: 'Anthracite', hex: '#2B2F33', finish: 'matte', material: 'petg' },
-  { name: 'Gray', hex: '#8E9498', finish: 'matte', material: 'pla' },
-  { name: 'White', hex: '#F3F3F0', finish: 'satin', material: 'pla' },
-  { name: 'Matte white', hex: '#F7F6F2', finish: 'matte', material: 'pla' },
-  { name: 'Red', hex: '#B42318', finish: 'satin', material: 'pla' },
-  { name: 'Blue', hex: '#1D4ED8', finish: 'satin', material: 'pla' },
-  { name: 'Green', hex: '#15803D', finish: 'satin', material: 'pla' },
-  { name: 'Yellow', hex: '#CA8A04', finish: 'satin', material: 'pla' },
+  { name: 'Gray', hex: '#8E9498', finish: 'matte', material: 'petg' },
+  { name: 'White', hex: '#F3F3F0', finish: 'satin', material: 'petg' },
+  { name: 'Matte white', hex: '#F7F6F2', finish: 'matte', material: 'petg' },
+  { name: 'Red', hex: '#B42318', finish: 'satin', material: 'petg' },
+  { name: 'Blue', hex: '#1D4ED8', finish: 'satin', material: 'petg' },
+  { name: 'Green', hex: '#15803D', finish: 'satin', material: 'petg' },
+  { name: 'Yellow', hex: '#CA8A04', finish: 'satin', material: 'petg' },
   { name: 'Transparent-like', hex: '#D5DDE2', finish: 'clear', material: 'petg' },
 ];
 
@@ -508,7 +508,7 @@ export function defaultManufacturing(): Manufacturing {
       cutsX: [],
       cutsY: [],
     },
-    filamentDensity: 1.24,
+    filamentDensity: 1.27,
     costing: {
       neonPerMeter: 12,
       ledPerMeter: 8,
@@ -537,13 +537,13 @@ export function defaultAppearance(): Appearance {
   return {
     led: '#FFD4A8',
     ledOn: true,
-    brightness: 1.45,
-    glowIntensity: 1.05,
+    brightness: 1.2,
+    glowIntensity: 0.85,
     dotted: false,
     // SignFlex-style matte black printed channel.
     channel: '#1A1A1A',
     channelFinish: 'matte',
-    channelMaterial: 'pla',
+    channelMaterial: 'petg',
     exploded: false,
     wireframe: false,
     section: false,
@@ -647,7 +647,7 @@ export function appearanceForPresentation(mode: PresentationMode, current: Appea
 export function defaultPathOptions(): PathOptions {
   return {
     // Chord error for Bézier/arc flatten — keep low so viewport walls aren’t polygonal.
-    resolution: 0.12,
+    resolution: 0.22,
     cornerRadius: 2,
     cleanup: true,
     minSegment: 0.12,

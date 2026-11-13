@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 export function Section({
   title,
@@ -11,13 +11,15 @@ export function Section({
   open?: boolean;
   dense?: boolean;
 }) {
-  const [isOpen, setIsOpen] = useState(open);
+  // Uncontrolled after mount — controlled `open`+onToggle closed panels on every store re-render.
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.open = open;
+    // intentionally once
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
-    <details
-      className="section"
-      open={isOpen}
-      onToggle={(event) => setIsOpen((event.currentTarget as HTMLDetailsElement).open)}
-    >
+    <details ref={ref} className="section">
       <summary>{title}</summary>
       <div className={`section-body${dense ? ' field-grid' : ''}`}>{children}</div>
     </details>

@@ -177,7 +177,7 @@ export function NeonChannelPanel() {
                 patchAppearance({
                   channel: color.hex,
                   channelFinish: color.finish,
-                  ...(color.material ? { channelMaterial: color.material } : {}),
+                  channelMaterial: 'petg',
                 })
               }
             />
@@ -193,16 +193,9 @@ export function NeonChannelPanel() {
           />
         </label>
         <div className="chip-row" role="group" aria-label={t('channelMaterial')}>
-          {(['pla', 'petg', 'abs'] as const).map((id) => (
-            <button
-              type="button"
-              key={id}
-              className={(appearance.channelMaterial ?? 'pla') === id ? 'on' : ''}
-              onClick={() => patchAppearance({ channelMaterial: id })}
-            >
-              {id.toUpperCase()}
-            </button>
-          ))}
+          <button type="button" className="on" disabled title="PETG">
+            PETG
+          </button>
         </div>
       </section>
 

@@ -38,13 +38,16 @@ import {
   saveProjectBlob,
   type ProjectMeta,
 } from './projects';
+import { applyTheme, readStoredTheme, type ThemeId } from '../theme/themes';
 
 const LOCALE_KEY = 'neonmatik-cad-locale';
+const THEME_KEY = 'neonmatik-cad-theme';
 
 export type AppStage = 'design' | 'build' | 'manufacture';
 
 interface State extends ProjectData {
   locale: Locale;
+  uiTheme: ThemeId;
   stage: AppStage;
   revision: number;
   past: ProjectData[];
@@ -75,6 +78,7 @@ interface State extends ProjectData {
   posePreview: { x: number; y: number; z: number } | null;
   setPosePreview: (pose: { x: number; y: number; z: number } | null) => void;
   setLocale: (locale: Locale) => void;
+  setUiTheme: (theme: ThemeId) => void;
   setStage: (stage: AppStage) => void;
   setResult: (result: BuildResult | null, error?: string | null) => void;
   setStatus: (status: State['status']) => void;
@@ -234,6 +238,12 @@ function hydrateProject(parsed: ProjectData): ProjectData {
       manufacturing: {
         ...base.manufacturing,
         ...parsed.manufacturing,
+        // Channel production is PETG-only — keep mass estimate on a PETG-typical density.
+        filamentDensity: (() => {
+          const d = (parsed.manufacturing as Manufacturing)?.filamentDensity;
+          if (typeof d === 'number' && Math.abs(d - 1.24) < 0.001) return 1.27;
+          return typeof d === 'number' ? d : base.manufacturing.filamentDensity;
+        })(),
         costing: { ...base.manufacturing.costing, ...(parsed.manufacturing as Manufacturing)?.costing },
         fdm: { ...base.manufacturing.fdm, ...(parsed.manufacturing as Manufacturing)?.fdm },
         scaleAccessories: (parsed.manufacturing as Manufacturing)?.scaleAccessories ?? base.manufacturing.scaleAccessories,
@@ -289,7 +299,7 @@ function hydrateProject(parsed: ProjectData): ProjectData {
             : base.appearance.brightness,
         presentation: parsed.appearance?.presentation ?? base.appearance.presentation,
         surfaceMode: parsed.appearance?.surfaceMode ?? base.appearance.surfaceMode,
-        channelMaterial: parsed.appearance?.channelMaterial ?? base.appearance.channelMaterial,
+        channelMaterial: 'petg',
         background: parsed.appearance?.background ?? base.appearance.background,
         showWall: false,
         show: { ...base.appearance.show, ...parsed.appearance?.show },
@@ -365,9 +375,24 @@ function apply(state: State, partial: Partial<ProjectData>, history: boolean): P
   const next = { ...partial, revision: state.revision + 1 };
   if (!history) return { ...next, transient: state.transient ?? toProject(state) };
   const snap = state.transient ?? toProject(state);
-  const same = JSON.stringify(snap) === JSON.stringify({ ...toProject(state), ...partial });
-  if (same) return { ...next, transient: null };
   return { ...next, transient: null, past: [...state.past, snap].slice(-40), future: [] };
+}
+
+/** Live slider / drag edits: update state without history thrash; rebuild is debounced. */
+let liveHistoryTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleLiveHistory() {
+  if (liveHistoryTimer) clearTimeout(liveHistoryTimer);
+  liveHistoryTimer = setTimeout(() => {
+    liveHistoryTimer = null;
+    useProject.setState((state) => {
+      if (!state.transient) return state;
+      return {
+        past: [...state.past, state.transient].slice(-40),
+        future: [],
+        transient: null,
+      };
+    });
+  }, 450);
 }
 
 function initialStage(): AppStage {
@@ -380,6 +405,7 @@ export const useProject = create<State>((set, get) => ({
   ...loadStored(),
   projectId: loadStoredId(),
   locale: detectLocale(),
+  uiTheme: readStoredTheme(),
   stage: initialStage(),
   revision: 1,
   past: [],
@@ -428,6 +454,8 @@ export const useProject = create<State>((set, get) => ({
   setUiTool: (tool) => {
     set((state) => ({
       uiTool: tool,
+      selectedBridgeId: tool === 'hole' ? null : state.selectedBridgeId,
+      selectedMountId: tool === 'bridge' ? null : state.selectedMountId,
       manufacturing: {
         ...state.manufacturing,
         bridges: { ...state.manufacturing.bridges, placing: tool === 'bridge' },
@@ -438,6 +466,12 @@ export const useProject = create<State>((set, get) => ({
       const appearance = get().appearance;
       if (!appearance.show.bridges) {
         get().patchAppearance({ show: { ...appearance.show, bridges: true } });
+      }
+    }
+    if (tool === 'hole') {
+      const appearance = get().appearance;
+      if (!appearance.show.mounts) {
+        get().patchAppearance({ show: { ...appearance.show, mounts: true } });
       }
     }
   },
@@ -499,6 +533,11 @@ export const useProject = create<State>((set, get) => ({
     if (typeof localStorage !== 'undefined') localStorage.setItem(LOCALE_KEY, locale);
     set({ locale });
   },
+  setUiTheme: (theme) => {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(THEME_KEY, theme);
+    applyTheme(theme);
+    set({ uiTheme: theme });
+  },
   setStage: (stage) => {
     if (typeof localStorage !== 'undefined') localStorage.setItem('neonmatik-cad-stage', stage);
     set({ stage });
@@ -506,7 +545,14 @@ export const useProject = create<State>((set, get) => ({
   setResult: (result, error = null) => set({ result, error, status: error ? 'error' : 'ready' }),
   setStatus: (status) => set({ status }),
   setDrawing: (drawing) => set({ drawing }),
-  patch: (partial, history = true) => set((state) => apply(state, partial, history)),
+  patch: (partial, history = true) => {
+    const keys = Object.keys(partial);
+    if (keys.length === 1 && keys[0] === 'name') {
+      set({ name: partial.name ?? '' });
+      return;
+    }
+    set((state) => apply(state, partial, history));
+  },
   beginTransient: () => set((state) => ({ transient: state.transient ?? toProject(state) })),
   commitTransient: () =>
     set((state) => {
@@ -528,15 +574,43 @@ export const useProject = create<State>((set, get) => ({
       return { ...next, future: state.future.slice(1), past: [...state.past, toProject(state)].slice(-40), revision: state.revision + 1, transient: null };
     }),
   setGeneration: (generation) => get().patch({ generation }),
-  patchGen1: (patch) => set((state) => apply(state, { gen1: { ...state.gen1, ...patch } }, true)),
-  patchGen2: (patch) => set((state) => apply(state, { gen2: { ...state.gen2, ...patch } }, true)),
-  patchGen3: (patch) => set((state) => apply(state, { gen3: { ...state.gen3, ...patch } }, true)),
+  patchGen1: (patch) => {
+    set((state) => ({
+      gen1: { ...state.gen1, ...patch },
+      transient: state.transient ?? toProject(state),
+    }));
+    scheduleLiveHistory();
+    get().requestRebuild();
+  },
+  patchGen2: (patch) => {
+    set((state) => ({
+      gen2: { ...state.gen2, ...patch },
+      transient: state.transient ?? toProject(state),
+    }));
+    scheduleLiveHistory();
+    get().requestRebuild();
+  },
+  patchGen3: (patch) => {
+    set((state) => ({
+      gen3: { ...state.gen3, ...patch },
+      transient: state.transient ?? toProject(state),
+    }));
+    scheduleLiveHistory();
+    get().requestRebuild();
+  },
   setFit: (generation, fit) => {
     const clearance = fit === 'custom' ? undefined : FIT_CLEARANCE[fit];
     if (generation === 1) get().patchGen1({ fit, ...(clearance != null ? { insertionClearance: clearance, internalMode: 'auto' as const } : {}) });
     else get().patchGen2({ fit, ...(clearance != null ? { insertionClearance: clearance, internalMode: 'auto' as const } : {}) });
   },
-  patchPath: (patch) => set((state) => apply(state, { pathOptions: { ...state.pathOptions, ...patch } }, true)),
+  patchPath: (patch) => {
+    set((state) => ({
+      pathOptions: { ...state.pathOptions, ...patch },
+      transient: state.transient ?? toProject(state),
+    }));
+    scheduleLiveHistory();
+    get().requestRebuild();
+  },
   softPatchPath: (patch) => set((state) => ({ pathOptions: { ...state.pathOptions, ...patch } })),
   patchMfg: (recipe) => set((state) => apply(state, { manufacturing: recipe(state.manufacturing) }, true)),
   softPatchMfg: (recipe) => set((state) => ({ manufacturing: recipe(state.manufacturing) })),
@@ -689,7 +763,12 @@ export const useProject = create<State>((set, get) => ({
     get().patchMfg((mfg) => ({ ...mfg, mounts }));
     set({ selectedMountId: mounts[0]?.id ?? null });
   },
-  updateMount: (id, patch) => get().patchMfg((mfg) => ({ ...mfg, mounts: mfg.mounts.map((mount) => (mount.id === id ? { ...mount, ...patch } : mount)) })),
+  updateMount: (id, patch) => {
+    get().softPatchMfg((mfg) => ({
+      ...mfg,
+      mounts: mfg.mounts.map((mount) => (mount.id === id ? { ...mount, ...patch } : mount)),
+    }));
+  },
   removeMount: (id) => {
     const target = id ?? get().selectedMountId;
     if (!target) return;
@@ -720,22 +799,16 @@ export const useProject = create<State>((set, get) => ({
   },
   addManualBridge: (x1, y1, x2, y2) => {
     const id = uid();
+    // Place only — do not auto-enable / auto-tunnel; user confirms via “Use bar”.
     get().softPatchMfg((mfg) => ({
       ...mfg,
       bridges: {
         ...mfg.bridges,
         manual: [...mfg.bridges.manual, { id, x1, y1, x2, y2 }],
-        enabledIds: mfg.bridges.enabledIds.includes(id) ? mfg.bridges.enabledIds : [...mfg.bridges.enabledIds, id],
-        placing: false,
-      },
-      wiring: {
-        ...mfg.wiring,
-        enabled: true,
-        linkIds: mfg.wiring.linkIds.includes(id) ? mfg.wiring.linkIds : [...mfg.wiring.linkIds, id],
+        placing: true,
       },
     }));
-    set({ selectedBridgeId: id });
-    get().requestRebuild();
+    set({ selectedBridgeId: id, uiTool: 'bridge' });
   },
   updateManualBridge: (id, patch) => {
     get().softPatchMfg((mfg) => ({
@@ -754,7 +827,7 @@ export const useProject = create<State>((set, get) => ({
         },
       },
     }));
-    get().requestRebuild();
+    if (get().manufacturing.bridges.enabledIds.includes(id)) get().requestRebuild();
   },
   setBridgePlacement: (id, placement) => {
     get().softPatchMfg((mfg) => ({
@@ -762,10 +835,9 @@ export const useProject = create<State>((set, get) => ({
       bridges: {
         ...mfg.bridges,
         placements: { ...mfg.bridges.placements, [id]: placement },
-        enabledIds: mfg.bridges.enabledIds.includes(id) ? mfg.bridges.enabledIds : [...mfg.bridges.enabledIds, id],
       },
     }));
-    get().requestRebuild();
+    if (get().manufacturing.bridges.enabledIds.includes(id)) get().requestRebuild();
   },
   setBridgePlacing: (placing) => {
     get().setUiTool(placing ? 'bridge' : 'select');

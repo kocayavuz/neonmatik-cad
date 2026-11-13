@@ -14,7 +14,7 @@ import {
   sub2,
   type Vec2,
 } from '../math';
-import { parseSvg, type ParsedPath, type SvgWarning } from '../svg/parseSvg';
+import { parseSvg, type SvgWarning } from '../svg/parseSvg';
 
 export interface CenterPath {
   id: string;
@@ -234,10 +234,18 @@ function resampleOpen(points: Vec2[], count: number): Vec2[] {
  * Illustrator “outline stroke” / dual-contour Neon SVGs land as two near-parallel paths.
  * Collapse each pair into a medial centerline so import starts as one tube.
  */
-export function collapseStrokeOutlinePairs(paths: CenterPath[]): { paths: CenterPath[]; collapsed: number } {
-  if (paths.length < 2) return { paths, collapsed: 0 };
+export function collapseStrokeOutlinePairs(paths: CenterPath[]): {
+  paths: CenterPath[];
+  centerlines: CenterPath[];
+  leftovers: CenterPath[];
+  collapsed: number;
+} {
+  if (paths.length < 2) {
+    return { paths, centerlines: [], leftovers: [...paths], collapsed: 0 };
+  }
   const used = new Set<number>();
-  const out: CenterPath[] = [];
+  const centerlines: CenterPath[] = [];
+  const leftovers: CenterPath[] = [];
   let collapsed = 0;
   for (let i = 0; i < paths.length; i++) {
     if (used.has(i)) continue;
@@ -247,7 +255,7 @@ export function collapseStrokeOutlinePairs(paths: CenterPath[]): { paths: Center
     // Only nested closed outlines → centerline. Open monoline letters must not pair
     // (denser sampling made N/E-style neighbors look like parallel stroke edges).
     if (!a.closed) {
-      out.push(a);
+      leftovers.push(a);
       continue;
     }
     const lenA = polylineLength(a.points, a.closed);
@@ -257,7 +265,7 @@ export function collapseStrokeOutlinePairs(paths: CenterPath[]): { paths: Center
       if (!b.closed) continue;
       const lenB = polylineLength(b.points, b.closed);
       const ratio = lenA / Math.max(0.1, lenB);
-      if (ratio < 0.55 || ratio > 1.45) continue;
+      if (ratio < 0.45 || ratio > 2.2) continue;
       const aInB = pointInPoly(a.points[0], b.points);
       const bInA = pointInPoly(b.points[0], a.points);
       if (!aInB && !bInA) continue;
@@ -266,31 +274,33 @@ export function collapseStrokeOutlinePairs(paths: CenterPath[]): { paths: Center
       const dists: number[] = [];
       for (const p of sa) dists.push(nearestDistToPath(p, b.points));
       const mean = dists.reduce((s, d) => s + d, 0) / dists.length;
-      if (mean < 1.2 || mean > 28) continue;
+      // Allow thinner neon outlines (mean gap can be < 1.2 mm after mm scale).
+      if (mean < 0.35 || mean > 40) continue;
       const variance = dists.reduce((s, d) => s + (d - mean) ** 2, 0) / dists.length;
       const cv = Math.sqrt(variance) / mean;
-      if (cv > 0.35) continue;
+      if (cv > 0.45) continue;
       if (cv < bestScore) {
         bestScore = cv;
         partner = j;
       }
     }
     if (partner < 0) {
-      out.push(a);
+      leftovers.push(a);
       continue;
     }
     used.add(i);
     used.add(partner);
     const b = paths[partner];
-    // Sample by length (~0.5 mm) so collapsed open outlines stay smooth in the viewport.
-    const len = Math.max(polylineLength(a.points, a.closed), polylineLength(b.points, b.closed));
-    const n = Math.max(24, Math.min(256, Math.max(a.points.length, b.points.length, Math.ceil(len / 0.5))));
-    const sa = a.closed ? a.points : resampleOpen(a.points, n);
+    const outer = lenA >= polylineLength(b.points, b.closed) ? a : b;
+    const inner = outer === a ? b : a;
+    const len = polylineLength(outer.points, outer.closed);
+    const n = Math.max(24, Math.min(256, Math.max(outer.points.length, Math.ceil(len / 0.5))));
+    const sa = resampleClosed(outer.points, n);
     const mid: Vec2[] = [];
     for (const p of sa) {
-      let best = b.points[0];
+      let best = inner.points[0];
       let bestD = Infinity;
-      for (const q of b.points) {
+      for (const q of inner.points) {
         const d = dist2(p, q);
         if (d < bestD) {
           bestD = d;
@@ -300,14 +310,22 @@ export function collapseStrokeOutlinePairs(paths: CenterPath[]): { paths: Center
       mid.push({ x: (p.x + best.x) / 2, y: (p.y + best.y) / 2 });
     }
     if (mid.length >= 2) {
-      out.push({ id: `${a.id}-center`, closed: a.closed, points: mid });
+      centerlines.push({ id: `${a.id}-center`, closed: true, points: mid });
       collapsed += 1;
     } else {
-      out.push(a);
+      leftovers.push(a);
       used.delete(partner);
     }
   }
-  return { paths: out.length ? out : paths, collapsed };
+  const out = [...centerlines, ...leftovers];
+  return { paths: out.length ? out : paths, centerlines, leftovers, collapsed };
+}
+
+function resampleClosed(points: Vec2[], count: number): Vec2[] {
+  if (points.length < 2 || count < 2) return points.map((p) => ({ ...p }));
+  const closed = [...points];
+  if (dist2(closed[0], closed[closed.length - 1]) > 1e-6) closed.push({ ...closed[0] });
+  return resampleOpen(closed, count + 1).slice(0, count);
 }
 
 export function filletPolyline(points: Vec2[], radius: number, closed: boolean): { points: Vec2[]; skipped: number } {
@@ -555,29 +573,63 @@ export function prepareDrawing(
     parallelSpacing?: number;
   },
 ): PreparedDrawing {
-  const parsed = parseSvg(svgText, options.resolution, options.includeFilled);
+  const parsed = parseSvg(svgText, options.resolution, true);
   const warnings = [...parsed.warnings];
-  let paths: CenterPath[] = parsed.paths.map((path: ParsedPath) => ({
-    id: path.id,
-    closed: path.closed,
-    points: dedupe(path.points, 0.05, path.closed),
-  }));
-  if (options.cleanup) {
-    paths = paths.map((path) => ({ ...path, points: dedupe(path.points, Math.max(0.05, options.minSegment), path.closed) }));
-    warnings.push({
-      level: 'info',
-      message: `Cleanup removed duplicate points and segments shorter than ${options.minSegment.toFixed(2)} mm. Corners were kept.`,
-    });
+  const strokePaths: CenterPath[] = [];
+  const outlinePaths: CenterPath[] = [];
+  for (const path of parsed.paths) {
+    const mapped: CenterPath = {
+      id: path.id,
+      closed: path.closed,
+      points: dedupe(path.points, 0.05, path.closed),
+    };
+    if (path.role === 'outline') outlinePaths.push(mapped);
+    else strokePaths.push(mapped);
   }
-  const collapsed = collapseStrokeOutlinePairs(paths);
-  paths = collapsed.paths;
+  let paths: CenterPath[] = [...strokePaths];
+  const collapsed = collapseStrokeOutlinePairs(outlinePaths);
   if (collapsed.collapsed) {
+    paths = [...paths, ...collapsed.centerlines];
     warnings.push({
       level: 'info',
+      code: 'svgCollapsed',
+      vars: { n: collapsed.collapsed },
       message: `Collapsed ${collapsed.collapsed} stroke-outline pair${collapsed.collapsed === 1 ? '' : 's'} into NeonFlex centerline${collapsed.collapsed === 1 ? '' : 's'} (import starts as a single tube).`,
     });
   }
-  paths = joinTouching(paths, 0.2);
+  if (options.includeFilled) {
+    paths = [...paths, ...collapsed.leftovers];
+  } else if (!paths.length && collapsed.leftovers.length) {
+    // Last resort: use unpaired filled outlines as centerlines so import is not empty.
+    paths = collapsed.leftovers;
+    warnings.push({
+      level: 'warn',
+      code: 'svgOutlineFallback',
+      message:
+        'No stroke centerline was found. Using filled outlines as the tube path — verify scale and shape. Prefer a monoline SVG, or enable “Use filled outlines”.',
+    });
+  } else if (collapsed.leftovers.length && strokePaths.length) {
+    warnings.push({
+      level: 'info',
+      code: 'svgOutlineSkipped',
+      vars: { n: collapsed.leftovers.length },
+      message: `${collapsed.leftovers.length} unpaired filled outline${collapsed.leftovers.length === 1 ? '' : 's'} skipped (stroke paths are used).`,
+    });
+  }
+  if (options.cleanup) {
+    paths = paths.map((path) => ({
+      ...path,
+      points: dedupe(path.points, Math.max(0.05, options.minSegment), path.closed),
+    }));
+    warnings.push({
+      level: 'info',
+      code: 'svgCleanup',
+      vars: { mm: options.minSegment.toFixed(2) },
+      message: `Cleanup removed duplicate points and segments shorter than ${options.minSegment.toFixed(2)} mm. Corners were kept.`,
+    });
+  }
+  // Slightly tighter join — 0.2 mm was gluing neighboring letter ends on dense logos.
+  paths = joinTouching(paths, 0.12);
   if (options.splitClosed) {
     const before = paths.length;
     paths = paths.flatMap(splitClosedPath);
@@ -585,6 +637,8 @@ export function prepareDrawing(
     if (opened > 0) {
       warnings.push({
         level: 'info',
+        code: 'svgSplitClosed',
+        vars: { n: opened },
         message: `Split ${opened} closed loop${opened === 1 ? '' : 's'} into open arcs so NeonFlex can be fed from the ends.`,
       });
     }

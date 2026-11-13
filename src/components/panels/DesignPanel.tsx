@@ -1,14 +1,47 @@
 import { useRef } from 'react';
 import { download } from '../../geometry/export/files';
+import { translate, type Locale, type MessageKey } from '../../i18n/messages';
 import { useT } from '../../i18n/useT';
 import { useProject } from '../../state/store';
 import { SAMPLE_SVG } from '../../types/project';
 import { Check, NumberField, Section } from '../controls/Fields';
 import { projectJson, safe } from './helpers';
 
+const SVG_WARN_KEYS = new Set<string>([
+  'svgInvalid',
+  'svgNoElement',
+  'svgNoPhysicalUnit',
+  'svgViewBoxOnly',
+  'svgNoViewBox',
+  'svgUseSkipped',
+  'svgTextIgnored',
+  'svgShapeIgnored',
+  'svgPathReadError',
+  'svgFillAndStroke',
+  'svgOutlineOnly',
+  'svgOutlineExtra',
+  'svgNoCenterline',
+  'svgCollapsed',
+  'svgOutlineFallback',
+  'svgOutlineSkipped',
+  'svgCleanup',
+  'svgSplitClosed',
+]);
+
+function warningText(
+  locale: Locale,
+  warning: { code?: string; message: string; vars?: Record<string, string | number> },
+) {
+  if (warning.code && SVG_WARN_KEYS.has(warning.code)) {
+    return translate(locale, warning.code as MessageKey, warning.vars);
+  }
+  return warning.message;
+}
+
 export function DesignPanel({ mode = 'full' }: { mode?: 'simple' | 'full' }) {
   const t = useT();
   const state = useProject();
+  const locale = state.locale;
   const simple = mode === 'simple';
   const fileRef = useRef<HTMLInputElement>(null);
   const projectRef = useRef<HTMLInputElement>(null);
@@ -65,9 +98,14 @@ export function DesignPanel({ mode = 'full' }: { mode?: 'simple' | 'full' }) {
         <p className="note">{t('noDrawing')}</p>
       )}
 
-      {drawing?.warnings.map((warning, index) => (
-        <p key={index} className={warning.level === 'info' ? 'note' : 'warn'}>{warning.message}</p>
-      ))}
+      {drawing?.warnings
+        .filter((warning) => warning.level !== 'info')
+        .slice(0, 6)
+        .map((warning, index) => (
+          <p key={index} className="warn">
+            {warningText(locale, warning)}
+          </p>
+        ))}
 
       {!simple && (
         <>

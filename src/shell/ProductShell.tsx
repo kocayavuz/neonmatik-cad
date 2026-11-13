@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { ThemePicker } from '../components/ThemePicker';
 import { useT } from '../i18n/useT';
 import { useProject } from '../state/store';
+import { applyTheme } from '../theme/themes';
 import { hrefFor, type AppRoute } from './routes';
 
 const NAV: { id: AppRoute; en: string; tr: string }[] = [
-  { id: 'generator', en: 'Generator', tr: 'Generator' },
+  { id: 'generator', en: 'Generator', tr: 'Jeneratör' },
   { id: 'letters', en: '3D letters', tr: '3D harfler' },
   { id: 'lightbox', en: 'Light boxes', tr: 'Işıklı kutular' },
   { id: 'workshop', en: 'Sign workshop', tr: 'Çizim atölyesi' },
@@ -30,7 +32,12 @@ export function ProductShell({
   const t = useT();
   const locale = useProject((s) => s.locale);
   const setLocale = useProject((s) => s.setLocale);
+  const uiTheme = useProject((s) => s.uiTheme);
   const tr = locale === 'tr';
+
+  useEffect(() => {
+    applyTheme(uiTheme);
+  }, [uiTheme]);
 
   return (
     <div className={`product-shell ${fullscreen ? 'product-shell-fs' : ''}`}>
@@ -59,6 +66,7 @@ export function ProductShell({
                 {tr ? 'Tam ekran' : 'Full screen'}
               </button>
             )}
+            <ThemePicker />
             <div className="lang" title={t('language')}>
               <button type="button" className={locale === 'en' ? 'on' : ''} onClick={() => setLocale('en')}>
                 EN
