@@ -535,10 +535,10 @@ export const LIT_LEVEL: Record<
   { ledOn: boolean; brightness: number; glowIntensity: number; exposure: number; pointMul: number; bloom: boolean }
 > = {
   off: { ledOn: false, brightness: 1.2, glowIntensity: 0.85, exposure: 0.95, pointMul: 0, bloom: false },
-  low: { ledOn: true, brightness: 1.1, glowIntensity: 0.85, exposure: 1.02, pointMul: 2.0, bloom: false },
-  // Mid bloom kept; high is the only “heavy” glow tier (large displays / M-series Mini fill-rate).
-  mid: { ledOn: true, brightness: 1.4, glowIntensity: 1.15, exposure: 1.06, pointMul: 2.8, bloom: true },
-  high: { ledOn: true, brightness: 1.7, glowIntensity: 1.45, exposure: 1.1, pointMul: 3.8, bloom: true },
+  low: { ledOn: true, brightness: 1.15, glowIntensity: 0.9, exposure: 1.02, pointMul: 1.8, bloom: false },
+  // Mid = bright emissive only (no EffectComposer). Bloom only on high / screenshots.
+  mid: { ledOn: true, brightness: 1.45, glowIntensity: 1.2, exposure: 1.06, pointMul: 2.4, bloom: false },
+  high: { ledOn: true, brightness: 1.65, glowIntensity: 1.4, exposure: 1.1, pointMul: 3.0, bloom: true },
 };
 
 export function litLevelFromAppearance(

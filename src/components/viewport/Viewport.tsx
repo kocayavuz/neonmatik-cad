@@ -506,9 +506,7 @@ export function Viewport() {
         </button>
       </div>
       <Canvas
-        // Demand loop: idle GPU idle. OrbitControls/damping call invalidate().
-        frameloop="demand"
-        dpr={screenshotClean ? [Math.min(2, typeof window !== 'undefined' ? window.devicePixelRatio || 2 : 2), 2] : [1, 1]}
+        dpr={[1, 1]}
         performance={{ min: 0.5 }}
         camera={{ position: [180, -220, 140], fov: 35, up: [0, 0, 1], near: 0.1, far: 8000 }}
         gl={{
@@ -519,7 +517,7 @@ export function Viewport() {
           preserveDrawingBuffer: true,
           localClippingEnabled: true,
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: screenshotClean ? litPreset.exposure * 1.12 : litPreset.exposure,
+          toneMappingExposure: screenshotClean ? litPreset.exposure * 1.1 : litPreset.exposure,
         }}
         onCreated={({ camera, gl }) => {
           camera.up.set(0, 0, 1);
@@ -553,7 +551,7 @@ export function Viewport() {
         <OrbitControls
           makeDefault
           enableDamping
-          dampingFactor={0.08}
+          dampingFactor={0.1}
           enableRotate={canOrbit}
           // Right-drag pan + middle zoom always — like a normal CAD view.
           enablePan
@@ -568,10 +566,11 @@ export function Viewport() {
         <CameraRig />
         <ScreenshotCapture />
         <SelectionMissClear />
+        {/* Live: bloom only on High. Mid uses emissive. Screenshots always get bloom. */}
         <AdaptiveBloom
           enabled={litPreset.bloom || screenshotClean}
           beauty={screenshotClean}
-          intensity={appearance.brightness * appearance.glowIntensity * 0.3}
+          intensity={appearance.brightness * appearance.glowIntensity * (screenshotClean ? 0.42 : 0.28)}
         />
       </Canvas>
       <NeonPaintDock />
