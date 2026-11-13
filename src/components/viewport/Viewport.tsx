@@ -135,7 +135,10 @@ export function Viewport() {
   const litPreset = LIT_LEVEL[litLevel];
   const gridMajor = appearance.ledOn ? themeVars['--grid-major-led'] : themeVars['--grid-major'];
   const gridMinor = appearance.ledOn ? themeVars['--grid-minor-led'] : themeVars['--grid-minor'];
-  const showGrid = appearance.background === 'grid' || presentation === 'manufacturing' || presentation === 'exploded';
+  const screenshotClean = useProject((state) => state.screenshotClean);
+  const showGrid =
+    !screenshotClean &&
+    (appearance.background === 'grid' || presentation === 'manufacturing' || presentation === 'exploded');
 
   const setPresentation = (mode: PresentationMode) => {
     useProject.getState().patchAppearance(appearanceForPresentation(mode, useProject.getState().appearance));
@@ -811,6 +814,7 @@ function Scene() {
   const paintByPath = useProject((state) => state.manufacturing.paintByPath);
   const selectedPathId = useProject((state) => state.selectedPathId);
   const posePreview = useProject((state) => state.posePreview);
+  const screenshotClean = useProject((state) => state.screenshotClean);
   const bridgeThickness = useProject((state) => state.manufacturing.bridges.thickness);
   const litPreset = LIT_LEVEL[litLevelFromAppearance(appearance)];
   const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), []);
@@ -837,8 +841,9 @@ function Scene() {
   return (
     <>
     <group position={[preview.x, preview.y, preview.z]}>
-      {/* Layer 1 — Design paths */}
-      {show.design !== false &&
+      {/* Layer 1 — Design paths (CAD overlay; hidden in product screenshots) */}
+      {!screenshotClean &&
+        show.design !== false &&
         drawing?.paths.map((path) => (
           <PathLine
             key={path.id}
@@ -852,7 +857,8 @@ function Scene() {
           />
         ))}
 
-      {appearance.showBendMarkers !== false &&
+      {!screenshotClean &&
+        appearance.showBendMarkers !== false &&
         drawing?.tightBends?.map((bend, index) => (
           <mesh key={`bend-${bend.path}-${index}`} position={[bend.x, bend.y, designZ + 0.4]}>
             <sphereGeometry args={[1.1, 12, 12]} />
@@ -860,23 +866,23 @@ function Scene() {
           </mesh>
         ))}
 
-      {(appearance.bedMode ?? 'modelo') === 'bed' && (
-        <PrinterBedOutline />
-      )}
+      {!screenshotClean && (appearance.bedMode ?? 'modelo') === 'bed' && <PrinterBedOutline />}
 
-      {(appearance.viewLayout === 'cotas' || appearance.viewLayout === '2d') && result?.material && (
-        <DimensionOverlay
-          origin={origin}
-          size={size}
-          z={designZ + 1}
-          showLabels={appearance.viewLayout === 'cotas'}
-        />
-      )}
+      {!screenshotClean &&
+        (appearance.viewLayout === 'cotas' || appearance.viewLayout === '2d') &&
+        result?.material && (
+          <DimensionOverlay
+            origin={origin}
+            size={size}
+            z={designZ + 1}
+            showLabels={appearance.viewLayout === 'cotas'}
+          />
+        )}
 
-      {show.mounts !== false && (
+      {!screenshotClean && show.mounts !== false && (
         <MountHandles z={(result?.nominal.outerHeight ?? 12) + designZ + 6} placing={placing} />
       )}
-      {placing && show.mounts !== false && <HoleCandidates z={designZ + 1.6} />}
+      {!screenshotClean && placing && show.mounts !== false && <HoleCandidates z={designZ + 1.6} />}
       <BridgeBars z={bridgeZ} thickness={bridgeThick} />
 
       {/* Layer 2 + 3 — Physical meshes with light materials */}
@@ -965,11 +971,13 @@ function Scene() {
         />
       )}
     </group>
-    <MoveGizmo
-      origin={origin}
-      size={size}
-      zBase={designZ + (result?.nominal.outerHeight ?? 10) + 4}
-    />
+    {!screenshotClean && (
+      <MoveGizmo
+        origin={origin}
+        size={size}
+        zBase={designZ + (result?.nominal.outerHeight ?? 10) + 4}
+      />
+    )}
     </>
   );
 }

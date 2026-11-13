@@ -257,9 +257,17 @@ describe('solids', () => {
     expect(cover.meshes.some((mesh) => mesh.role === 'cover')).toBe(true);
     expect(cover.coverOutline.length).toBeGreaterThan(0);
     const wired = await buildModel(input({
-      wiring: { ...defaultManufacturing().wiring, enabled: true, diameter: 4, centered: true },
+      wiring: { ...defaultManufacturing().wiring, enabled: true, diameter: 4, centered: true, entries: false },
     }));
     expect(wired.warnings.some((warning) => warning.toLowerCase().includes('tunnel'))).toBe(true);
+    const withEnds = await buildModel(input({
+      wiring: { ...defaultManufacturing().wiring, enabled: false, diameter: 3, entries: true },
+    }));
+    const noEnds = await buildModel(input({
+      wiring: { ...defaultManufacturing().wiring, enabled: false, diameter: 3, entries: false },
+    }));
+    expect(withEnds.material.solidVolumeMm3).toBeLessThan(noEnds.material.solidVolumeMm3);
+    expect(withEnds.meshes.some((mesh) => mesh.id === 'cable-ends')).toBe(true);
   });
 });
 

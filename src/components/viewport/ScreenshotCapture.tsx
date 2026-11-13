@@ -18,6 +18,7 @@ function downloadPng(dataUrl: string, filename: string) {
  *
  * Only fires when screenshotNonce *increases* after mount — never on refresh,
  * Canvas remount, or generator tab switches.
+ * Hides CAD helpers (XYZ gizmo, grid, dimensions) for a clean product shot.
  */
 export function ScreenshotCapture() {
   const nonce = useProject((s) => s.appearance.screenshotNonce);
@@ -25,7 +26,8 @@ export function ScreenshotCapture() {
   const { gl, invalidate } = useThree();
   /** null = not armed yet (ignore current nonce on mount/remount). */
   const lastNonce = useRef<number | null>(null);
-  const pending = useRef(false);
+  /** Frames left to wait after helpers hide (React + composer). */
+  const waitFrames = useRef(0);
   const nameRef = useRef(name);
   nameRef.current = name;
 
@@ -37,14 +39,19 @@ export function ScreenshotCapture() {
     const next = nonce ?? 0;
     if (!next || next === lastNonce.current) return;
     lastNonce.current = next;
-    pending.current = true;
+    useProject.getState().setScreenshotClean(true);
+    waitFrames.current = 3;
     invalidate();
   }, [nonce, invalidate]);
 
   // Priority above EffectComposer (default 1) so we read the post-processed pixels.
   useFrame(() => {
-    if (!pending.current) return;
-    pending.current = false;
+    if (waitFrames.current <= 0) return;
+    waitFrames.current -= 1;
+    if (waitFrames.current > 0) {
+      invalidate();
+      return;
+    }
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const safe = (nameRef.current || 'neonmatik').replace(/[^\w\-]+/g, '_').slice(0, 40);
     try {
@@ -53,6 +60,8 @@ export function ScreenshotCapture() {
     } catch {
       /* ignore tainted canvas */
     }
+    useProject.getState().setScreenshotClean(false);
+    invalidate();
   }, 1000);
 
   return null;

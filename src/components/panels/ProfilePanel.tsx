@@ -290,16 +290,27 @@ function ManufacturingFields() {
           {state.manufacturing.cover.mode === 'walled' && <NumberField label={t('coverWallHeight')} value={state.manufacturing.cover.wallHeight} onChange={(wallHeight) => state.patchMfg((mfg) => ({ ...mfg, cover: { ...mfg.cover, wallHeight } }))} />}
         </>
       )}
+      <Check
+        label={t('entryExit')}
+        tip={t('entryExitTip')}
+        checked={state.manufacturing.wiring.entries !== false}
+        onChange={(entries) => state.patchMfg((mfg) => ({ ...mfg, wiring: { ...mfg.wiring, entries } }))}
+      />
+      <NumberField
+        label={t('tunnelDiameter')}
+        value={state.manufacturing.wiring.diameter}
+        min={0.8}
+        tip={t('entryExitTip')}
+        onChange={(diameter) => state.patchMfg((mfg) => ({ ...mfg, wiring: { ...mfg.wiring, diameter } }))}
+      />
       <Check label={t('cableTunnel')} checked={state.manufacturing.wiring.enabled} tip={t('cableTunnelTip')} onChange={(enabled) => state.patchMfg((mfg) => ({ ...mfg, wiring: { ...mfg.wiring, enabled } }))} />
       {state.manufacturing.wiring.enabled && (
         <>
           <Select label={t('tunnelShape')} value={state.manufacturing.wiring.shape} onChange={(shape) => state.patchMfg((mfg) => ({ ...mfg, wiring: { ...mfg.wiring, shape: shape as 'circle' | 'rect' } }))} options={[{ id: 'circle', label: t('circular') }, { id: 'rect', label: t('rectangular') }]} />
-          <NumberField label={t('tunnelDiameter')} value={state.manufacturing.wiring.diameter} min={0.8} onChange={(diameter) => state.patchMfg((mfg) => ({ ...mfg, wiring: { ...mfg.wiring, diameter } }))} />
           {state.manufacturing.wiring.shape === 'rect' && <NumberField label={t('tunnelHeight')} value={state.manufacturing.wiring.height} min={0.4} onChange={(height) => state.patchMfg((mfg) => ({ ...mfg, wiring: { ...mfg.wiring, height } }))} />}
           <NumberField label={t('lateralOffset')} value={state.manufacturing.wiring.lateral} onChange={(lateral) => state.patchMfg((mfg) => ({ ...mfg, wiring: { ...mfg.wiring, lateral } }))} />
           <Check label={t('centerInFloor')} checked={state.manufacturing.wiring.centered} onChange={(centered) => state.patchMfg((mfg) => ({ ...mfg, wiring: { ...mfg.wiring, centered } }))} />
           {!state.manufacturing.wiring.centered && <NumberField label={t('tunnelElevation')} value={state.manufacturing.wiring.elevation} onChange={(elevation) => state.patchMfg((mfg) => ({ ...mfg, wiring: { ...mfg.wiring, elevation } }))} />}
-          <Check label={t('entryExit')} checked={state.manufacturing.wiring.entries} onChange={(entries) => state.patchMfg((mfg) => ({ ...mfg, wiring: { ...mfg.wiring, entries } }))} />
         </>
       )}
       <div className="field">

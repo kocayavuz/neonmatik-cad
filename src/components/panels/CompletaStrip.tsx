@@ -25,8 +25,12 @@ export function CompletaStrip() {
     {
       id: 'cables',
       label: tr ? 'Kablo' : 'Cables',
-      on: mfg.wiring.enabled,
-      onClick: () => patchMfg((m) => ({ ...m, wiring: { ...m.wiring, enabled: !m.wiring.enabled } })),
+      on: mfg.wiring.entries !== false,
+      onClick: () =>
+        patchMfg((m) => ({
+          ...m,
+          wiring: { ...m.wiring, entries: m.wiring.entries === false },
+        })),
     },
     {
       id: 'tunnels',

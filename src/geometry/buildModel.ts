@@ -113,6 +113,13 @@ export async function buildModel(input: BuildInput): Promise<BuildResult> {
     channel = channel.subtract(tunnel);
   }
 
+  // Vertical cable exits under every open NeonFlex start/end (independent of floor tunnel).
+  const endCables = neonFlexEndCableHoles(api, input, section, paths);
+  if (endCables) {
+    ghosts.push(resultMesh('cable-ends', 'NeonFlex cable holes', 'tunnel', solidMesh(endCables), false, '#e07a68'));
+    channel = channel.subtract(endCables);
+  }
+
   channel = applyMounts(api, channel, input, section, paths, warnings, ghosts);
 
   const oz = input.offsetZ ?? 0;
@@ -434,18 +441,36 @@ function tunnelSolid(api: ManifoldApi, input: BuildInput, section: Section, path
   };
   if (input.wiring.enabled) {
     for (const path of paths) addMesh(sweepProfile(path.points, path.closed, [loop]));
-    if (input.wiring.entries) {
-      for (const path of paths) {
-        const ends = path.closed ? [] : [path.points[0], path.points[path.points.length - 1]];
-        for (const end of ends) {
-          const hole = api.Manifold.cylinder(z + radius + 0.3, radius, radius, 16, false).translate([end.x, end.y, -0.15]);
-          solid = solid ? solid.add(hole) : hole;
-        }
-      }
-    }
   }
   for (const link of input.linkSegments) {
     addMesh(sweepProfile([{ x: link.x1, y: link.y1 }, { x: link.x2, y: link.y2 }], false, [loop]));
+  }
+  return solid;
+}
+
+/** Bore the floor under each open NeonFlex start/end so LED leads can exit. */
+function neonFlexEndCableHoles(
+  api: ManifoldApi,
+  input: BuildInput,
+  section: Section,
+  paths: BuildInput['paths'],
+): ManifoldSolid | null {
+  // entries === false lets the user opt out; default manufacturing keeps it on.
+  if (input.wiring.entries === false) return null;
+  const radius = Math.max(0.45, (input.wiring.diameter || 2.2) / 2);
+  // Through the base + floor into the cavity so the lead clears the NeonFlex end.
+  const height = Math.max(section.nominal.floorZ + radius + 1.2, section.nominal.bottomThickness + 2);
+  let solid: ManifoldSolid | null = null;
+  const seen: { x: number; y: number }[] = [];
+  for (const path of paths) {
+    if (path.closed || path.points.length < 2) continue;
+    const ends = [path.points[0]!, path.points[path.points.length - 1]!];
+    for (const end of ends) {
+      if (seen.some((p) => Math.hypot(p.x - end.x, p.y - end.y) < radius * 1.5)) continue;
+      seen.push({ x: end.x, y: end.y });
+      const hole = api.Manifold.cylinder(height, radius, radius, 18, false).translate([end.x, end.y, -0.25]);
+      solid = solid ? solid.add(hole) : hole;
+    }
   }
   return solid;
 }

@@ -77,6 +77,9 @@ interface State extends ProjectData {
   /** Visual-only pose delta while dragging the move gizmo (no CAD rebuild). */
   posePreview: { x: number; y: number; z: number } | null;
   setPosePreview: (pose: { x: number; y: number; z: number } | null) => void;
+  /** Hide CAD helpers (XYZ gizmo, grid, dimensions…) for a clean product screenshot. */
+  screenshotClean: boolean;
+  setScreenshotClean: (clean: boolean) => void;
   setLocale: (locale: Locale) => void;
   setUiTheme: (theme: ThemeId) => void;
   setStage: (stage: AppStage) => void;
@@ -372,6 +375,7 @@ function runtimeReset(project: ProjectData, projectId: string): Partial<State> {
     selectedPathId: null,
     uiTool: 'select',
     posePreview: null,
+    screenshotClean: false,
   };
 }
 
@@ -532,7 +536,9 @@ export const useProject = create<State>((set, get) => ({
     get().requestRebuild();
   },
   posePreview: null,
+  screenshotClean: false,
   setPosePreview: (pose) => set({ posePreview: pose }),
+  setScreenshotClean: (clean) => set({ screenshotClean: clean }),
   setLocale: (locale) => {
     if (typeof localStorage !== 'undefined') localStorage.setItem(LOCALE_KEY, locale);
     set({ locale });
