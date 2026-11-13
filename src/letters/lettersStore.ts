@@ -81,7 +81,16 @@ export const useLetters = create<LettersState>((set, get) => ({
         lineHeight: 1.15,
         align: 'center',
       });
-      set({ svgText: svg });
+      // Lock target width to the SVG’s natural width so letterHeightMm is not
+      // overridden by the uniform scale in buildLetters (targetWidth / bbox.w).
+      const widthMatch = /width="([\d.]+)mm"/.exec(svg);
+      const naturalW = widthMatch ? Number(widthMatch[1]) : NaN;
+      set({
+        svgText: svg,
+        targetWidthMm: Number.isFinite(naturalW) && naturalW > 1
+          ? Math.round(naturalW * 10) / 10
+          : state.targetWidthMm,
+      });
       await get().rebuild();
     } catch (err) {
       set({ status: 'error', error: err instanceof Error ? err.message : String(err) });

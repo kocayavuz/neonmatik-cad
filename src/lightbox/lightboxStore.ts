@@ -19,6 +19,7 @@ type LightboxState = LightboxParams & {
 };
 
 let seq = 0;
+let rebuildTimer: ReturnType<typeof setTimeout> | null = null;
 
 export const useLightbox = create<LightboxState>((set, get) => ({
   ...defaultLightboxParams(),
@@ -29,7 +30,12 @@ export const useLightbox = create<LightboxState>((set, get) => ({
   lit: false,
   set: (patch) => {
     set(patch);
-    void get().rebuild();
+    // Debounce so typing text / nudging mm fields doesn't thrash Manifold+font.
+    if (rebuildTimer) clearTimeout(rebuildTimer);
+    rebuildTimer = setTimeout(() => {
+      rebuildTimer = null;
+      void get().rebuild();
+    }, 280);
   },
   setView: (view) => set({ view }),
   setLit: (lit) => set({ lit }),
@@ -60,6 +66,7 @@ export const useLightbox = create<LightboxState>((set, get) => ({
         innerLip: p.innerLip,
         lipWidthMm: p.lipWidthMm,
         text: p.text,
+        fontId: p.fontId,
         letterHeightMm: p.letterHeightMm,
         textOffsetYMm: p.textOffsetYMm,
         textColor: p.textColor,

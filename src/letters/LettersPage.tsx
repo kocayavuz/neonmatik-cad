@@ -177,7 +177,10 @@ export function LettersPage() {
                   <span>{tr ? 'Font' : 'Font'}</span>
                   <select
                     value={state.fontId}
-                    onChange={(e) => useLetters.setState({ fontId: e.target.value })}
+                    onChange={(e) => {
+                      useLetters.setState({ fontId: e.target.value });
+                      void useLetters.getState().applyText();
+                    }}
                   >
                     {outlineFonts.map((f) => (
                       <option key={f.id} value={f.id}>
@@ -192,7 +195,10 @@ export function LettersPage() {
                   min={20}
                   max={400}
                   step={1}
-                  onChange={(letterHeightMm) => useLetters.setState({ letterHeightMm })}
+                  onChange={(letterHeightMm) => {
+                    useLetters.setState({ letterHeightMm });
+                    void useLetters.getState().applyText();
+                  }}
                 />
                 <NumberField
                   label={tr ? 'Harf aralığı' : 'Letter spacing'}
@@ -201,7 +207,10 @@ export function LettersPage() {
                   max={0.5}
                   step={0.01}
                   unit="×"
-                  onChange={(letterSpacing) => useLetters.setState({ letterSpacing })}
+                  onChange={(letterSpacing) => {
+                    useLetters.setState({ letterSpacing });
+                    void useLetters.getState().applyText();
+                  }}
                 />
                 <button type="button" className="primary" onClick={() => void state.applyText()}>
                   {tr ? '3D oluştur' : 'Generate 3D'}
@@ -227,7 +236,15 @@ export function LettersPage() {
         params: (
           <>
             <h2>{tr ? 'Parametreler' : 'Parameters'}</h2>
-            <NumberField label={tr ? 'Hedef genişlik' : 'Target width'} value={state.targetWidthMm} min={20} max={800} step={1} onChange={(targetWidthMm) => state.set({ targetWidthMm })} />
+            <NumberField
+              label={tr ? 'Genişlik' : 'Width'}
+              value={state.targetWidthMm}
+              min={20}
+              max={800}
+              step={1}
+              tip={tr ? 'Metin modunda harf yüksekliği kaynaktan gelir; buradan orantılı ölçeklenir.' : 'In text mode letter height comes from Source; this scales proportionally.'}
+              onChange={(targetWidthMm) => state.set({ targetWidthMm })}
+            />
             <NumberField label={tr ? 'Derinlik' : 'Depth'} value={state.depthMm} min={4} max={120} step={0.5} onChange={(depthMm) => state.set({ depthMm })} />
             <NumberField label={tr ? 'Duvar' : 'Wall'} value={state.wallMm} min={0.8} max={6} step={0.1} onChange={(wallMm) => state.set({ wallMm })} />
             {(state.style === 'acrylic_printed_back' || state.style === 'backlit') && (

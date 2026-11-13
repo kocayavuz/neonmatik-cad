@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { NumberField } from '../components/controls/Fields';
 import { SimpleMeshView } from '../components/viewport/SimpleMeshView';
+import { FONT_CATALOG } from '../design/fontCatalog';
 import { download, meshTo3mf, meshToStl, toOrigin } from '../geometry/export/files';
 import { faceCutSvg } from '../geometry/lightbox/buildLightbox';
 import {
@@ -21,14 +22,14 @@ function snapshot(s: ReturnType<typeof useLightbox.getState>) {
     shape, widthMm, heightMm, cornerRadiusMm, ringDepthMm, wallMm, sides, mount,
     wallDistanceMm, armHeightMm, dovetailClearanceMm, cableHoleMm, face, acrylicMm,
     printedFaceMm, lidCoverMm, lidClickMm, lidOverlapMm, innerLip, lipWidthMm,
-    text, letterHeightMm, textOffsetYMm, textColor, logoWidthMm, logoOffsetYMm,
+    text, fontId, letterHeightMm, textOffsetYMm, textColor, logoWidthMm, logoOffsetYMm,
     ledMarks, ledStripWidthMm, lightColor, ringColor, faceColor,
   } = s;
   return {
     shape, widthMm, heightMm, cornerRadiusMm, ringDepthMm, wallMm, sides, mount,
     wallDistanceMm, armHeightMm, dovetailClearanceMm, cableHoleMm, face, acrylicMm,
     printedFaceMm, lidCoverMm, lidClickMm, lidOverlapMm, innerLip, lipWidthMm,
-    text, letterHeightMm, textOffsetYMm, textColor, logoWidthMm, logoOffsetYMm,
+    text, fontId, letterHeightMm, textOffsetYMm, textColor, logoWidthMm, logoOffsetYMm,
     ledMarks, ledStripWidthMm, lightColor, ringColor, faceColor,
   };
 }
@@ -55,6 +56,7 @@ export function LightboxPage() {
     }
   });
   const state = useLightbox();
+  const outlineFonts = useMemo(() => FONT_CATALOG.filter((f) => !f.monoline), []);
 
   useEffect(() => {
     void state.rebuild();
@@ -160,6 +162,16 @@ export function LightboxPage() {
               <span>{tr ? 'Metin' : 'Text'}</span>
               <input value={state.text} onChange={(e) => state.set({ text: e.target.value })} placeholder="OPEN" />
             </label>
+            <label className="field">
+              <span>{tr ? 'Font' : 'Font'}</span>
+              <select value={state.fontId} onChange={(e) => state.set({ fontId: e.target.value })}>
+                {outlineFonts.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            </label>
             <NumberField label={tr ? 'Harf yüksekliği' : 'Letter height'} value={state.letterHeightMm} min={10} max={400} step={1} onChange={(letterHeightMm) => state.set({ letterHeightMm })} />
             <NumberField label={tr ? 'Dikey kaydır' : 'Vertical offset'} value={state.textOffsetYMm} min={-200} max={200} step={1} onChange={(textOffsetYMm) => state.set({ textOffsetYMm })} />
             <label className="field">
@@ -179,6 +191,7 @@ export function LightboxPage() {
               <>
                 <button type="button" onClick={() => state.set({ logoSvg: null })}>{tr ? 'Logoyu kaldır' : 'Remove logo'}</button>
                 <NumberField label={tr ? 'Logo genişliği' : 'Logo width'} value={state.logoWidthMm} min={10} max={800} step={1} onChange={(logoWidthMm) => state.set({ logoWidthMm })} />
+                <NumberField label={tr ? 'Logo dikey' : 'Logo offset Y'} value={state.logoOffsetYMm} min={-200} max={200} step={1} onChange={(logoOffsetYMm) => state.set({ logoOffsetYMm })} />
               </>
             )}
           </>

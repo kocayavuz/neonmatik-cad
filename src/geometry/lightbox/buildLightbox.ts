@@ -1,3 +1,5 @@
+import { textToFilledLetterSvg } from '../../design/fontEngine';
+import { parseSvg } from '../svg/parseSvg';
 import { getManifold, type ManifoldApi, type ManifoldSolid } from '../manifold/runtime';
 import type { MeshData, Vec2 } from '../math';
 import { meshBounds } from '../math';
@@ -29,6 +31,8 @@ export type LightboxParams = {
   innerLip: boolean;
   lipWidthMm: number;
   text: string;
+  /** Google/catalog font id for face letter cut (MakerWorld-style). */
+  fontId: string;
   letterHeightMm: number;
   textOffsetYMm: number;
   textColor: string;
@@ -114,6 +118,90 @@ function extrude(api: ManifoldApi, poly: Vec2[], height: number): ManifoldSolid 
   return section.extrude(height);
 }
 
+function extrudeFilled(api: ManifoldApi, polys: Vec2[][], height: number): ManifoldSolid | null {
+  if (height <= 0.05 || !polys.length) return null;
+  const rings = polys
+    .filter((p) => p.length >= 3)
+    .map((poly) => poly.map((pt) => [pt.x, pt.y] as [number, number]));
+  if (!rings.length) return null;
+  const section = new api.CrossSection(rings, 'EvenOdd');
+  if (section.isEmpty() || Math.abs(section.area()) < 0.05) return null;
+  return section.extrude(height);
+}
+
+function polysBounds(polys: Vec2[][]) {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const poly of polys) {
+    for (const p of poly) {
+      minX = Math.min(minX, p.x);
+      minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x);
+      maxY = Math.max(maxY, p.y);
+    }
+  }
+  return { minX, minY, maxX, maxY, w: maxX - minX, h: maxY - minY };
+}
+
+/** Center + optional uniform scale + Y flip (SVG → model) + Y offset. */
+function placePolys(polys: Vec2[][], scale: number, offsetY: number): Vec2[][] {
+  const b = polysBounds(polys);
+  const cx = (b.minX + b.maxX) / 2;
+  const cy = (b.minY + b.maxY) / 2;
+  return polys.map((poly) =>
+    poly.map((p) => ({
+      x: (p.x - cx) * scale,
+      y: -(p.y - cy) * scale + offsetY,
+    })),
+  );
+}
+
+/** Build letter cutters at real mm height (letterHeightMm) centered on the face. */
+async function textLetterCutters(
+  api: ManifoldApi,
+  params: LightboxParams,
+  cutHeight: number,
+): Promise<ManifoldSolid | null> {
+  if (!params.text.trim() || params.letterHeightMm < 2) return null;
+  try {
+    const { svg } = await textToFilledLetterSvg({
+      fontId: params.fontId || 'bebas-neue',
+      text: params.text,
+      sizeMm: params.letterHeightMm,
+      letterSpacing: 0.04,
+      lineHeight: 1.12,
+      align: 'center',
+    });
+    const parsed = parseSvg(svg, 0.35, true);
+    const polys = parsed.paths.filter((p) => p.closed && p.points.length >= 3).map((p) => p.points);
+    if (!polys.length) return null;
+    return extrudeFilled(api, placePolys(polys, 1, params.textOffsetYMm), cutHeight);
+  } catch {
+    return null;
+  }
+}
+
+function logoCutters(
+  api: ManifoldApi,
+  params: LightboxParams,
+  cutHeight: number,
+): ManifoldSolid | null {
+  if (!params.logoSvg?.trim() || params.logoWidthMm < 2) return null;
+  try {
+    const parsed = parseSvg(params.logoSvg, 0.35, true);
+    const polys = parsed.paths.filter((p) => p.closed && p.points.length >= 3).map((p) => p.points);
+    if (!polys.length) return null;
+    const b = polysBounds(polys);
+    if (b.w < 0.1) return null;
+    const scale = params.logoWidthMm / b.w;
+    return extrudeFilled(api, placePolys(polys, scale, params.logoOffsetYMm), cutHeight);
+  } catch {
+    return null;
+  }
+}
+
 function outlineShape(p: LightboxParams): Vec2[] {
   if (p.shape === 'round') return circle(p.widthMm / 2);
   if (p.shape === 'square') return roundedRect(p.widthMm, p.widthMm, p.cornerRadiusMm);
@@ -161,6 +249,7 @@ export function defaultLightboxParams(): LightboxParams {
     innerLip: true,
     lipWidthMm: 3,
     text: 'CAFÉ',
+    fontId: 'bebas-neue',
     letterHeightMm: 60,
     textOffsetYMm: 0,
     textColor: '#d8333a',
@@ -212,8 +301,26 @@ export async function buildLightbox(params: LightboxParams): Promise<LightboxRes
 
   const faceT = params.face === 'acrylic' ? params.acrylicMm : params.printedFaceMm;
   const facePoly = insetPoly(outer, params.wallMm * 0.35);
-  const face = extrude(api, facePoly, faceT);
+  let face = extrude(api, facePoly, faceT);
   if (!face) throw new Error('Could not build face.');
+
+  // Real mm cuts — letterHeightMm / logoWidthMm actually change the solid.
+  const letterCut = await textLetterCutters(api, params, faceT + 0.6);
+  if (letterCut) {
+    face = face.subtract(letterCut.translate([0, 0, -0.2]));
+    warnings.push(
+      `Face letters cut at ${params.letterHeightMm.toFixed(0)} mm height (“${params.text}”).`,
+    );
+  } else if (params.text.trim()) {
+    warnings.push('Face text could not be cut — check font/network, or export SVG for vinyl.');
+  }
+  const logoCut = logoCutters(api, params, faceT + 0.6);
+  if (logoCut) {
+    face = face.subtract(logoCut.translate([0, 0, -0.2]));
+    warnings.push(`Logo cut at ${params.logoWidthMm.toFixed(0)} mm width.`);
+  } else if (params.logoSvg) {
+    warnings.push('Logo SVG could not be cut — export face SVG for vinyl / multicolour.');
+  }
 
   // Lid ring that covers the face edge
   const lidOuter = insetPoly(outer, -params.lidCoverMm * 0.15);
@@ -273,13 +380,6 @@ export async function buildLightbox(params: LightboxParams): Promise<LightboxRes
         color: params.lightColor,
       });
     }
-  }
-
-  if (params.text.trim()) {
-    warnings.push(`Face text “${params.text}” is preview metadata — engrave/cut from SVG export.`);
-  }
-  if (params.logoSvg) {
-    warnings.push('Logo SVG attached — export face SVG for multicolour / vinyl.');
   }
 
   let minX = Infinity;

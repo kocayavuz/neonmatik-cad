@@ -9,6 +9,7 @@ describe('buildLightbox', () => {
       widthMm: 120,
       ringDepthMm: 40,
       separateMm: 0,
+      text: '', // skip font network in unit test
     });
     const ids = result.parts.map((p) => p.id);
     expect(ids).toContain('ring');
