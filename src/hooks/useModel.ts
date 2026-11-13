@@ -8,13 +8,85 @@ function buildOnMain(input: BuildInput): Promise<BuildResult> {
 
 let worker: Worker | null = null;
 let seq = 0;
+let firstBuildDone = false;
+
+function resetWorker() {
+  if (!worker) return;
+  try {
+    worker.terminate();
+  } catch {
+    /* ignore */
+  }
+  worker = null;
+}
 
 function getWorker(): Worker | null {
   if (typeof Worker === 'undefined') return null;
   if (!worker) {
-    worker = new Worker(new URL('../workers/geometry.worker.ts', import.meta.url), { type: 'module' });
+    try {
+      worker = new Worker(new URL('../workers/geometry.worker.ts', import.meta.url), { type: 'module' });
+      worker.addEventListener('error', () => {
+        // Stale / crashed worker (common after tab sleep or deploy swap) — recreate next time.
+        resetWorker();
+      });
+    } catch {
+      return null;
+    }
   }
   return worker;
+}
+
+function runBuild(
+  input: BuildInput,
+  id: number,
+  attempt: number,
+  finish: (ok: boolean, error?: string) => void,
+) {
+  const current = getWorker();
+  if (!current) {
+    buildOnMain(input)
+      .then((result) => {
+        if (id === seq) {
+          useProject.getState().setResult(result);
+          useProject.getState().setPosePreview(null);
+          firstBuildDone = true;
+        }
+      })
+      .catch((error: unknown) => finish(false, error instanceof Error ? error.message : String(error)));
+    return;
+  }
+
+  const onMessage = (event: MessageEvent<{ id: number; result?: BuildResult; error?: string }>) => {
+    if (event.data.id !== id) return;
+    current.removeEventListener('message', onMessage);
+    if (event.data.error) {
+      resetWorker();
+      if (attempt < 1) {
+        // One clean retry — fixes flaky first WASM load on a fresh browser profile / Vercel.
+        runBuild(input, id, attempt + 1, finish);
+        return;
+      }
+      finish(false, event.data.error);
+      return;
+    }
+    if (event.data.result && id === seq) {
+      useProject.getState().setResult(event.data.result);
+      useProject.getState().setPosePreview(null);
+      firstBuildDone = true;
+    }
+  };
+  current.addEventListener('message', onMessage);
+  try {
+    current.postMessage({ id, input });
+  } catch (error) {
+    current.removeEventListener('message', onMessage);
+    resetWorker();
+    if (attempt < 1) {
+      runBuild(input, id, attempt + 1, finish);
+      return;
+    }
+    finish(false, error instanceof Error ? error.message : String(error));
+  }
 }
 
 export function useModel() {
@@ -71,9 +143,6 @@ export function useModel() {
         .filter((bridge) => linked.has(bridge.id) && enabled.has(bridge.id))
         .map((bridge) => placed(bridge.id, bridge.x1, bridge.y1, bridge.x2, bridge.y2)),
     ];
-    if (linked.size && !linkSegments.length) {
-      /* Links without a confirmed bridge are ignored inside the builder. */
-    }
     const printer = activePrinter(state);
     const input: BuildInput = {
       generation: state.generation,
@@ -83,11 +152,11 @@ export function useModel() {
       gen3: state.gen3,
       pathLength: drawing.length,
       warnings: [
-      ...drawing.warnings.map((warning) => warning.message),
-      ...([...linked].some((id) => !enabled.has(id))
-        ? ['A cable link was ignored because its bridge is not confirmed. Enable that bridge to bore a tunnel between the letters.']
-        : []),
-    ],
+        ...drawing.warnings.map((warning) => warning.message),
+        ...([...linked].some((id) => !enabled.has(id))
+          ? ['A cable link was ignored because its bridge is not confirmed. Enable that bridge to bore a tunnel between the letters.']
+          : []),
+      ],
       cover: state.manufacturing.cover,
       wiring: state.manufacturing.wiring,
       bridgeSegments,
@@ -114,33 +183,29 @@ export function useModel() {
       settled = true;
       if (!ok && error) useProject.getState().setResult(null, error);
     };
-    const handle = window.setTimeout(() => {
-      const current = getWorker();
-      if (!current) {
-        buildOnMain(input)
-          .then((result) => {
-            if (id === seq) {
-              useProject.getState().setResult(result);
-              useProject.getState().setPosePreview(null);
-            }
-          })
-          .catch((error: unknown) => finish(false, error instanceof Error ? error.message : String(error)));
-        return;
-      }
-      const onMessage = (event: MessageEvent<{ id: number; result?: BuildResult; error?: string }>) => {
-        if (event.data.id !== id) return;
-        current.removeEventListener('message', onMessage);
-        if (event.data.error) {
-          // Keep failure on the worker path — re-running Manifold on the UI thread freezes the app.
-          finish(false, event.data.error);
-        } else if (event.data.result && id === seq) {
-          useProject.getState().setResult(event.data.result);
-          useProject.getState().setPosePreview(null);
-        }
+
+    // First paint before WASM: other browsers / cold Vercel tabs feel “stuck” if build starts immediately.
+    const delay = firstBuildDone ? 180 : 420;
+    let cancelled = false;
+    let timer = 0;
+    const start = () => {
+      if (cancelled || id !== seq) return;
+      runBuild(input, id, 0, finish);
+    };
+    if (!firstBuildDone && typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      const idle = window.requestIdleCallback(() => {
+        timer = window.setTimeout(start, 50);
+      }, { timeout: delay });
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback(idle);
+        window.clearTimeout(timer);
       };
-      current.addEventListener('message', onMessage);
-      current.postMessage({ id, input });
-    }, 180);
-    return () => window.clearTimeout(handle);
+    }
+    timer = window.setTimeout(start, delay);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [revision]);
 }

@@ -54,15 +54,24 @@ export function loadProjectBlob(id: string): ProjectData | null {
 }
 
 export function saveProjectBlob(id: string, project: ProjectData) {
-  localStorage.setItem(projectKey(id), JSON.stringify(project));
-  const index = readIndex();
-  const name = project.name || 'Untitled';
-  const updatedAt = Date.now();
-  const next = index.some((item) => item.id === id)
-    ? index.map((item) => (item.id === id ? { ...item, name, updatedAt } : item))
-    : [{ id, name, updatedAt }, ...index];
-  writeIndex(next.sort((a, b) => b.updatedAt - a.updatedAt));
-  setCurrentProjectId(id);
+  try {
+    localStorage.setItem(projectKey(id), JSON.stringify(project));
+  } catch {
+    // Quota / private mode — keep the session alive; skip persist.
+    return;
+  }
+  try {
+    const index = readIndex();
+    const name = project.name || 'Untitled';
+    const updatedAt = Date.now();
+    const next = index.some((item) => item.id === id)
+      ? index.map((item) => (item.id === id ? { ...item, name, updatedAt } : item))
+      : [{ id, name, updatedAt }, ...index];
+    writeIndex(next.sort((a, b) => b.updatedAt - a.updatedAt));
+    setCurrentProjectId(id);
+  } catch {
+    /* ignore index write failures */
+  }
 }
 
 export function deleteProjectBlob(id: string) {

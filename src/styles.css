@@ -1285,6 +1285,56 @@ input[type="color"] {
   color: var(--faint);
   line-height: 1.3;
 }
+
+.lit-level-keys {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  background: var(--inset);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-lg);
+}
+.lit-level-keys .lit-level-label {
+  padding: 0 6px;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.lit-level-keys button {
+  height: 26px;
+  min-height: 26px;
+  min-width: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lit-level-keys button:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+.lit-level-keys button.on {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+}
+.lit-level-keys.compact {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.tool-group-buttons .lit-level-keys.compact button {
+  min-width: 36px;
+  padding: 0 8px;
+}
 .tool-context-bar button.on {
   background: var(--accent-soft);
   border-color: var(--accent-border);

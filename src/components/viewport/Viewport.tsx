@@ -1,13 +1,22 @@
 import { Line, OrbitControls } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
+import { Bloom, EffectComposer } from '@react-three/postprocessing';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
+import { LitLevelKeys } from '../controls/LitLevelKeys';
 import { resolveNeonLook } from '../controls/NeonColors';
 import type { ResultMesh } from '../../geometry/modelTypes';
 import { useT } from '../../i18n/useT';
 import { useProject } from '../../state/store';
 import { THEMES } from '../../theme/themes';
-import { appearanceForPresentation, LED_PRESETS, type PresentationMode, type SurfaceMode } from '../../types/project';
+import {
+  appearanceForPresentation,
+  LED_PRESETS,
+  LIT_LEVEL,
+  litLevelFromAppearance,
+  type PresentationMode,
+  type SurfaceMode,
+} from '../../types/project';
 import { BridgeBars } from './BridgeBars';
 import { ScreenshotCapture } from './ScreenshotCapture';
 
@@ -122,6 +131,8 @@ export function Viewport() {
     : studio
       ? themeVars['--bg']
       : themeVars['--surface'];
+  const litLevel = litLevelFromAppearance(appearance);
+  const litPreset = LIT_LEVEL[litLevel];
   const gridMajor = appearance.ledOn ? themeVars['--grid-major-led'] : themeVars['--grid-major'];
   const gridMinor = appearance.ledOn ? themeVars['--grid-minor-led'] : themeVars['--grid-minor'];
   const showGrid = appearance.background === 'grid' || presentation === 'manufacturing' || presentation === 'exploded';
@@ -347,20 +358,7 @@ export function Viewport() {
               >
                 {t('viewPrinted')}
               </button>
-              <button
-                type="button"
-                className={appearance.ledOn ? 'on' : ''}
-                onClick={() => {
-                  const ledOn = !appearance.ledOn;
-                  useProject.getState().patchAppearance({
-                    ledOn,
-                    ...(ledOn && appearance.glowIntensity <= 0.02 ? { glowIntensity: 1 } : {}),
-                    ...(ledOn && appearance.brightness <= 0.2 ? { brightness: 1.35 } : {}),
-                  });
-                }}
-              >
-                {appearance.ledOn ? t('ledOn') : t('ledOff')}
-              </button>
+              <LitLevelKeys compact />
             </ToolGroup>
 
             <ToolGroup label={t('toolbarCamera')} open={openPanel === 'camera'} onToggle={() => togglePanel('camera')}>
@@ -511,16 +509,28 @@ export function Viewport() {
         gl={{
           alpha: true,
           antialias: false,
-          powerPreference: 'high-performance',
+          // `default` is more reliable across machines than forcing discrete GPU.
+          powerPreference: 'default',
           preserveDrawingBuffer: false,
           localClippingEnabled: true,
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: appearance.ledOn ? 1.05 : 0.95,
+          toneMappingExposure: litPreset.exposure,
+          failIfMajorPerformanceCaveat: false,
         }}
         onCreated={({ camera, gl }) => {
           camera.up.set(0, 0, 1);
-          gl.setPixelRatio(1);
+          gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
           gl.setClearColor(0x000000, 0);
+          const canvas = gl.domElement;
+          const onLost = (event: Event) => {
+            event.preventDefault();
+          };
+          const onRestored = () => {
+            gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+            gl.setClearColor(0x000000, 0);
+          };
+          canvas.addEventListener('webglcontextlost', onLost, false);
+          canvas.addEventListener('webglcontextrestored', onRestored, false);
         }}
         onPointerMissed={() => {
           useProject.getState().selectBridge(null);
@@ -528,10 +538,10 @@ export function Viewport() {
           useProject.getState().selectPath(null);
         }}
       >
-        <ambientLight intensity={appearance.ledOn ? 0.06 : 0.38} />
-        <hemisphereLight args={['#c5d0dc', '#10141a', appearance.ledOn ? 0.08 : 0.42]} />
-        <directionalLight position={[90, -70, 140]} intensity={appearance.ledOn ? 0.22 : 0.78} castShadow={false} />
-        <directionalLight position={[-70, 50, 90]} intensity={appearance.ledOn ? 0.06 : 0.28} />
+        <ambientLight intensity={appearance.ledOn ? 0.05 : 0.38} />
+        <hemisphereLight args={['#c5d0dc', '#10141a', appearance.ledOn ? 0.07 : 0.42]} />
+        <directionalLight position={[90, -70, 140]} intensity={appearance.ledOn ? 0.18 : 0.78} castShadow={false} />
+        <directionalLight position={[-70, 50, 90]} intensity={appearance.ledOn ? 0.05 : 0.28} />
         {showGrid && (
           <gridHelper args={[600, 40, gridMajor, gridMinor]} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.05]} />
         )}
@@ -554,6 +564,16 @@ export function Viewport() {
         <CameraRig />
         <ScreenshotCapture />
         <SelectionMissClear />
+        {litPreset.bloom && (
+          <EffectComposer multisampling={0} enabled resolutionScale={0.45}>
+            <Bloom
+              intensity={appearance.brightness * appearance.glowIntensity * 0.32}
+              luminanceThreshold={0.42}
+              luminanceSmoothing={0.7}
+              mipmapBlur
+            />
+          </EffectComposer>
+        )}
       </Canvas>
       <NeonPaintDock />
     </div>
@@ -799,6 +819,7 @@ function Scene() {
   const selectedPathId = useProject((state) => state.selectedPathId);
   const posePreview = useProject((state) => state.posePreview);
   const bridgeThickness = useProject((state) => state.manufacturing.bridges.thickness);
+  const litPreset = LIT_LEVEL[litLevelFromAppearance(appearance)];
   const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), []);
   const size = result?.material.size ?? { x: 100, y: 60, z: 10 };
   const origin = result?.material.origin ?? { x: 0, y: 0, z: 0 };
@@ -941,11 +962,11 @@ function Scene() {
         );
       })}
 
-      {appearance.ledOn && show.silicone && (
+      {appearance.ledOn && show.silicone && litPreset.pointMul > 0 && (
         <pointLight
           position={[cx, cy, size.z + 8]}
-          intensity={appearance.brightness * Math.max(0.2, appearance.glowIntensity) * 1.6}
-          distance={Math.max(140, size.x)}
+          intensity={appearance.brightness * Math.max(0.35, appearance.glowIntensity) * litPreset.pointMul}
+          distance={Math.max(160, size.x * 1.15)}
           color={appearance.led}
           decay={2}
         />
@@ -1383,9 +1404,9 @@ function Solid({
     const halo = Boolean(meshId?.includes('halo'));
     materialColor = look.glow;
     emissive = look.glow;
-    emissiveIntensity = glow * (halo ? 0.55 : 1.55);
-    opacity = halo ? 0.08 : 0.22;
-    roughness = 0.55;
+    emissiveIntensity = glow * (halo ? 0.7 : 1.85);
+    opacity = halo ? 0.1 : 0.26;
+    roughness = 0.45;
     toneMapped = false;
   } else if (isSilicone) {
     // Lit tube: bright core + translucent silicone body that reads as neon.
@@ -1393,21 +1414,21 @@ function Solid({
     materialColor = lit ? look.core : look.off;
     emissive = lit ? look.glow : selected ? look.glow : '#d8dde4';
     emissiveIntensity = lit
-      ? Math.max(1.35, glow * 1.85) * (selected ? 1.2 : 1)
+      ? Math.max(1.85, glow * 2.35) * (selected ? 1.2 : 1)
       : selected
         ? 0.35
         : 0.04;
-    opacity = lit ? (isDiffuser ? 0.82 : 0.92) : isDiffuser ? 0.42 : 0.92;
-    roughness = lit ? 0.22 : 0.62;
+    opacity = lit ? (isDiffuser ? 0.78 : 0.9) : isDiffuser ? 0.42 : 0.92;
+    roughness = lit ? 0.16 : 0.62;
     metalness = 0;
     toneMapped = !lit;
   } else if (isChip) {
     // Unlit: cream SMD package + phosphor window. Lit: package becomes the emitter.
     materialColor = lit ? look.core : '#E8E4D8';
     emissive = lit ? look.glow : '#C8B896';
-    emissiveIntensity = lit ? Math.max(2.6, glow * 3.2) : 0.08;
+    emissiveIntensity = lit ? Math.max(3.0, glow * 3.6) : 0.08;
     opacity = 1;
-    roughness = lit ? 0.14 : 0.48;
+    roughness = lit ? 0.12 : 0.48;
     metalness = lit ? 0 : 0.04;
     toneMapped = !lit;
   } else if (isLed) {

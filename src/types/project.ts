@@ -533,12 +533,44 @@ export function defaultManufacturing(): Manufacturing {
   };
 }
 
+/** Simple neon light keys: off / low / mid / high. */
+export type LitLevel = 'off' | 'low' | 'mid' | 'high';
+
+export const LIT_LEVEL: Record<
+  LitLevel,
+  { ledOn: boolean; brightness: number; glowIntensity: number; exposure: number; pointMul: number; bloom: boolean }
+> = {
+  off: { ledOn: false, brightness: 1.2, glowIntensity: 0.85, exposure: 0.95, pointMul: 0, bloom: false },
+  low: { ledOn: true, brightness: 1.1, glowIntensity: 0.85, exposure: 1.02, pointMul: 2.2, bloom: false },
+  // Mid stays bright via emissive — bloom only on High (postprocessing is flaky across GPUs/browsers).
+  mid: { ledOn: true, brightness: 1.5, glowIntensity: 1.35, exposure: 1.1, pointMul: 3.6, bloom: false },
+  high: { ledOn: true, brightness: 1.8, glowIntensity: 1.7, exposure: 1.14, pointMul: 4.8, bloom: true },
+};
+
+export function litLevelFromAppearance(a: Pick<Appearance, 'ledOn' | 'brightness' | 'glowIntensity'>): LitLevel {
+  if (!a.ledOn) return 'off';
+  const score = a.brightness * a.glowIntensity;
+  if (score < 1.15) return 'low';
+  if (score < 2.15) return 'mid';
+  return 'high';
+}
+
+export function appearanceForLitLevel(level: LitLevel, current: Appearance): Appearance {
+  const preset = LIT_LEVEL[level];
+  return {
+    ...current,
+    ledOn: preset.ledOn,
+    brightness: preset.brightness,
+    glowIntensity: preset.glowIntensity,
+  };
+}
+
 export function defaultAppearance(): Appearance {
   return {
     led: '#FFD4A8',
     ledOn: true,
-    brightness: 1.2,
-    glowIntensity: 0.85,
+    brightness: LIT_LEVEL.mid.brightness,
+    glowIntensity: LIT_LEVEL.mid.glowIntensity,
     dotted: false,
     // SignFlex-style matte black printed channel.
     channel: '#1A1A1A',

@@ -1,6 +1,6 @@
 import { LED_PRESETS } from '../../types/project';
 import { useProject } from '../../state/store';
-import { Check, NumberField } from './Fields';
+import { LitLevelKeys } from './LitLevelKeys';
 import { useT } from '../../i18n/useT';
 
 export function NeonColors({ compact = false }: { compact?: boolean }) {
@@ -32,7 +32,7 @@ export function NeonColors({ compact = false }: { compact?: boolean }) {
             title={color.name}
             aria-selected={activeHex.toLowerCase() === color.hex.toLowerCase()}
             className={activeHex.toLowerCase() === color.hex.toLowerCase() ? 'on' : ''}
-            style={{ background: color.hex, boxShadow: appearance.ledOn ? `0 0 10px ${color.glow ?? color.hex}` : 'none' }}
+            style={{ background: color.hex, boxShadow: appearance.ledOn ? `0 0 12px ${color.glow ?? color.hex}` : 'none' }}
             onClick={() => applyColor(color.hex)}
           />
         ))}
@@ -59,51 +59,7 @@ export function NeonColors({ compact = false }: { compact?: boolean }) {
           />
         </label>
       </div>
-      <div className="neon-toggles">
-        <Check
-          label={t('ledOn')}
-          checked={appearance.ledOn}
-          onChange={(ledOn) =>
-            patchAppearance({
-              ledOn,
-              ...(ledOn && appearance.glowIntensity <= 0.02 ? { glowIntensity: 1.15 } : {}),
-              ...(ledOn && appearance.brightness <= 0.2 ? { brightness: 1.45 } : {}),
-            })
-          }
-        />
-        <div className="chip-row neon-look-presets" role="group" aria-label={t('litLook')}>
-          {(
-            [
-              { id: 'soft', label: t('litSoft'), brightness: 1.05, glowIntensity: 0.7 },
-              { id: 'studio', label: t('litStudio'), brightness: 1.3, glowIntensity: 0.95 },
-              { id: 'night', label: t('litNight'), brightness: 1.45, glowIntensity: 1.1 },
-            ] as const
-          ).map((preset) => (
-            <button
-              type="button"
-              key={preset.id}
-              className={
-                appearance.ledOn &&
-                Math.abs(appearance.brightness - preset.brightness) < 0.08 &&
-                Math.abs(appearance.glowIntensity - preset.glowIntensity) < 0.08
-                  ? 'on'
-                  : ''
-              }
-              onClick={() =>
-                patchAppearance({
-                  ledOn: true,
-                  brightness: preset.brightness,
-                  glowIntensity: preset.glowIntensity,
-                })
-              }
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-        <NumberField label={t('brightness')} unit="" value={appearance.brightness} min={0.2} max={4} step={0.05} onChange={(brightness) => patchAppearance({ brightness, ledOn: true })} />
-        <NumberField label={t('glowIntensity')} unit="" value={appearance.glowIntensity} min={0} max={3} step={0.05} onChange={(glowIntensity) => patchAppearance({ glowIntensity, ledOn: true })} />
-      </div>
+      <LitLevelKeys />
     </div>
   );
 }
@@ -114,7 +70,7 @@ export function resolveNeonLook(hex: string): { glow: string; core: string; off:
   return {
     glow,
     // Hotter core for tube body — closer to white for saturated colors.
-    core: preset?.glow ? mixHex(glow, '#ffffff', 0.35) : mixHex(hex, '#ffffff', 0.28),
+    core: preset?.glow ? mixHex(glow, '#ffffff', 0.42) : mixHex(hex, '#ffffff', 0.32),
     off: preset?.off ?? '#d7dde4',
   };
 }
