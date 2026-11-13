@@ -50,6 +50,78 @@ export async function loadCustomFont(file: File): Promise<{ font: Font; name: st
   return { font, name };
 }
 
+/** Filled glyph outlines for 3D corporea / LetraMaker-style letters (not NeonFlex strokes). */
+export async function textToFilledLetterSvg(options: TextDesignOptions): Promise<{ svg: string; entry: FontEntry | null }> {
+  const entry = FONT_CATALOG.find((item) => item.id === options.fontId) ?? null;
+  const font = options.customFont ?? (entry && !entry.monoline ? await loadCatalogFont(entry) : null);
+  if (!font) {
+    // Fall back to block monoline sample if font missing — caller should prefer outline fonts.
+    const { textToMonolineSvg } = await import('./textToSvg');
+    const svg = textToMonolineSvg(options.text, {
+      sizeMm: options.sizeMm,
+      letterSpacing: options.letterSpacing,
+      lineHeight: options.lineHeight,
+      align: options.align,
+      style: 'block',
+    });
+    return { svg, entry };
+  }
+
+  const lines = options.text.replace(/\r/g, '').split('\n');
+  const size = options.sizeMm;
+  const tracking = options.letterSpacing * size;
+  const leading = options.lineHeight;
+  const scale = size / font.unitsPerEm;
+  const paths: string[] = [];
+  let maxWidth = 0;
+  const lineWidths: number[] = [];
+
+  lines.forEach((line) => {
+    let width = 0;
+    for (let i = 0; i < line.length; i++) {
+      const glyph = font.charToGlyph(line[i]);
+      width += (glyph.advanceWidth ?? font.unitsPerEm * 0.5) * scale;
+      if (i < line.length - 1) width += tracking;
+    }
+    lineWidths.push(width);
+    maxWidth = Math.max(maxWidth, width);
+  });
+
+  const ascent = (font.ascender || font.unitsPerEm * 0.8) * scale;
+  const lineStep = size * leading;
+
+  lines.forEach((line, lineIndex) => {
+    let x = 0;
+    if (options.align === 'center') x = (maxWidth - lineWidths[lineIndex]) / 2;
+    if (options.align === 'right') x = maxWidth - lineWidths[lineIndex];
+    const baseline = ascent + lineIndex * lineStep;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === ' ') {
+        const glyph = font.charToGlyph(ch);
+        x += (glyph.advanceWidth ?? font.unitsPerEm * 0.5) * scale + (i < line.length - 1 ? tracking : 0);
+        continue;
+      }
+      const glyph = font.charToGlyph(ch);
+      const otPath = glyph.getPath(x, baseline, size);
+      const d = otPath.toPathData(2);
+      if (d && d !== 'M0 0Z' && d.length > 4) {
+        paths.push(`<path fill="#111" fill-rule="evenodd" stroke="none" d="${d}"/>`);
+      }
+      const advance = (glyph.advanceWidth ?? font.unitsPerEm * 0.5) * scale;
+      x += advance + (i < line.length - 1 ? tracking : 0);
+    }
+  });
+
+  const height = ascent + Math.max(0, lines.length - 1) * lineStep + size * 0.35;
+  const width = Math.max(20, maxWidth + size * 0.2);
+  const svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${width.toFixed(2)}mm" height="${height.toFixed(2)}mm" viewBox="0 0 ${width.toFixed(2)} ${height.toFixed(2)}">
+  ${paths.join('\n  ')}
+</svg>`;
+  return { svg, entry };
+}
+
 export async function textToDesignSvg(options: TextDesignOptions): Promise<{ svg: string; report: FontManufactureReport; entry: FontEntry | null }> {
   const entry = FONT_CATALOG.find((item) => item.id === options.fontId) ?? null;
   if (entry?.monoline) {

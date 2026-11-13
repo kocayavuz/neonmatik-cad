@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 export function Section({
   title,
@@ -43,7 +43,11 @@ export function parseCommit(raw: string, min?: number, max?: number): number | n
   return value;
 }
 
-/** Compact draft number input — commits on blur/Enter, never fights mid-typing. */
+/**
+ * Number box that stays editable while typing.
+ * Uncontrolled during focus so parent/slider re-renders cannot overwrite keystrokes.
+ * Commits on blur / Enter only.
+ */
 export function DraftNumberInput({
   value,
   onChange,
@@ -61,43 +65,56 @@ export function DraftNumberInput({
   className?: string;
   'aria-label'?: string;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const focused = useRef(false);
-  const display = draft !== null ? draft : formatNumber(value);
+  const ref = useRef<HTMLInputElement>(null);
+  const editing = useRef(false);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+
+  // Sync from store only when the user is not typing.
+  useEffect(() => {
+    if (editing.current || !ref.current) return;
+    const next = formatNumber(value);
+    if (ref.current.value !== next) ref.current.value = next;
+  }, [value]);
 
   const commit = (raw: string) => {
+    editing.current = false;
+    const el = ref.current;
     const next = parseCommit(raw, min, max);
-    focused.current = false;
-    setDraft(null);
-    if (next !== null && next !== value) onChange(next);
+    if (next === null) {
+      if (el) el.value = formatNumber(valueRef.current);
+      return;
+    }
+    if (el) el.value = formatNumber(next);
+    if (next !== valueRef.current) onChange(next);
   };
 
   return (
     <input
+      ref={ref}
       type="text"
       inputMode="decimal"
       autoComplete="off"
       spellCheck={false}
       className={className}
       aria-label={ariaLabel}
-      value={display}
-      step={step}
-      min={min}
-      max={max}
+      defaultValue={formatNumber(value)}
+      data-step={step}
+      onPointerDown={(event) => event.stopPropagation()}
       onFocus={(event) => {
-        focused.current = true;
-        setDraft(event.currentTarget.value);
+        editing.current = true;
+        event.currentTarget.select();
       }}
-      onChange={(event) => setDraft(event.currentTarget.value)}
       onBlur={(event) => commit(event.currentTarget.value)}
       onKeyDown={(event) => {
+        event.stopPropagation();
         if (event.key === 'Enter') {
           event.preventDefault();
           (event.target as HTMLInputElement).blur();
         } else if (event.key === 'Escape') {
           event.preventDefault();
-          focused.current = false;
-          setDraft(null);
+          if (ref.current) ref.current.value = formatNumber(valueRef.current);
+          editing.current = false;
           (event.target as HTMLInputElement).blur();
         }
       }}

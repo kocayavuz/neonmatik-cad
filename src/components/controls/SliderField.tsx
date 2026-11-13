@@ -21,19 +21,20 @@ export function SliderField({
   tip?: string;
 }) {
   const safe = Number.isFinite(value) ? value : min;
-  // Round display for computed widths (e.g. designWidth = drawing.width * scale).
   const shown = Math.round(safe * 1000) / 1000;
+  const clamped = Math.min(max, Math.max(min, shown));
 
   return (
-    <label className="slider-field" title={tip}>
-      <span className="slider-field-label">{label}</span>
-      <span className="slider-field-row">
+    // div — not label: a label wrapping range+text steals keys / fights typing in Chrome.
+    <div className="slider-field" title={tip}>
+      <div className="slider-field-label">{label}</div>
+      <div className="slider-field-row">
         <input
           type="range"
           min={min}
           max={max}
           step={step}
-          value={Math.min(max, Math.max(min, shown))}
+          value={clamped}
           aria-label={label}
           onChange={(event) => onChange(Number(event.target.value))}
         />
@@ -48,7 +49,7 @@ export function SliderField({
           />
           <i>{unit}</i>
         </span>
-      </span>
-    </label>
+      </div>
+    </div>
   );
 }
