@@ -36,9 +36,19 @@ export function CompletaStrip() {
     },
     {
       id: 'split',
-      label: tr ? 'Kes' : 'Split',
-      on: mfg.split.enabled,
-      onClick: () => patchMfg((m) => ({ ...m, split: { ...m.split, enabled: !m.split.enabled } })),
+      label: tr ? 'Elle kes' : 'Manual cut',
+      on: mfg.split.enabled && ((mfg.split.cutsX?.length ?? 0) > 0 || (mfg.split.cutsY?.length ?? 0) > 0),
+      onClick: () =>
+        patchMfg((m) => ({
+          ...m,
+          split: {
+            ...m.split,
+            enabled: !m.split.enabled,
+            keys: true,
+            cutsX: m.split.cutsX ?? [],
+            cutsY: m.split.cutsY ?? [],
+          },
+        })),
     },
     {
       id: 'cover',

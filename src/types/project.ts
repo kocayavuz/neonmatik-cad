@@ -172,6 +172,9 @@ export interface Manufacturing {
     tolerance: number;
     originX: number;
     originY: number;
+    /** Manual cut planes in model mm — never auto-generated from bed size. */
+    cutsX: number[];
+    cutsY: number[];
   };
   filamentDensity: number;
   costing: {
@@ -493,7 +496,7 @@ export function defaultManufacturing(): Manufacturing {
       placing: false,
     },
     split: {
-      enabled: true,
+      enabled: false,
       margin: 4,
       keys: true,
       keyWidth: 8,
@@ -502,6 +505,8 @@ export function defaultManufacturing(): Manufacturing {
       tolerance: 0.3,
       originX: 0,
       originY: 0,
+      cutsX: [],
+      cutsY: [],
     },
     filamentDensity: 1.24,
     costing: {

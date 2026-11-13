@@ -143,7 +143,11 @@ export function Viewport() {
   }, []);
 
   return (
-    <div className={`viewport ${placing || bridgePlacing ? 'placing' : ''} ${uiTool === 'select' ? 'tool-select' : ''}`}>
+    <div
+      className={`viewport ${placing || bridgePlacing ? 'placing' : ''} ${uiTool === 'select' ? 'tool-select' : ''}`}
+      style={{ background: bg }}
+    >
+      {/* Full-viewport brand tiles behind the WebGL layer; opaque model pixels cover them. */}
       <div className="viewport-brand-mark" aria-hidden />
       <div className="view-chrome">
         <div className="view-chrome-left">
@@ -482,6 +486,7 @@ export function Viewport() {
         performance={{ min: 0.5 }}
         camera={{ position: [180, -220, 140], fov: 35, up: [0, 0, 1], near: 0.1, far: 8000, zoom: appearance.projection === 'ortho' ? 3 : 1 }}
         gl={{
+          alpha: true,
           antialias: false,
           powerPreference: 'high-performance',
           preserveDrawingBuffer: false,
@@ -492,6 +497,7 @@ export function Viewport() {
         onCreated={({ camera, gl }) => {
           camera.up.set(0, 0, 1);
           gl.setPixelRatio(1);
+          gl.setClearColor(0x000000, 0);
         }}
         onPointerMissed={() => {
           useProject.getState().selectBridge(null);
@@ -499,7 +505,6 @@ export function Viewport() {
           useProject.getState().selectPath(null);
         }}
       >
-        <color attach="background" args={[bg]} />
         <ambientLight intensity={appearance.ledOn ? 0.06 : 0.38} />
         <hemisphereLight args={['#c5d0dc', '#10141a', appearance.ledOn ? 0.08 : 0.42]} />
         <directionalLight position={[90, -70, 140]} intensity={appearance.ledOn ? 0.22 : 0.78} castShadow={false} />
@@ -629,7 +634,7 @@ function SelectionDock() {
               }
               onClick={() => {
                 useProject.getState().setUiTool('select');
-                useProject.getState().enableBridgeWithTunnel(item.id, true);
+                useProject.getState().enableBridgeWithTunnel(item.id, false);
               }}
             >
               {item.label}

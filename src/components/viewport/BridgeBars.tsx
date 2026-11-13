@@ -15,8 +15,6 @@ type Bar = {
 export function BridgeBars({ z, thickness }: { z: number; thickness: number }) {
   const drawing = useProject((s) => s.drawing);
   const bridges = useProject((s) => s.manufacturing.bridges);
-  const links = useProject((s) => s.manufacturing.wiring.linkIds);
-  const wiringOn = useProject((s) => s.manufacturing.wiring.enabled);
   const show = useProject((s) => s.appearance.show.bridges !== false);
   const uiTool = useProject((s) => s.uiTool);
   const placing = bridges.placing || uiTool === 'bridge';
@@ -68,7 +66,6 @@ export function BridgeBars({ z, thickness }: { z: number; thickness: number }) {
           width={width}
           thickness={thickness}
           enabled={bridges.enabledIds.includes(bar.id)}
-          tunnel={wiringOn && links.includes(bar.id)}
           selected={selectedBridgeId === bar.id}
           // NeonFlex paint mode: don’t let bridge handles eat letter clicks.
           pickable={!placing && !paintByPath}
@@ -140,7 +137,6 @@ function BridgeBarMesh({
   width,
   thickness,
   enabled,
-  tunnel,
   selected,
   pickable,
 }: {
@@ -149,7 +145,6 @@ function BridgeBarMesh({
   width: number;
   thickness: number;
   enabled: boolean;
-  tunnel: boolean;
   selected: boolean;
   pickable: boolean;
 }) {
@@ -167,7 +162,6 @@ function BridgeBarMesh({
   const my = (seg.y1 + seg.y2) / 2;
   const hitW = Math.max(6, width + 4);
   const barH = Math.max(1.2, thickness);
-  const color = selected ? '#ff7a59' : !enabled ? '#8a96a6' : tunnel ? '#5ec8ff' : '#f0c040';
 
   const begin = (event: {
     stopPropagation: () => void;
@@ -217,22 +211,27 @@ function BridgeBarMesh({
       else state.setBridgePlacement(bar.id, next);
       return;
     }
-    // Click = select + enable (+ tunnel) so the bar is clearly “chosen”.
-    state.enableBridgeWithTunnel(bar.id, true);
+    // Click = select + enable as a plain bar (no tunnel / channel bore).
+    state.enableBridgeWithTunnel(bar.id, false);
   };
 
   return (
     <group>
-      {/* Visual bar — same Z plane as the printed bridge (channel floor). */}
-      <mesh position={[mx, my, z]} rotation={[0, 0, angle]} renderOrder={30}>
-        <boxGeometry args={[len, Math.max(2.5, width), barH]} />
-        <meshBasicMaterial color={color} transparent opacity={selected ? 0.95 : 0.85} depthTest={false} />
+      {/* Plain rectangular bar — no tunnel tint, depth-tested with the solid. */}
+      <mesh position={[mx, my, z]} rotation={[0, 0, angle]} renderOrder={2}>
+        <boxGeometry args={[len, Math.max(2.2, width), barH]} />
+        <meshStandardMaterial
+          color={selected ? '#ff7a59' : enabled ? '#c4a574' : '#8a7a6a'}
+          roughness={0.72}
+          metalness={0.05}
+          transparent={!enabled}
+          opacity={enabled ? 1 : 0.45}
+        />
       </mesh>
-      {/* Tall hit volume + handle above the floor so channel walls don’t block picks. */}
+      {/* Invisible hit volume for drag / select */}
       <mesh
-        position={[mx, my, z + barH / 2 + 2]}
+        position={[mx, my, z + barH / 2 + 1.2]}
         rotation={[0, 0, angle]}
-        renderOrder={35}
         onPointerDown={begin}
         onPointerMove={move}
         onPointerUp={end}
@@ -241,22 +240,8 @@ function BridgeBarMesh({
           useProject.getState().removeBridge(bar.id);
         }}
       >
-        <boxGeometry args={[len + 2, hitW, Math.max(6, barH + 4)]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} depthTest={false} />
-      </mesh>
-      <mesh
-        position={[mx, my, z + barH / 2 + 3.2]}
-        renderOrder={36}
-        onPointerDown={begin}
-        onPointerMove={move}
-        onPointerUp={end}
-        onDoubleClick={(event) => {
-          event.stopPropagation();
-          useProject.getState().removeBridge(bar.id);
-        }}
-      >
-        <sphereGeometry args={[selected ? 4.2 : 3.6, 12, 12]} />
-        <meshBasicMaterial color="#ffffff" depthTest={false} />
+        <boxGeometry args={[len + 2, hitW, Math.max(5, barH + 3)]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
     </group>
   );

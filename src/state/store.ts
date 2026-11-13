@@ -258,6 +258,15 @@ function hydrateProject(parsed: ProjectData): ProjectData {
           ...(parsed.manufacturing as Manufacturing)?.wiring,
           linkIds: (parsed.manufacturing as Manufacturing)?.wiring?.linkIds ?? base.manufacturing.wiring.linkIds,
         },
+        split: {
+          ...base.manufacturing.split,
+          ...(parsed.manufacturing as Manufacturing)?.split,
+          // Never inherit legacy “auto-split on bed fit”; cuts are manual only.
+          enabled: (parsed.manufacturing as Manufacturing)?.split?.enabled ?? false,
+          keys: true,
+          cutsX: (parsed.manufacturing as Manufacturing)?.split?.cutsX ?? [],
+          cutsY: (parsed.manufacturing as Manufacturing)?.split?.cutsY ?? [],
+        },
       },
       appearance: {
         ...base.appearance,

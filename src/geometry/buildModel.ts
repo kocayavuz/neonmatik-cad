@@ -84,17 +84,6 @@ function crossings(paths: BuildInput['paths'], axis: 'x' | 'y', coord: number): 
   return clustered;
 }
 
-function cutPositions(min: number, max: number, usable: number, origin: number): number[] {
-  const cuts: number[] = [];
-  let cursor = min + usable + origin;
-  if (cursor < min + 12) cursor = min + usable;
-  while (cursor < max - 12) {
-    cuts.push(cursor);
-    cursor += usable;
-  }
-  return cuts;
-}
-
 export async function buildModel(input: BuildInput): Promise<BuildResult> {
   const api = await getManifold();
   const section = buildSection(input.generation, input.gen1, input.gen2, input.gen3);
@@ -148,12 +137,20 @@ export async function buildModel(input: BuildInput): Promise<BuildResult> {
   const fitsZ = height <= input.printer.z + 0.2;
   if (!fitsZ) warnings.push(`The model is ${height.toFixed(1)} mm tall and the ${input.printer.name} build height is ${input.printer.z} mm. It is not split vertically, because a horizontal cut would open the channel.`);
 
-  const usableX = Math.max(30, input.printer.x - input.split.margin * 2 - (input.split.keys ? input.split.keyDepth : 0));
-  const usableY = Math.max(30, input.printer.y - input.split.margin * 2 - (input.split.keys ? input.split.keyDepth : 0));
-  const xCuts = !fitsXY && input.split.enabled ? cutPositions(channelBox.min[0], channelBox.max[0], usableX, input.split.originX) : [];
-  const yCuts = !fitsXY && input.split.enabled ? cutPositions(channelBox.min[1], channelBox.max[1], usableY, input.split.originY) : [];
-  if (!fitsXY && !input.split.enabled) {
-    warnings.push(`The sign is ${width.toFixed(0)} × ${depth.toFixed(0)} mm and does not fit the ${input.printer.name} bed (${input.printer.x} × ${input.printer.y} mm). Turn on bed splitting or choose a larger printer.`);
+  // Cuts are manual only — never auto-slice to fit the bed.
+  const xCuts = input.split.enabled
+    ? [...(input.split.cutsX ?? [])].filter((c) => Number.isFinite(c)).sort((a, b) => a - b)
+    : [];
+  const yCuts = input.split.enabled
+    ? [...(input.split.cutsY ?? [])].filter((c) => Number.isFinite(c)).sort((a, b) => a - b)
+    : [];
+  if (!fitsXY) {
+    warnings.push(
+      `The sign is ${width.toFixed(0)} × ${depth.toFixed(0)} mm and the bed is ${input.printer.x} × ${input.printer.y} mm. Add manual cut planes (with clips) if you want separate bed sections.`,
+    );
+  }
+  if (input.split.enabled && !xCuts.length && !yCuts.length) {
+    warnings.push('Split is on, but no cut planes are set. Add X/Y cuts yourself — nothing is auto-cut to the bed.');
   }
   warnCriticalCuts(warnings, input, paths, xCuts, yCuts);
 
@@ -192,7 +189,9 @@ export async function buildModel(input: BuildInput): Promise<BuildResult> {
         ),
       );
     });
-    warnings.push(`Split into ${parts.length} bed sections for the ${input.printer.name}. Each part exports shifted to the bed origin. Alignment keys stick across the cut by ${input.split.keyDepth.toFixed(1)} mm when enabled.`);
+    warnings.push(
+      `Split into ${parts.length} bed sections. Each part exports shifted to the bed origin. Clip keys on cut faces are ${input.split.keyDepth.toFixed(1)} mm deep.`,
+    );
   }
   const coverLabel = input.cover.mode === 'rear' ? 'Rear cover' : 'Diffuser cover';
   if (cover) meshes.push(resultMesh('cover', `${prefix} ${coverLabel}`, 'cover', solidMesh(cover), true, '#d5dde2'));
@@ -547,20 +546,15 @@ function splitSolid(api: ManifoldApi, solid: ManifoldSolid, axis: 'x' | 'y', cut
         next.push(part);
         continue;
       }
-      if (!input.split.keys && !input.separatorPins) {
-        next.push(pos, neg);
-        continue;
-      }
+      // Always add interlocking clips on cut faces so parts snap together.
       const spots = crossings(paths, axis, coord);
       const crossMiddle = axis === 'x' ? (box.min[1] + box.max[1]) / 2 : (box.min[0] + box.max[0]) / 2;
       let posK = pos;
       let negK = neg;
       const joinSpots = spots.length ? spots : [crossMiddle];
-      if (input.split.keys) {
-        for (const cross of joinSpots) {
-          negK = negK.add(keyBox(api, axis, coord, cross, input, false));
-          posK = posK.subtract(keyBox(api, axis, coord, cross, input, true));
-        }
+      for (const cross of joinSpots) {
+        negK = negK.add(keyBox(api, axis, coord, cross, input, false));
+        posK = posK.subtract(keyBox(api, axis, coord, cross, input, true));
       }
       if (input.separatorPins) {
         for (const cross of joinSpots) {

@@ -42,16 +42,89 @@ export function ProfilePanel() {
         <NumberField label={t('bedX')} value={printer.x} min={40} onChange={(x) => state.updatePrinter({ x })} />
         <NumberField label={t('bedY')} value={printer.y} min={40} onChange={(y) => state.updatePrinter({ y })} />
         <NumberField label={t('bedZ')} value={printer.z} min={20} onChange={(z) => state.updatePrinter({ z })} />
-        <Check label={t('splitEnabled')} checked={state.manufacturing.split.enabled} onChange={(enabled) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, enabled } }))} />
         <NumberField label={t('bedMargin')} value={state.manufacturing.split.margin} min={0} onChange={(margin) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, margin } }))} />
-        <NumberField label={t('planeShiftX')} value={state.manufacturing.split.originX} tip={t('planeShiftXTip')} onChange={(originX) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, originX } }))} />
-        <NumberField label={t('planeShiftY')} value={state.manufacturing.split.originY} onChange={(originY) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, originY } }))} />
-        <Check label={t('alignmentKeys')} checked={state.manufacturing.split.keys} onChange={(keys) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, keys } }))} />
-        <NumberField label={t('keyWidth')} value={state.manufacturing.split.keyWidth} min={2} onChange={(keyWidth) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, keyWidth } }))} />
-        <NumberField label={t('keyDepth')} value={state.manufacturing.split.keyDepth} min={1} onChange={(keyDepth) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, keyDepth } }))} />
-        <NumberField label={t('keyHeight')} value={state.manufacturing.split.keyHeight} min={1} onChange={(keyHeight) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, keyHeight } }))} />
-        <NumberField label={t('jointTolerance')} value={state.manufacturing.split.tolerance} step={0.05} min={0} tip={t('jointToleranceTip')} onChange={(tolerance) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, tolerance } }))} />
         <NumberField label={t('filamentDensity')} value={state.manufacturing.filamentDensity} step={0.01} unit="g/cm³" tip={t('filamentDensityTip')} onChange={(filamentDensity) => state.patchMfg((mfg) => ({ ...mfg, filamentDensity }))} />
+      </Section>
+
+      <Section title={t('manualSplit')} open={false}>
+        <p className="note">{t('manualSplitHint')}</p>
+        <Check
+          label={t('splitEnabled')}
+          checked={state.manufacturing.split.enabled}
+          onChange={(enabled) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, enabled, keys: true } }))}
+        />
+        <NumberField
+          label={t('cutPlaneX')}
+          value={state.manufacturing.split.originX}
+          tip={t('cutPlaneXTip')}
+          onChange={(originX) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, originX } }))}
+        />
+        <button
+          type="button"
+          onClick={() =>
+            state.patchMfg((mfg) => {
+              const v = Math.round(mfg.split.originX * 10) / 10;
+              const cutsX = mfg.split.cutsX?.includes(v) ? mfg.split.cutsX : [...(mfg.split.cutsX ?? []), v].sort((a, b) => a - b);
+              return { ...mfg, split: { ...mfg.split, enabled: true, keys: true, cutsX } };
+            })
+          }
+        >
+          {t('addCutX')}
+        </button>
+        <NumberField
+          label={t('cutPlaneY')}
+          value={state.manufacturing.split.originY}
+          tip={t('cutPlaneYTip')}
+          onChange={(originY) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, originY } }))}
+        />
+        <button
+          type="button"
+          onClick={() =>
+            state.patchMfg((mfg) => {
+              const v = Math.round(mfg.split.originY * 10) / 10;
+              const cutsY = mfg.split.cutsY?.includes(v) ? mfg.split.cutsY : [...(mfg.split.cutsY ?? []), v].sort((a, b) => a - b);
+              return { ...mfg, split: { ...mfg.split, enabled: true, keys: true, cutsY } };
+            })
+          }
+        >
+          {t('addCutY')}
+        </button>
+        <div className="chip-row" role="list" aria-label={t('activeCuts')}>
+          {(state.manufacturing.split.cutsX ?? []).map((c) => (
+            <button
+              type="button"
+              key={`x-${c}`}
+              title={t('removeCut')}
+              onClick={() =>
+                state.patchMfg((mfg) => ({
+                  ...mfg,
+                  split: { ...mfg.split, cutsX: (mfg.split.cutsX ?? []).filter((v) => v !== c) },
+                }))
+              }
+            >
+              X {c}
+            </button>
+          ))}
+          {(state.manufacturing.split.cutsY ?? []).map((c) => (
+            <button
+              type="button"
+              key={`y-${c}`}
+              title={t('removeCut')}
+              onClick={() =>
+                state.patchMfg((mfg) => ({
+                  ...mfg,
+                  split: { ...mfg.split, cutsY: (mfg.split.cutsY ?? []).filter((v) => v !== c) },
+                }))
+              }
+            >
+              Y {c}
+            </button>
+          ))}
+        </div>
+        <NumberField label={t('clipWidth')} value={state.manufacturing.split.keyWidth} min={2} onChange={(keyWidth) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, keyWidth } }))} />
+        <NumberField label={t('clipDepth')} value={state.manufacturing.split.keyDepth} min={1} onChange={(keyDepth) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, keyDepth } }))} />
+        <NumberField label={t('clipHeight')} value={state.manufacturing.split.keyHeight} min={1} onChange={(keyHeight) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, keyHeight } }))} />
+        <NumberField label={t('jointTolerance')} value={state.manufacturing.split.tolerance} step={0.05} min={0} tip={t('jointToleranceTip')} onChange={(tolerance) => state.patchMfg((mfg) => ({ ...mfg, split: { ...mfg.split, tolerance } }))} />
       </Section>
 
       <div className="stage-nav">
@@ -319,7 +392,7 @@ function Bridges() {
               checked={enabled.includes(bridge.id)}
               onChange={() => {
                 useProject.getState().selectBridge(bridge.id);
-                if (!enabled.includes(bridge.id)) useProject.getState().enableBridgeWithTunnel(bridge.id, true);
+                if (!enabled.includes(bridge.id)) useProject.getState().enableBridgeWithTunnel(bridge.id, false);
                 else toggleBridge(bridge.id);
               }}
             />
