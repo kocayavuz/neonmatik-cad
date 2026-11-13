@@ -549,7 +549,12 @@ export const useProject = create<State>((set, get) => ({
     if (typeof localStorage !== 'undefined') localStorage.setItem('neonmatik-cad-stage', stage);
     set({ stage });
   },
-  setResult: (result, error = null) => set({ result, error, status: error ? 'error' : 'ready' }),
+  setResult: (result, error = null) =>
+    set({
+      result,
+      error,
+      status: error ? 'error' : result ? 'ready' : 'idle',
+    }),
   setStatus: (status) => set({ status }),
   setDrawing: (drawing) => set({ drawing }),
   patch: (partial, history = true) => {

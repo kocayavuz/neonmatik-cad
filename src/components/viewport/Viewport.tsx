@@ -544,10 +544,12 @@ export function Viewport() {
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.06,
         }}
+        frameloop="always"
         onCreated={({ camera, gl }) => {
           camera.up.set(0, 0, 1);
           gl.setPixelRatio(1);
-          gl.setClearColor(0x000000, 0);
+          // Slightly opaque clear so a dead render loop is obvious vs “invisible mesh”.
+          gl.setClearColor(new THREE.Color(bg), 0.001);
         }}
         onPointerMissed={() => {
           useProject.getState().selectBridge(null);
@@ -557,18 +559,18 @@ export function Viewport() {
       >
         <ToneExposure value={screenshotClean ? litPreset.exposure * 1.1 : litPreset.exposure} />
         {screenshotClean && <color attach="background" args={['#0b0d11']} />}
-        <ambientLight intensity={screenshotClean ? (appearance.ledOn ? 0.14 : 0.42) : appearance.ledOn ? 0.05 : 0.38} />
+        <ambientLight intensity={screenshotClean ? (appearance.ledOn ? 0.14 : 0.42) : appearance.ledOn ? 0.22 : 0.48} />
         <hemisphereLight
-          args={['#c5d0dc', '#10141a', screenshotClean ? (appearance.ledOn ? 0.16 : 0.45) : appearance.ledOn ? 0.07 : 0.42]}
+          args={['#c5d0dc', '#10141a', screenshotClean ? (appearance.ledOn ? 0.16 : 0.45) : appearance.ledOn ? 0.2 : 0.48]}
         />
         <directionalLight
           position={[90, -70, 140]}
-          intensity={screenshotClean ? (appearance.ledOn ? 0.32 : 0.85) : appearance.ledOn ? 0.18 : 0.78}
+          intensity={screenshotClean ? (appearance.ledOn ? 0.32 : 0.85) : appearance.ledOn ? 0.45 : 0.85}
           castShadow={false}
         />
         <directionalLight
           position={[-70, 50, 90]}
-          intensity={screenshotClean ? (appearance.ledOn ? 0.12 : 0.32) : appearance.ledOn ? 0.05 : 0.28}
+          intensity={screenshotClean ? (appearance.ledOn ? 0.12 : 0.32) : appearance.ledOn ? 0.18 : 0.35}
         />
         {showGrid && (
           <gridHelper args={[600, 40, gridMajor, gridMinor]} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.05]} />
@@ -588,6 +590,7 @@ export function Viewport() {
         />
         <ProjectionCamera />
         <CameraRig />
+        <RenderKick />
         <ScreenshotCapture />
         <SelectionMissClear />
         {/* Live view: emissive only (smooth). Bloom only for product screenshots. */}
@@ -1623,13 +1626,37 @@ function ProjectionCamera() {
   return null;
 }
 
+/** Keep the WebGL loop painting after async builds (blank canvas with live meshes). */
+function RenderKick() {
+  const meshKey = useProject((state) => {
+    const meshes = state.result?.meshes;
+    if (!meshes?.length) return '0';
+    return `${state.revision}:${meshes.length}:${meshes[0]?.id ?? ''}`;
+  });
+  const { invalidate, gl, scene, camera } = useThree();
+  useEffect(() => {
+    invalidate();
+    const id = requestAnimationFrame(() => {
+      try {
+        gl.render(scene, camera);
+      } catch {
+        /* ignore */
+      }
+      invalidate();
+    });
+    return () => cancelAnimationFrame(id);
+  }, [meshKey, invalidate, gl, scene, camera]);
+  return null;
+}
+
 function CameraRig() {
   const view = useProject((state) => state.appearance.view);
   const fitNonce = useProject((state) => state.appearance.fitNonce);
   const svgName = useProject((state) => state.svgName);
   const hasMesh = useProject((state) => (state.result?.meshes?.length ? 1 : 0));
-  const { camera, controls } = useThree();
-  const fittedSvg = useRef<string | null>(null);
+  const meshEpoch = useProject((state) => state.revision);
+  const { camera, controls, invalidate } = useThree();
+  const fittedKey = useRef<string | null>(null);
   const cameraRef = useRef(camera);
   const controlsRef = useRef(controls);
   cameraRef.current = camera;
@@ -1660,7 +1687,7 @@ function CameraRig() {
       side: [cx + dist, cy, cz],
       iso: [cx + dist * 0.8, cy - dist * 0.9, dist * 0.75],
     } as const;
-    const next = positions[state.appearance.view];
+    const next = positions[state.appearance.view] ?? positions.iso;
     cam.up.set(0, 0, 1);
     cam.position.set(next[0], next[1], next[2]);
     if ((cam as THREE.OrthographicCamera).isOrthographicCamera) {
@@ -1671,6 +1698,7 @@ function CameraRig() {
     cam.lookAt(cx, cy, cz);
     ctrl?.target.set(cx, cy, cz);
     ctrl?.update();
+    invalidate();
   };
 
   // Only re-frame on view preset / Fit button — never on controls identity churn.
@@ -1678,13 +1706,19 @@ function CameraRig() {
     fitCamera();
   }, [view, fitNonce]);
 
-  // One automatic fit when a new design first has geometry.
+  // Re-frame whenever geometry appears (including reload of the same sample name).
   useEffect(() => {
-    if (!hasMesh) return;
-    if (fittedSvg.current === svgName) return;
-    fittedSvg.current = svgName;
-    fitCamera();
-  }, [svgName, hasMesh]);
+    if (!hasMesh) {
+      fittedKey.current = null;
+      return;
+    }
+    const key = `${svgName}|${meshEpoch}|${hasMesh}`;
+    if (fittedKey.current === key) return;
+    fittedKey.current = key;
+    // Defer one frame so OrbitControls / buffer geometry are mounted.
+    const id = requestAnimationFrame(() => fitCamera());
+    return () => cancelAnimationFrame(id);
+  }, [svgName, hasMesh, meshEpoch]);
 
   return null;
 }
