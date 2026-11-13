@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 export function Section({
   title,
@@ -26,6 +26,24 @@ export function Section({
   );
 }
 
+function formatNumber(value: number) {
+  if (!Number.isFinite(value)) return '0';
+  const rounded = Math.round(value * 1e6) / 1e6;
+  return String(rounded);
+}
+
+function parseCommit(raw: string, min?: number, max?: number): number | null {
+  const trimmed = raw.trim().replace(',', '.');
+  if (trimmed === '' || trimmed === '-' || trimmed === '.' || trimmed === '-.') return null;
+  const next = Number(trimmed);
+  if (!Number.isFinite(next)) return null;
+  let value = next;
+  if (min !== undefined) value = Math.max(min, value);
+  if (max !== undefined) value = Math.min(max, value);
+  return value;
+}
+
+/** Local draft while typing so store updates don't clobber half-edited values. */
 export function NumberField({
   label,
   value,
@@ -45,19 +63,40 @@ export function NumberField({
   unit?: string;
   tip?: string;
 }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const display = draft ?? formatNumber(value);
+
+  const commit = (raw: string) => {
+    const next = parseCommit(raw, min, max);
+    setDraft(null);
+    if (next !== null) onChange(next);
+  };
+
   return (
     <label className="field" title={tip}>
       <span>{label}</span>
       <span className="field-input">
         <input
-          type="number"
-          value={Number.isFinite(value) ? value : 0}
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          spellCheck={false}
+          value={display}
+          step={step}
           min={min}
           max={max}
-          step={step}
-          onChange={(event) => {
-            const next = Number(event.target.value);
-            if (Number.isFinite(next)) onChange(next);
+          onFocus={() => setDraft(formatNumber(value))}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={() => commit(draft ?? display)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              (event.target as HTMLInputElement).blur();
+            } else if (event.key === 'Escape') {
+              event.preventDefault();
+              setDraft(null);
+              (event.target as HTMLInputElement).blur();
+            }
           }}
         />
         <i>{unit}</i>

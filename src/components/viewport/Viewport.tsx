@@ -510,7 +510,8 @@ export function Viewport() {
           alpha: true,
           antialias: false,
           powerPreference: 'high-performance',
-          preserveDrawingBuffer: false,
+          // Needed so screenshot can read bloom/glow after EffectComposer.
+          preserveDrawingBuffer: true,
           localClippingEnabled: true,
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: litPreset.exposure,

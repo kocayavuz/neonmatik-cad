@@ -1,3 +1,19 @@
+import { useState } from 'react';
+
+function formatNumber(value: number) {
+  if (!Number.isFinite(value)) return '0';
+  const rounded = Math.round(value * 1e6) / 1e6;
+  return String(rounded);
+}
+
+function parseCommit(raw: string, min: number, max: number): number | null {
+  const trimmed = raw.trim().replace(',', '.');
+  if (trimmed === '' || trimmed === '-' || trimmed === '.' || trimmed === '-.') return null;
+  const next = Number(trimmed);
+  if (!Number.isFinite(next)) return null;
+  return Math.min(max, Math.max(min, next));
+}
+
 /** SignFlex-style slider + mm spin paired control. */
 export function SliderField({
   label,
@@ -18,7 +34,16 @@ export function SliderField({
   unit?: string;
   tip?: string;
 }) {
-  const clamp = (next: number) => Math.min(max, Math.max(min, next));
+  const [draft, setDraft] = useState<string | null>(null);
+  const safe = Number.isFinite(value) ? value : min;
+  const display = draft ?? formatNumber(safe);
+
+  const commit = (raw: string) => {
+    const next = parseCommit(raw, min, max);
+    setDraft(null);
+    if (next !== null) onChange(next);
+  };
+
   return (
     <label className="slider-field" title={tip}>
       <span className="slider-field-label">{label}</span>
@@ -28,20 +53,35 @@ export function SliderField({
           min={min}
           max={max}
           step={step}
-          value={Number.isFinite(value) ? value : min}
+          value={safe}
           aria-label={label}
-          onChange={(event) => onChange(clamp(Number(event.target.value)))}
+          onChange={(event) => {
+            setDraft(null);
+            onChange(Number(event.target.value));
+          }}
         />
         <span className="field-input slider-field-num">
           <input
-            type="number"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            spellCheck={false}
             min={min}
             max={max}
             step={step}
-            value={Number.isFinite(value) ? value : 0}
-            onChange={(event) => {
-              const next = Number(event.target.value);
-              if (Number.isFinite(next)) onChange(clamp(next));
+            value={display}
+            onFocus={() => setDraft(formatNumber(safe))}
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={() => commit(draft ?? display)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                (event.target as HTMLInputElement).blur();
+              } else if (event.key === 'Escape') {
+                event.preventDefault();
+                setDraft(null);
+                (event.target as HTMLInputElement).blur();
+              }
             }}
           />
           <i>{unit}</i>

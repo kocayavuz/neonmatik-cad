@@ -114,10 +114,7 @@ export function ExportPanel() {
           <p>{mount.kind} @ {mount.x.toFixed(1)}, {mount.y.toFixed(1)} mm</p>
           <NumberField label="X" value={mount.x} step={0.5} unit="mm" onChange={(x) => state.updateMount(mount.id, { x })} />
           <NumberField label="Y" value={mount.y} step={0.5} unit="mm" onChange={(y) => state.updateMount(mount.id, { y })} />
-          <label className="field">
-            <span>{t('diameter')}</span>
-            <input type="number" step="0.1" value={mount.diameter} onChange={(event) => state.updateMount(mount.id, { diameter: Number(event.target.value) })} />
-          </label>
+          <NumberField label={t('diameter')} value={mount.diameter} step={0.1} min={0.5} onChange={(diameter) => state.updateMount(mount.id, { diameter })} />
           <button type="button" onClick={() => state.removeMount()}>{t('removeMount')}</button>
         </div>
       )}

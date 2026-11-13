@@ -1,4 +1,4 @@
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import { useProject } from '../../state/store';
 
@@ -12,28 +12,40 @@ function downloadPng(dataUrl: string, filename: string) {
   a.remove();
 }
 
-/** Renders once per screenshotNonce bump and downloads a PNG of the WebGL view. */
+/**
+ * Captures the WebGL canvas after EffectComposer (bloom / glow), not a raw
+ * gl.render which would skip neon lights.
+ */
 export function ScreenshotCapture() {
   const nonce = useProject((s) => s.appearance.screenshotNonce);
   const name = useProject((s) => s.name);
-  const { gl, scene, camera } = useThree();
+  const { gl, invalidate } = useThree();
   const lastNonce = useRef(0);
+  const pending = useRef(false);
+  const nameRef = useRef(name);
+  nameRef.current = name;
 
   useEffect(() => {
-    // Only fire when the user clicks Screenshot — ignore camera/scene/name churn.
     if (!nonce || nonce === lastNonce.current) return;
     lastNonce.current = nonce;
-    // Force a fresh frame into the buffer, then grab pixels.
-    gl.render(scene, camera);
+    pending.current = true;
+    // Demand another composed frame so bloom is in the drawing buffer.
+    invalidate();
+  }, [nonce, invalidate]);
+
+  // Priority above EffectComposer (default 1) so we read the post-processed pixels.
+  useFrame(() => {
+    if (!pending.current) return;
+    pending.current = false;
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const safe = (name || 'neonmatik').replace(/[^\w\-]+/g, '_').slice(0, 40);
+    const safe = (nameRef.current || 'neonmatik').replace(/[^\w\-]+/g, '_').slice(0, 40);
     try {
       const url = gl.domElement.toDataURL('image/png');
       downloadPng(url, `${safe}-${stamp}.png`);
     } catch {
       /* ignore tainted canvas */
     }
-  }, [nonce, gl, scene, camera, name]);
+  }, 1000);
 
   return null;
 }

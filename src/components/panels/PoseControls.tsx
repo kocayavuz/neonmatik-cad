@@ -2,6 +2,11 @@ import { useState } from 'react';
 import { useT } from '../../i18n/useT';
 import { useProject } from '../../state/store';
 
+function formatNumber(value: number) {
+  if (!Number.isFinite(value)) return '0';
+  return String(Math.round(value * 10) / 10);
+}
+
 /** Always-visible pose nudges for Simple and Full modes. */
 export function PoseControls() {
   const t = useT();
@@ -9,10 +14,30 @@ export function PoseControls() {
   const softPatchPath = useProject((s) => s.softPatchPath);
   const requestRebuild = useProject((s) => s.requestRebuild);
   const [step, setStep] = useState(1);
+  const [drafts, setDrafts] = useState<Partial<Record<'offsetX' | 'offsetY' | 'offsetZ', string>>>({});
 
   const nudge = (key: 'offsetX' | 'offsetY' | 'offsetZ', dir: 1 | -1) => {
     const cur = key === 'offsetZ' ? pathOptions.offsetZ ?? 0 : pathOptions[key];
+    setDrafts((d) => {
+      const next = { ...d };
+      delete next[key];
+      return next;
+    });
     softPatchPath({ [key]: Math.round((cur + dir * step) * 10) / 10 });
+    requestRebuild();
+  };
+
+  const commitAxis = (key: 'offsetX' | 'offsetY' | 'offsetZ', raw: string) => {
+    const trimmed = raw.trim().replace(',', '.');
+    setDrafts((d) => {
+      const next = { ...d };
+      delete next[key];
+      return next;
+    });
+    if (trimmed === '' || trimmed === '-' || trimmed === '.' || trimmed === '-.') return;
+    const next = Number(trimmed);
+    if (!Number.isFinite(next)) return;
+    softPatchPath({ [key]: Math.round(next * 10) / 10 });
     requestRebuild();
   };
 
@@ -34,17 +59,33 @@ export function PoseControls() {
           ['Z', 'offsetZ'] as const,
         ]).map(([axis, key]) => {
           const value = key === 'offsetZ' ? pathOptions.offsetZ ?? 0 : pathOptions[key];
+          const display = drafts[key] ?? formatNumber(value);
           return (
             <label key={axis} className={`move-axis move-${axis.toLowerCase()}`}>
               <span>{axis}</span>
               <button type="button" onClick={() => nudge(key, -1)}>{t('nudgeMinus')}</button>
               <input
-                type="number"
-                step={step}
-                value={Number(value.toFixed(1))}
-                onChange={(e) => {
-                  softPatchPath({ [key]: Number(e.target.value) || 0 });
-                  requestRebuild();
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                spellCheck={false}
+                value={display}
+                onFocus={() => setDrafts((d) => ({ ...d, [key]: formatNumber(value) }))}
+                onChange={(e) => setDrafts((d) => ({ ...d, [key]: e.target.value }))}
+                onBlur={() => commitAxis(key, drafts[key] ?? display)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    (e.target as HTMLInputElement).blur();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setDrafts((d) => {
+                      const next = { ...d };
+                      delete next[key];
+                      return next;
+                    });
+                    (e.target as HTMLInputElement).blur();
+                  }
                 }}
               />
               <button type="button" onClick={() => nudge(key, 1)}>{t('nudgePlus')}</button>
@@ -55,6 +96,7 @@ export function PoseControls() {
       <button
         type="button"
         onClick={() => {
+          setDrafts({});
           softPatchPath({ offsetX: 0, offsetY: 0, offsetZ: 0 });
           requestRebuild();
         }}
