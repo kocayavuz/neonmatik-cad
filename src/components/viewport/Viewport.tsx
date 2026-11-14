@@ -605,7 +605,7 @@ export function Viewport() {
   );
 }
 
-/** Floating swatches after clicking a NeonFlex tube in paint mode. */
+/** Floating swatches only after a NeonFlex tube is selected — no empty hint box. */
 function NeonPaintDock() {
   const t = useT();
   const paintOn = useProject((s) => s.manufacturing.paintByPath);
@@ -613,45 +613,36 @@ function NeonPaintDock() {
   const paths = useProject((s) => s.drawing?.paths ?? EMPTY_ARRAY);
   const pathColors = useProject((s) => s.appearance.pathColors);
   const led = useProject((s) => s.appearance.led);
-  if (!paintOn) return null;
-  const index = selectedPathId ? paths.findIndex((p) => p.id === selectedPathId) : -1;
-  const current = selectedPathId ? pathColors[selectedPathId] ?? led : led;
+  if (!paintOn || !selectedPathId) return null;
+  const index = paths.findIndex((p) => p.id === selectedPathId);
+  if (index < 0) return null;
+  const current = pathColors[selectedPathId] ?? led;
   return (
     <div className="neon-paint-dock" role="toolbar" aria-label={t('paintByPath')}>
-      <span className="neon-paint-title">
-        {selectedPathId && index >= 0
-          ? t('pathLetter', { n: index + 1 })
-          : t('paintByPathPick')}
-      </span>
-      {selectedPathId ? (
-        <>
-          <div className="neon-swatches path-neon-swatches" role="listbox">
-            {LED_PRESETS.map((color) => (
-              <button
-                type="button"
-                key={color.name}
-                title={color.name}
-                aria-selected={current.toLowerCase() === color.hex.toLowerCase()}
-                className={current.toLowerCase() === color.hex.toLowerCase() ? 'on' : ''}
-                style={{
-                  background: color.hex,
-                  ['--swatch' as string]: color.glow ?? color.hex,
-                  boxShadow: `0 0 10px ${(color.glow ?? color.hex)}88`,
-                }}
-                onClick={() => useProject.getState().setPathColor(selectedPathId, color.hex)}
-              />
-            ))}
-          </div>
-          <input
-            type="color"
-            value={/^#([0-9a-fA-F]{6})$/.test(current) ? current : '#FFB86B'}
-            aria-label={t('pathColorPick')}
-            onChange={(event) => useProject.getState().setPathColor(selectedPathId, event.target.value)}
+      <span className="neon-paint-title">{t('pathLetter', { n: index + 1 })}</span>
+      <div className="neon-swatches path-neon-swatches" role="listbox">
+        {LED_PRESETS.map((color) => (
+          <button
+            type="button"
+            key={color.name}
+            title={color.name}
+            aria-selected={current.toLowerCase() === color.hex.toLowerCase()}
+            className={current.toLowerCase() === color.hex.toLowerCase() ? 'on' : ''}
+            style={{
+              background: color.hex,
+              ['--swatch' as string]: color.glow ?? color.hex,
+              boxShadow: `0 0 10px ${(color.glow ?? color.hex)}88`,
+            }}
+            onClick={() => useProject.getState().setPathColor(selectedPathId, color.hex)}
           />
-        </>
-      ) : (
-        <span className="note">{t('paintByPathPick')}</span>
-      )}
+        ))}
+      </div>
+      <input
+        type="color"
+        value={/^#([0-9a-fA-F]{6})$/.test(current) ? current : '#FFB86B'}
+        aria-label={t('pathColorPick')}
+        onChange={(event) => useProject.getState().setPathColor(selectedPathId, event.target.value)}
+      />
     </div>
   );
 }
@@ -961,13 +952,19 @@ function Scene() {
             ? appearance.pathColors[mesh.pathId]!
             : appearance.led;
         const pathSelected = paintByPath && !!mesh.pathId && mesh.pathId === selectedPathId;
+        // Never steal LMB while Orbit is active — paint/mount picks resume in Select.
+        const orbiting = uiTool === 'orbit';
         const paintPick =
+          !orbiting &&
           paintByPath &&
-          mesh.pathId &&
+          !!mesh.pathId &&
           (mesh.role === 'silicone' || mesh.role === 'chip' || mesh.role === 'led');
-        // While painting letters, channel walls must not steal NeonFlex hits.
+        const mountPick =
+          !orbiting && placing && (mesh.role === 'channel' || mesh.role === 'part');
+        // Orbit: disable all mesh raycasts. Paint: channel must not cover NeonFlex.
         const blockPick =
-          paintByPath && (mesh.role === 'channel' || mesh.role === 'part' || mesh.role === 'cover');
+          orbiting ||
+          (paintByPath && (mesh.role === 'channel' || mesh.role === 'part' || mesh.role === 'cover'));
         return (
           <group key={mesh.id}>
             <Solid
@@ -988,7 +985,7 @@ function Scene() {
               selected={pathSelected}
               blockPick={blockPick}
               onClick={
-                placing && (mesh.role === 'channel' || mesh.role === 'part')
+                mountPick
                   ? (point) => useProject.getState().toggleMountAt(point.x, point.y)
                   : paintPick
                     ? () => useProject.getState().selectPath(mesh.pathId!)
@@ -1549,9 +1546,10 @@ function Solid({
     />
   );
 
+  // Use click (not pointerdown) so a drag can still reach OrbitControls when raycast isn't blocked.
   const pickHandlers = onClick
     ? {
-        onPointerDown: (event: { stopPropagation: () => void; point: THREE.Vector3 }) => {
+        onClick: (event: { stopPropagation: () => void; point: THREE.Vector3 }) => {
           event.stopPropagation();
           onClick(event.point);
         },
