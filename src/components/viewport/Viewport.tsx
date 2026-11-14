@@ -122,6 +122,9 @@ export function Viewport() {
   const drawing = useProject((state) => state.drawing);
   const selectedMountId = useProject((state) => state.selectedMountId);
   const selectedBridgeId = useProject((state) => state.selectedBridgeId);
+  const selectedPathId = useProject((state) => state.selectedPathId);
+  const posePreview = useProject((state) => state.posePreview);
+  const screenshotClean = useProject((state) => state.screenshotClean);
   // LMB orbit unless placing bridges/holes (those need LMB clicks on the bed).
   // Select/paint use click, not drag — OrbitControls ignores tiny movements as clicks.
   const canOrbit = uiTool !== 'bridge' && uiTool !== 'hole' && !placing && !bridgePlacing;
@@ -165,7 +168,6 @@ export function Viewport() {
   const litPreset = LIT_LEVEL[litLevel];
   const gridMajor = appearance.ledOn ? themeVars['--grid-major-led'] : themeVars['--grid-major'];
   const gridMinor = appearance.ledOn ? themeVars['--grid-minor-led'] : themeVars['--grid-minor'];
-  const screenshotClean = useProject((state) => state.screenshotClean);
   const showGrid =
     !screenshotClean &&
     (appearance.background === 'grid' || presentation === 'manufacturing' || presentation === 'exploded');
@@ -214,6 +216,12 @@ export function Viewport() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // Wake the WebGL loop when meshes arrive (background tabs / stalled rAF).
+  useEffect(() => {
+    const r3f = (globalThis as unknown as { __neonmatikR3F?: { invalidate: () => void } }).__neonmatikR3F;
+    r3f?.invalidate();
+  }, [result, status]);
 
   return (
     <div
@@ -553,7 +561,6 @@ export function Viewport() {
       </div>
       <Canvas
         dpr={[1, 1]}
-        performance={{ min: 0.5 }}
         camera={{ position: [180, -220, 140], fov: 35, up: [0, 0, 1], near: 0.1, far: 8000 }}
         gl={{
           alpha: true,
@@ -566,11 +573,13 @@ export function Viewport() {
           toneMappingExposure: 1.06,
         }}
         frameloop="always"
-        onCreated={({ camera, gl }) => {
-          camera.up.set(0, 0, 1);
-          gl.setPixelRatio(1);
-          // Slightly opaque clear so a dead render loop is obvious vs “invisible mesh”.
-          gl.setClearColor(new THREE.Color(bg), 0.001);
+        onCreated={(state) => {
+          state.camera.up.set(0, 0, 1);
+          state.gl.setPixelRatio(1);
+          state.gl.setClearColor(new THREE.Color(bg), 1);
+          // Expose for diagnostics / force-paint after tab throttle.
+          (globalThis as unknown as { __neonmatikR3F?: typeof state }).__neonmatikR3F = state;
+          state.invalidate();
         }}
         onPointerMissed={() => {
           useProject.getState().selectBridge(null);
@@ -579,7 +588,7 @@ export function Viewport() {
         }}
       >
         <ToneExposure value={screenshotClean ? litPreset.exposure * 1.1 : litPreset.exposure} />
-        {screenshotClean && <color attach="background" args={['#0b0d11']} />}
+        <color attach="background" args={[screenshotClean ? '#0b0d11' : bg]} />
         <ambientLight intensity={screenshotClean ? (appearance.ledOn ? 0.14 : 0.42) : appearance.ledOn ? 0.22 : 0.48} />
         <hemisphereLight
           args={['#c5d0dc', '#10141a', screenshotClean ? (appearance.ledOn ? 0.16 : 0.45) : appearance.ledOn ? 0.2 : 0.48]}
@@ -596,7 +605,19 @@ export function Viewport() {
         {showGrid && (
           <gridHelper args={[600, 40, gridMajor, gridMinor]} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.05]} />
         )}
-        <Scene />
+        {/* Props from outside Canvas — Zustand hooks inside R3F were missing updates (blank/frozen view). */}
+        <Scene
+          result={result}
+          appearance={appearance}
+          drawing={drawing}
+          placing={placing}
+          paintByPath={manufacturing.paintByPath}
+          selectedPathId={selectedPathId}
+          posePreview={posePreview}
+          screenshotClean={screenshotClean}
+          bridgeThickness={manufacturing.bridges.thickness}
+          uiTool={uiTool}
+        />
         <OrbitControls
           makeDefault
           enableDamping
@@ -608,7 +629,6 @@ export function Viewport() {
           zoomSpeed={1}
           panSpeed={1}
           mouseButtons={mouseButtons}
-          // Touches / trackpads still dolly+orbit.
           touches={{
             ONE: THREE.TOUCH.ROTATE,
             TWO: THREE.TOUCH.DOLLY_PAN,
@@ -616,10 +636,9 @@ export function Viewport() {
         />
         <ProjectionCamera />
         <CameraRig />
-        <RenderKick />
+        <RenderKick meshRevision={result?.meshes?.length ? `${result.meshes.length}:${result.meshes[0]?.id}` : '0'} />
         <ScreenshotCapture />
         <SelectionMissClear />
-        {/* Live view: emissive only (smooth). Bloom only for product screenshots. */}
         <AdaptiveBloom
           enabled={screenshotClean}
           beauty
@@ -856,17 +875,29 @@ function ToolContextBar() {
   );
 }
 
-function Scene() {
-  const result = useProject((state) => state.result);
-  const appearance = useProject((state) => state.appearance);
-  const drawing = useProject((state) => state.drawing);
-  const placing = useProject((state) => state.manufacturing.mountDefaults.placing);
-  const paintByPath = useProject((state) => state.manufacturing.paintByPath);
-  const selectedPathId = useProject((state) => state.selectedPathId);
-  const posePreview = useProject((state) => state.posePreview);
-  const screenshotClean = useProject((state) => state.screenshotClean);
-  const bridgeThickness = useProject((state) => state.manufacturing.bridges.thickness);
-  const uiTool = useProject((state) => state.uiTool);
+function Scene({
+  result,
+  appearance,
+  drawing,
+  placing,
+  paintByPath,
+  selectedPathId,
+  posePreview,
+  screenshotClean,
+  bridgeThickness,
+  uiTool,
+}: {
+  result: ReturnType<typeof useProject.getState>['result'];
+  appearance: ReturnType<typeof useProject.getState>['appearance'];
+  drawing: ReturnType<typeof useProject.getState>['drawing'];
+  placing: boolean;
+  paintByPath: boolean;
+  selectedPathId: string | null;
+  posePreview: ReturnType<typeof useProject.getState>['posePreview'];
+  screenshotClean: boolean;
+  bridgeThickness: number;
+  uiTool: ReturnType<typeof useProject.getState>['uiTool'];
+}) {
   const litPreset = LIT_LEVEL[litLevelFromAppearance(appearance)];
   const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), []);
   const size = result?.material.size ?? { x: 100, y: 60, z: 10 };
@@ -1709,14 +1740,12 @@ function ProjectionCamera() {
 }
 
 /** Nudge a paint after async mesh swaps — never fights OrbitControls. */
-function RenderKick() {
-  const revision = useProject((state) => state.revision);
-  const meshCount = useProject((state) => state.result?.meshes?.length ?? 0);
+function RenderKick({ meshRevision }: { meshRevision: string }) {
   const { invalidate } = useThree();
   useEffect(() => {
     const id = requestAnimationFrame(() => invalidate());
     return () => cancelAnimationFrame(id);
-  }, [revision, meshCount, invalidate]);
+  }, [meshRevision, invalidate]);
   return null;
 }
 

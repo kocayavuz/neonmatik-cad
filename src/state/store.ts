@@ -1132,6 +1132,9 @@ export function refreshDrawing(state: ProjectData): PreparedDrawing {
 }
 
 if (typeof window !== 'undefined') {
+  const g = globalThis as unknown as { __neonmatikPersistBound?: boolean };
+  if (!g.__neonmatikPersistBound) {
+  g.__neonmatikPersistBound = true;
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
   useProject.subscribe((state, prev) => {
     // Skip runtime-only noise (selection, status, result, uiTool, pose, drawing).
@@ -1162,4 +1165,5 @@ if (typeof window !== 'undefined') {
       saveProjectBlob(id, toProject(current));
     }, 550);
   });
+  }
 }
