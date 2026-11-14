@@ -265,7 +265,8 @@ export function collapseStrokeOutlinePairs(paths: CenterPath[]): {
       if (!b.closed) continue;
       const lenB = polylineLength(b.points, b.closed);
       const ratio = lenA / Math.max(0.1, lenB);
-      if (ratio < 0.45 || ratio > 2.2) continue;
+      // Looser pairing — small/uneven glyph outlines still collapse to a tube.
+      if (ratio < 0.3 || ratio > 3.2) continue;
       const aInB = pointInPoly(a.points[0], b.points);
       const bInA = pointInPoly(b.points[0], a.points);
       if (!aInB && !bInA) continue;
@@ -275,10 +276,10 @@ export function collapseStrokeOutlinePairs(paths: CenterPath[]): {
       for (const p of sa) dists.push(nearestDistToPath(p, b.points));
       const mean = dists.reduce((s, d) => s + d, 0) / dists.length;
       // Allow thinner neon outlines (mean gap can be < 1.2 mm after mm scale).
-      if (mean < 0.35 || mean > 40) continue;
+      if (mean < 0.15 || mean > 55) continue;
       const variance = dists.reduce((s, d) => s + (d - mean) ** 2, 0) / dists.length;
       const cv = Math.sqrt(variance) / mean;
-      if (cv > 0.45) continue;
+      if (cv > 0.65) continue;
       if (cv < bestScore) {
         bestScore = cv;
         partner = j;
@@ -598,7 +599,25 @@ export function prepareDrawing(
     });
   }
   if (options.includeFilled) {
-    paths = [...paths, ...collapsed.leftovers];
+    // Keep unpaired filled outlines — small glyphs often arrive as fill-only paths.
+    if (collapsed.leftovers.length) {
+      paths = [...paths, ...collapsed.leftovers];
+      if (strokePaths.length) {
+        warnings.push({
+          level: 'info',
+          code: 'svgOutlineIncluded',
+          vars: { n: collapsed.leftovers.length },
+          message: `Included ${collapsed.leftovers.length} filled outline${collapsed.leftovers.length === 1 ? '' : 's'} as NeonFlex path${collapsed.leftovers.length === 1 ? '' : 's'}.`,
+        });
+      } else {
+        warnings.push({
+          level: 'info',
+          code: 'svgOutlineFallback',
+          message:
+            'Using filled outlines as the tube path — verify scale and shape. Prefer a monoline SVG when possible.',
+        });
+      }
+    }
   } else if (!paths.length && collapsed.leftovers.length) {
     // Last resort: use unpaired filled outlines as centerlines so import is not empty.
     paths = collapsed.leftovers;
@@ -610,10 +629,10 @@ export function prepareDrawing(
     });
   } else if (collapsed.leftovers.length && strokePaths.length) {
     warnings.push({
-      level: 'info',
+      level: 'warn',
       code: 'svgOutlineSkipped',
       vars: { n: collapsed.leftovers.length },
-      message: `${collapsed.leftovers.length} unpaired filled outline${collapsed.leftovers.length === 1 ? '' : 's'} skipped (stroke paths are used).`,
+      message: `${collapsed.leftovers.length} unpaired filled outline${collapsed.leftovers.length === 1 ? '' : 's'} skipped (stroke paths are used). Enable “Use filled outlines” to keep them.`,
     });
   }
   if (options.cleanup) {
@@ -646,6 +665,9 @@ export function prepareDrawing(
   if (options.cornerRadius > 0) {
     let skipped = 0;
     paths = paths.map((path) => {
+      // Skip fillet on tiny paths — a 2 mm radius erases small letters.
+      const len = polylineLength(path.points, path.closed);
+      if (len < options.cornerRadius * 6) return path;
       const filleted = filletPolyline(path.points, options.cornerRadius, path.closed);
       skipped += filleted.skipped;
       return { ...path, points: filleted.points };
@@ -657,7 +679,8 @@ export function prepareDrawing(
       });
     }
   }
-  paths = paths.filter((path) => path.points.length >= 2 && polylineLength(path.points, path.closed) > 0.2);
+  // Keep anything with ≥2 points pre-scale; drop only after design-width scale.
+  paths = paths.filter((path) => path.points.length >= 2);
 
   const scale = Math.max(0.05, options.scale ?? 1);
   const rotation = ((options.rotationDeg ?? 0) * Math.PI) / 180;
@@ -691,6 +714,18 @@ export function prepareDrawing(
         }),
       }));
     }
+  }
+
+  // Length floor after scale so tiny SVG units survive design-width enlarge.
+  const beforeLen = paths.length;
+  paths = paths.filter((path) => polylineLength(path.points, path.closed) > 0.05);
+  if (beforeLen > paths.length) {
+    warnings.push({
+      level: 'info',
+      code: 'svgShortDropped',
+      vars: { n: beforeLen - paths.length },
+      message: `Dropped ${beforeLen - paths.length} path${beforeLen - paths.length === 1 ? '' : 's'} shorter than 0.05 mm after scale.`,
+    });
   }
 
   // Densify after scale so enlarged artwork doesn’t inherit coarse chords.

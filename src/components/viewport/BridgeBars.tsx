@@ -26,8 +26,10 @@ export function BridgeBars({ z, thickness }: { z: number; thickness: number }) {
   const bars = useMemo((): Bar[] => {
     const placements = bridges.placements ?? {};
     const dismissed = new Set(bridges.dismissedIds ?? []);
+    const enabled = new Set(bridges.enabledIds);
+    // Only draw confirmed suggestions — ghost bars looked like auto-added bridges.
     const suggested = (drawing?.bridges ?? [])
-      .filter((b) => !dismissed.has(b.id))
+      .filter((b) => !dismissed.has(b.id) && enabled.has(b.id))
       .map((b) => {
         const p = placements[b.id];
         return {
@@ -51,7 +53,7 @@ export function BridgeBars({ z, thickness }: { z: number; thickness: number }) {
       };
     });
     return [...suggested, ...manual];
-  }, [drawing?.bridges, bridges.manual, bridges.placements, bridges.dismissedIds]);
+  }, [drawing?.bridges, bridges.manual, bridges.placements, bridges.dismissedIds, bridges.enabledIds]);
 
   if (!show && !placing && !selectMode) return null;
 

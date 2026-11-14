@@ -304,8 +304,19 @@ function hydrateProject(parsed: ProjectData): ProjectData {
         bedMode: parsed.appearance?.bedMode ?? base.appearance.bedMode,
         showBendMarkers: parsed.appearance?.showBendMarkers ?? base.appearance.showBendMarkers,
         transparentHoles: parsed.appearance?.transparentHoles ?? base.appearance.transparentHoles,
-        pathColors: parsed.appearance?.pathColors ?? base.appearance.pathColors,
+        pathColors: (() => {
+          const colors = { ...(parsed.appearance?.pathColors ?? base.appearance.pathColors) };
+          // Legacy near-white cool (#EAF4FF) washed into daylight — map to distinct cool blue.
+          for (const [id, hex] of Object.entries(colors)) {
+            if (hex?.toLowerCase() === '#eaf4ff') colors[id] = '#8FB8E0';
+          }
+          return colors;
+        })(),
         channel: parsed.appearance?.channel || base.appearance.channel,
+        led:
+          (parsed.appearance?.led ?? base.appearance.led)?.toLowerCase() === '#eaf4ff'
+            ? '#8FB8E0'
+            : (parsed.appearance?.led ?? base.appearance.led),
         ledOn: typeof parsed.appearance?.ledOn === 'boolean' ? parsed.appearance.ledOn : base.appearance.ledOn,
         litLevel: parsed.appearance?.litLevel ?? base.appearance.litLevel,
         // Preserve saved dim values; only fill when missing/NaN.
@@ -786,46 +797,34 @@ function createProjectStore() {
         },
       };
       const next = { ...state, ...apply(state, projectPatch, true) };
-      try {
-        if (!svgText.trim()) {
-          return {
-            ...next,
-            drawing: null,
-            result: null,
-            error: null,
-            status: 'idle' as const,
-            selectedBridgeId: null,
-            selectedMountId: null,
-            selectedPathId: null,
-            uiTool: 'orbit' as const,
-            screenshotClean: false,
-          };
-        }
-        const drawing = refreshDrawing(next);
+      // Defer prepareDrawing to useModel (revision effect) — avoid double/triple sync parse on upload.
+      if (!svgText.trim()) {
         return {
           ...next,
-          drawing,
-          // Keep previous solid until the new build lands (blank flash looked like a dead app).
-          result: drawing.paths.length ? state.result : null,
+          drawing: null,
+          result: null,
           error: null,
-          status: drawing.paths.length ? ('building' as const) : ('idle' as const),
+          status: 'idle' as const,
           selectedBridgeId: null,
           selectedMountId: null,
           selectedPathId: null,
           uiTool: 'orbit' as const,
           screenshotClean: false,
         };
-      } catch (err) {
-        return {
-          ...next,
-          drawing: null,
-          result: null,
-          status: 'error' as const,
-          error: err instanceof Error ? err.message : String(err),
-          uiTool: 'orbit' as const,
-          screenshotClean: false,
-        };
       }
+      return {
+        ...next,
+        // Clear paths immediately so stale geometry isn't shown; solid stays until rebuild.
+        drawing: null,
+        result: state.result,
+        error: null,
+        status: 'building' as const,
+        selectedBridgeId: null,
+        selectedMountId: null,
+        selectedPathId: null,
+        uiTool: 'orbit' as const,
+        screenshotClean: false,
+      };
     });
   },
   addMount: (x, y) => {

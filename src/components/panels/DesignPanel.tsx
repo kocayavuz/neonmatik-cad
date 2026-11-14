@@ -23,7 +23,9 @@ const SVG_WARN_KEYS = new Set<string>([
   'svgNoCenterline',
   'svgCollapsed',
   'svgOutlineFallback',
+  'svgOutlineIncluded',
   'svgOutlineSkipped',
+  'svgShortDropped',
   'svgCleanup',
   'svgSplitClosed',
 ]);

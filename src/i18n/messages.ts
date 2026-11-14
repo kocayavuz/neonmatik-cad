@@ -212,7 +212,10 @@ const en = {
   svgCollapsed: 'Collapsed {n} outline pair(s) into NeonFlex centerline(s).',
   svgOutlineFallback:
     'No stroke centerline found — using filled outlines as the tube path. Check scale/shape, or enable “Use filled outlines”.',
-  svgOutlineSkipped: '{n} unpaired filled outline(s) skipped (stroke paths are used).',
+  svgOutlineIncluded: 'Included {n} filled outline(s) as NeonFlex path(s).',
+  svgOutlineSkipped:
+    '{n} unpaired filled outline(s) skipped (stroke paths are used). Enable “Use filled outlines” to keep them.',
+  svgShortDropped: 'Dropped {n} path(s) shorter than 0.05 mm after scale.',
   svgCleanup: 'Cleanup removed short segments under {mm} mm. Corners were kept.',
   svgSplitClosed: 'Split {n} closed loop(s) into open arcs for NeonFlex feed.',
 
@@ -788,7 +791,10 @@ const tr: Record<MessageKey, string> = {
   svgCollapsed: '{n} kontur çifti NeonFlex merkez çizgisine indirildi.',
   svgOutlineFallback:
     'Stroke merkez çizgisi yok — dolu konturlar tüp yolu olarak kullanılıyor. Ölçek/şekli kontrol edin veya “Dolu konturları kullan”ı açın.',
-  svgOutlineSkipped: '{n} eşleşmeyen dolu kontur atlandı (stroke path’ler kullanılıyor).',
+  svgOutlineIncluded: '{n} dolu kontur NeonFlex yolu olarak alındı.',
+  svgOutlineSkipped:
+    '{n} eşleşmeyen dolu kontur atlandı (stroke path’ler kullanılıyor). Tutmak için “Dolu konturları kullan”ı açın.',
+  svgShortDropped: 'Ölçek sonrası 0.05 mm’den kısa {n} yol silindi.',
   svgCleanup: 'Temizlik {mm} mm’den kısa parçaları sildi. Köşeler korundu.',
   svgSplitClosed: '{n} kapalı döngü NeonFlex beslemesi için açık yaya bölündü.',
 

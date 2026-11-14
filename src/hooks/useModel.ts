@@ -127,25 +127,12 @@ function runBuild(
 
 export function useModel() {
   const revision = useProject((state) => state.revision);
-  const svgText = useProject((state) => state.svgText);
 
-  // Parse only when the SVG source changes. Path/scale tweaks refresh via revision rebuild.
-  useEffect(() => {
-    try {
-      const state = useProject.getState();
-      if (!state.svgText?.trim()) {
-        state.setDrawing(EMPTY_DRAWING);
-        return;
-      }
-      state.setDrawing(refreshDrawing(state));
-    } catch (err) {
-      useProject.getState().setResult(null, err instanceof Error ? err.message : String(err));
-    }
-  }, [svgText]);
-
+  // Single prepareDrawing pass per revision (setSvg used to parse + this effect + svgText effect = 3×).
   useEffect(() => {
     const state = useProject.getState();
     if (!state.svgText?.trim()) {
+      useProject.getState().setDrawing(EMPTY_DRAWING);
       useProject.getState().setResult(null);
       return;
     }

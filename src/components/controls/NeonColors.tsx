@@ -64,13 +64,24 @@ export function NeonColors({ compact = false }: { compact?: boolean }) {
   );
 }
 
+function isWhiteFamily(hex: string): boolean {
+  const p = parseHex(hex);
+  if (!p) return false;
+  const [r, g, b] = p;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  // High luminance + low saturation (warm cream or cool blue-white).
+  return max >= 140 && max - min <= 110;
+}
+
 export function resolveNeonLook(hex: string): { glow: string; core: string; off: string } {
   const preset = LED_PRESETS.find((item) => item.hex.toLowerCase() === hex.toLowerCase());
   const glow = preset?.glow ?? hex;
+  // Whites: barely bleach — daylight vs cool white used to wash to the same white.
+  const bleach = isWhiteFamily(hex) || isWhiteFamily(glow) ? 0.08 : 0.42;
   return {
     glow,
-    // Hotter core for tube body — closer to white for saturated colors.
-    core: preset?.glow ? mixHex(glow, '#ffffff', 0.42) : mixHex(hex, '#ffffff', 0.32),
+    core: preset?.glow ? mixHex(glow, '#ffffff', bleach) : mixHex(hex, '#ffffff', Math.min(0.32, bleach + 0.12)),
     off: preset?.off ?? '#d7dde4',
   };
 }

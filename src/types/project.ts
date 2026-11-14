@@ -345,8 +345,9 @@ export const WIDTH_PRESETS = [5, 6, 8, 10, 12, 15];
 
 /** Real NeonFlex / LED neon tube hues used in sign shops (compact paint set). */
 export const LED_PRESETS: { name: string; hex: string; glow?: string; off?: string }[] = [
-  { name: 'Warm white', hex: '#FFB86B', glow: '#FFD4A0', off: '#E8D5C0' },
-  { name: 'Cool white', hex: '#EAF4FF', glow: '#FFFFFF', off: '#D4DCE6' },
+  // Daylight (~4000K) vs cool white (~6500K) stay visually distinct when lit — no pure-white glow.
+  { name: 'Daylight', hex: '#FFB86B', glow: '#FFC878', off: '#E8D5C0' },
+  { name: 'Cool white', hex: '#8FB8E0', glow: '#A8CCEC', off: '#B0BCC8' },
   { name: 'Red', hex: '#FF1E1E', glow: '#FF5A5A', off: '#C89494' },
   { name: 'Orange', hex: '#FF6B00', glow: '#FF9A3D', off: '#C8A890' },
   { name: 'Amber', hex: '#FFB000', glow: '#FFD24D', off: '#C8B890' },
@@ -485,7 +486,7 @@ export function defaultManufacturing(): Manufacturing {
       width: 4,
       thickness: 2,
       elevation: 0,
-      maxGap: 45,
+      maxGap: 18,
       placing: false,
     },
     mounts: [],
@@ -687,10 +688,11 @@ export function defaultPathOptions(): PathOptions {
   return {
     // Chord error for Bézier/arc flatten — keep low so viewport walls aren’t polygonal.
     resolution: 0.22,
-    cornerRadius: 2,
+    cornerRadius: 0.5,
     cleanup: true,
-    minSegment: 0.12,
-    includeFilled: false,
+    minSegment: 0.08,
+    // Keep fill-only glyph outlines (Illustrator lettering) by default.
+    includeFilled: true,
     // Default NeonFlex/LED strip bend floor (override with product datasheet).
     minBendRadius: 10,
     scale: 1,

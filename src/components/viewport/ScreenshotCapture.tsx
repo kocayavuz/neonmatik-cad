@@ -46,6 +46,12 @@ function loadWatermark(): Promise<HTMLImageElement> {
   return watermarkLoading;
 }
 
+/** Target pixel ratio for product PNGs — live view stays light; shots go hi-res. */
+function screenshotPixelRatio(current: number): number {
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  return Math.min(3, Math.max(2.5, Math.max(current, dpr) * 2));
+}
+
 /** Composite theme bg + brand tiles UNDER the WebGL buffer (logos never land on the solid). */
 async function captureWithBrandLogos(gl: THREE.WebGLRenderer, bg: string): Promise<string> {
   const src = gl.domElement;
@@ -80,16 +86,17 @@ async function captureWithBrandLogos(gl: THREE.WebGLRenderer, bg: string): Promi
 
 /**
  * Product screenshot: hide CAD helpers, keep transparent clear so solid covers logos,
- * then composite brand tiles under the WebGL pixels (toDataURL alone cannot see CSS).
+ * bump drawing-buffer DPR for a sharp PNG, then composite brand tiles under WebGL pixels.
  */
 export function ScreenshotCapture() {
   const nonce = useProject((s) => s.appearance.screenshotNonce);
   const name = useProject((s) => s.name);
-  const { gl, scene, invalidate } = useThree();
+  const { gl, scene, invalidate, size } = useThree();
   const lastNonce = useRef<number | null>(null);
   const waitFrames = useRef(0);
   const nameRef = useRef(name);
   const busy = useRef(false);
+  const restorePr = useRef<number | null>(null);
   nameRef.current = name;
 
   useEffect(() => {
@@ -105,10 +112,18 @@ export function ScreenshotCapture() {
     scene.background = null;
     gl.setClearColor(new THREE.Color(0x0b0d11), 0);
     gl.setClearAlpha(0);
+
+    // Live DPR is capped ~1–1.5; screenshots need a larger drawing buffer.
+    if (restorePr.current == null) restorePr.current = gl.getPixelRatio();
+    const w = Math.max(1, size.width || gl.domElement.clientWidth);
+    const h = Math.max(1, size.height || gl.domElement.clientHeight);
+    gl.setPixelRatio(screenshotPixelRatio(restorePr.current));
+    gl.setSize(w, h, false);
+
     useProject.getState().setScreenshotClean(true);
-    waitFrames.current = 6;
+    waitFrames.current = 8;
     invalidate();
-  }, [nonce, invalidate, gl, scene]);
+  }, [nonce, invalidate, gl, scene, size.width, size.height]);
 
   // Priority MUST stay 0 — priority>0 disables R3F auto-render.
   useFrame(() => {
@@ -121,6 +136,24 @@ export function ScreenshotCapture() {
     busy.current = true;
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const safe = (nameRef.current || 'neonmatik').replace(/[^\w\-]+/g, '_').slice(0, 40);
+
+    const restoreLiveDpr = () => {
+      const prev = restorePr.current;
+      restorePr.current = null;
+      if (prev != null) {
+        const w = Math.max(1, size.width || gl.domElement.clientWidth);
+        const h = Math.max(1, size.height || gl.domElement.clientHeight);
+        gl.setPixelRatio(prev);
+        gl.setSize(w, h, false);
+      }
+      scene.background = null;
+      gl.setClearColor(new THREE.Color(liveClearColor()), 0);
+      gl.setClearAlpha(0);
+      useProject.getState().setScreenshotClean(false);
+      busy.current = false;
+      invalidate();
+    };
+
     void captureWithBrandLogos(gl, '#0b0d11')
       .then((url) => downloadPng(url, `${safe}-${stamp}.png`))
       .catch(() => {
@@ -130,14 +163,7 @@ export function ScreenshotCapture() {
           /* ignore */
         }
       })
-      .finally(() => {
-        scene.background = null;
-        gl.setClearColor(new THREE.Color(liveClearColor()), 0);
-        gl.setClearAlpha(0);
-        useProject.getState().setScreenshotClean(false);
-        busy.current = false;
-        invalidate();
-      });
+      .finally(restoreLiveDpr);
   });
 
   return null;
