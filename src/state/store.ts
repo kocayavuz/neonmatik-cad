@@ -406,7 +406,8 @@ function initialStage(): AppStage {
   return stored === 'design' || stored === 'build' || stored === 'manufacture' ? stored : 'design';
 }
 
-export const useProject = create<State>((set, get) => ({
+function createProjectStore() {
+  return create<State>((set, get) => ({
   ...loadStored(),
   projectId: loadStoredId(),
   locale: detectLocale(),
@@ -1090,6 +1091,18 @@ export const useProject = create<State>((set, get) => ({
     get().requestRebuild();
   },
 }));
+}
+
+type ProjectStore = ReturnType<typeof createProjectStore>;
+
+/** Survive Vite HMR — duplicate module instances were splitting UI vs Canvas state (dead camera/orbit). */
+const storeGlobal = globalThis as unknown as { __neonmatikProject?: ProjectStore };
+export const useProject: ProjectStore = storeGlobal.__neonmatikProject ?? createProjectStore();
+storeGlobal.__neonmatikProject = useProject;
+
+export function activeProjectStore(): ProjectStore {
+  return useProject;
+}
 
 export function activePrinter(state: ProjectData): PrinterPreset {
   return state.printers.find((printer) => printer.id === state.activePrinterId) ?? state.printers[0];

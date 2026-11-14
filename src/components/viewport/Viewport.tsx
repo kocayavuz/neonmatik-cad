@@ -1,5 +1,5 @@
 import { Line, OrbitControls } from '@react-three/drei';
-import { Canvas, useThree } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { LitLevelKeys } from '../controls/LitLevelKeys';
@@ -23,6 +23,16 @@ import { ScreenshotCapture } from './ScreenshotCapture';
 
 /** Stable no-op so React doesn't thrash mesh.raycast every render. */
 const noopRaycast = () => {};
+
+/**
+ * Live tool check — Canvas children often miss Zustand re-renders, so Orbit
+ * mode must be read from getState() at raycast time, not from a stale prop.
+ */
+function cadMeshRaycast(this: THREE.Mesh, raycaster: THREE.Raycaster, intersects: THREE.Intersection[]) {
+  const s = useProject.getState();
+  if (s.uiTool === 'orbit') return;
+  THREE.Mesh.prototype.raycast.call(this, raycaster, intersects);
+}
 
 /** Apply ACES exposure without remounting Canvas when lit level changes. */
 function ToneExposure({ value }: { value: number }) {
@@ -390,14 +400,25 @@ export function Viewport() {
 
             <ToolGroup label={t('toolbarCamera')} open={openPanel === 'camera'} onToggle={() => togglePanel('camera')}>
               {views.map((view) => (
-                <button type="button" key={view.id} className={appearance.view === view.id ? 'on' : ''} onClick={() => useProject.getState().patchAppearance({ view: view.id })}>
+                <button
+                  type="button"
+                  key={view.id}
+                  className={appearance.view === view.id ? 'on' : ''}
+                  onClick={() =>
+                    useProject.getState().patchAppearance({
+                      view: view.id,
+                      // Always bump fitNonce so the Canvas camera rig cannot miss the change.
+                      fitNonce: (useProject.getState().appearance.fitNonce || 0) + 1,
+                    })
+                  }
+                >
                   {view.label}
                 </button>
               ))}
               <button type="button" className={appearance.projection === 'ortho' ? 'on' : ''} onClick={() => useProject.getState().patchAppearance({ projection: appearance.projection === 'ortho' ? 'perspective' : 'ortho' })}>
                 {appearance.projection === 'ortho' ? t('ortho') : t('persp')}
               </button>
-              <button type="button" onClick={() => useProject.getState().patchAppearance({ fitNonce: appearance.fitNonce + 1 })}>
+              <button type="button" onClick={() => useProject.getState().patchAppearance({ fitNonce: (appearance.fitNonce || 0) + 1 })}>
                 {t('fitView')}
               </button>
               <button
@@ -579,14 +600,19 @@ export function Viewport() {
         <OrbitControls
           makeDefault
           enableDamping
-          dampingFactor={0.08}
+          dampingFactor={0.12}
           enableRotate={canOrbit}
-          // Right-drag pan + middle zoom always — like a normal CAD view.
           enablePan
-          rotateSpeed={0.9}
-          zoomSpeed={0.9}
-          panSpeed={0.85}
+          enableZoom
+          rotateSpeed={1}
+          zoomSpeed={1}
+          panSpeed={1}
           mouseButtons={mouseButtons}
+          // Touches / trackpads still dolly+orbit.
+          touches={{
+            ONE: THREE.TOUCH.ROTATE,
+            TWO: THREE.TOUCH.DOLLY_PAN,
+          }}
         />
         <ProjectionCamera />
         <CameraRig />
@@ -954,16 +980,12 @@ function Scene() {
         const pathSelected = paintByPath && !!mesh.pathId && mesh.pathId === selectedPathId;
         const paintPick =
           paintByPath &&
-          uiTool !== 'orbit' &&
-          uiTool !== 'bridge' &&
-          uiTool !== 'hole' &&
           !!mesh.pathId &&
           (mesh.role === 'silicone' || mesh.role === 'chip' || mesh.role === 'led');
         const mountPick = placing && (mesh.role === 'channel' || mesh.role === 'part');
-        // Pure Orbit tool: no mesh hits. Paint: channel must not cover NeonFlex tubes.
+        // Paint: channel must not cover NeonFlex. Orbit is gated inside cadMeshRaycast.
         const blockPick =
-          uiTool === 'orbit' ||
-          (paintByPath && (mesh.role === 'channel' || mesh.role === 'part' || mesh.role === 'cover'));
+          paintByPath && (mesh.role === 'channel' || mesh.role === 'part' || mesh.role === 'cover');
         return (
           <group key={mesh.id}>
             <Solid
@@ -985,9 +1007,16 @@ function Scene() {
               blockPick={blockPick}
               onClick={
                 mountPick
-                  ? (point) => useProject.getState().toggleMountAt(point.x, point.y)
+                  ? (point) => {
+                      if (useProject.getState().uiTool === 'orbit') return;
+                      useProject.getState().toggleMountAt(point.x, point.y);
+                    }
                   : paintPick
-                    ? () => useProject.getState().selectPath(mesh.pathId!)
+                    ? () => {
+                        const tool = useProject.getState().uiTool;
+                        if (tool === 'orbit' || tool === 'bridge' || tool === 'hole') return;
+                        useProject.getState().selectPath(mesh.pathId!);
+                      }
                     : undefined
               }
             />
@@ -1555,6 +1584,8 @@ function Solid({
       }
     : {};
 
+  const raycast = blockPick ? noopRaycast : cadMeshRaycast;
+
   if (Math.abs(scale - 1) > 1e-4) {
     return (
       <group position={[position[0] + center.x, position[1] + center.y, position[2] + center.z]} scale={scale}>
@@ -1562,8 +1593,8 @@ function Solid({
           geometry={geometry}
           position={[-center.x, -center.y, -center.z]}
           renderOrder={selected || role === 'silicone' ? 20 : 0}
-      raycast={blockPick ? noopRaycast : undefined}
-      {...pickHandlers}
+          raycast={raycast}
+          {...pickHandlers}
         >
           {material}
         </mesh>
@@ -1576,7 +1607,7 @@ function Solid({
       geometry={geometry}
       position={position}
       renderOrder={selected || role === 'silicone' ? 20 : 0}
-      raycast={blockPick ? noopRaycast : undefined}
+      raycast={raycast}
       {...pickHandlers}
     >
       {material}
@@ -1584,7 +1615,66 @@ function Solid({
   );
 }
 
-/** Swap perspective/ortho without remounting the whole Canvas (was key={projection}). */
+type OrbitLike = {
+  target: THREE.Vector3;
+  update: () => void;
+  enabled: boolean;
+  enableRotate: boolean;
+  object: THREE.Camera;
+};
+
+function frameCamera(
+  camera: THREE.Camera,
+  controls: OrbitLike | null,
+  view: 'top' | 'front' | 'back' | 'side' | 'iso',
+) {
+  const state = useProject.getState();
+  const result = state.result;
+  const drawing = state.drawing;
+  let size = result?.material.size ?? { x: 120, y: 70, z: 12 };
+  let origin = result?.material.origin ?? { x: 0, y: 0, z: 0 };
+  if ((!result || size.x < 1) && drawing && drawing.width > 0) {
+    size = { x: Math.max(20, drawing.width), y: Math.max(20, drawing.height), z: 12 };
+    origin = { x: 0, y: 0, z: 0 };
+  }
+  const cx = origin.x + size.x / 2;
+  const cy = origin.y + size.y / 2;
+  const cz = origin.z + size.z / 2;
+  const span = Math.max(size.x, size.y, 40);
+  const dist = span * 1.35;
+  const positions = {
+    top: [cx, cy, dist] as const,
+    front: [cx, cy - dist, cz] as const,
+    back: [cx, cy + dist, cz] as const,
+    side: [cx + dist, cy, cz] as const,
+    iso: [cx + dist * 0.8, cy - dist * 0.9, dist * 0.75] as const,
+  };
+  const next = positions[view] ?? positions.iso;
+
+  camera.up.set(0, 0, 1);
+  camera.position.set(next[0], next[1], next[2]);
+  if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
+    const ortho = camera as THREE.OrthographicCamera;
+    ortho.zoom = 280 / span;
+    ortho.updateProjectionMatrix();
+  }
+  camera.lookAt(cx, cy, cz);
+  camera.updateMatrixWorld();
+
+  // OrbitControls keeps its own spherical state — must sync target THEN update,
+  // or the next dampened frame snaps the camera back to the old angle.
+  try {
+    const target = controls && 'target' in controls ? (controls as OrbitLike).target : null;
+    if (target && typeof (target as THREE.Vector3).set === 'function') {
+      (target as THREE.Vector3).set(cx, cy, cz);
+      (controls as OrbitLike).update?.();
+    }
+  } catch {
+    /* controls may be unavailable mid-remount */
+  }
+}
+
+/** Swap perspective/ortho without remounting the whole Canvas. */
 function ProjectionCamera() {
   const projection = useProject((state) => state.appearance.projection);
   const { set, size, camera, controls } = useThree();
@@ -1595,125 +1685,78 @@ function ProjectionCamera() {
     mode.current = projection;
     const position = camera.position.clone();
     const up = camera.up.clone();
-    const target =
-      controls && 'target' in controls
-        ? (controls as { target: THREE.Vector3 }).target.clone()
-        : new THREE.Vector3(0, 0, 0);
+    const ctrl = controls as unknown as OrbitLike | null;
+    const target = ctrl?.target?.clone?.() ?? new THREE.Vector3(0, 0, 0);
     const aspect = size.width / Math.max(1, size.height);
-    if (projection === 'ortho') {
-      const half = 140;
-      const next = new THREE.OrthographicCamera(-half * aspect, half * aspect, half, -half, 0.1, 8000);
-      next.position.copy(position);
-      next.up.copy(up);
-      next.lookAt(target);
-      next.zoom = 3;
-      next.updateProjectionMatrix();
-      set({ camera: next });
-    } else {
-      const next = new THREE.PerspectiveCamera(35, aspect, 0.1, 8000);
-      next.position.copy(position);
-      next.up.copy(up);
-      next.lookAt(target);
-      next.updateProjectionMatrix();
-      set({ camera: next });
+    const next =
+      projection === 'ortho'
+        ? new THREE.OrthographicCamera(-140 * aspect, 140 * aspect, 140, -140, 0.1, 8000)
+        : new THREE.PerspectiveCamera(35, aspect, 0.1, 8000);
+    next.position.copy(position);
+    next.up.copy(up);
+    next.lookAt(target);
+    if (projection === 'ortho') (next as THREE.OrthographicCamera).zoom = 3;
+    next.updateProjectionMatrix();
+    set({ camera: next });
+    if (ctrl) {
+      ctrl.object = next;
+      ctrl.target.copy(target);
+      ctrl.update();
     }
-    if (controls && 'update' in controls) (controls as { update: () => void }).update();
   }, [projection, set, size.width, size.height, camera, controls]);
 
   return null;
 }
 
-/** Keep the WebGL loop painting after async builds (blank canvas with live meshes). */
+/** Nudge a paint after async mesh swaps — never fights OrbitControls. */
 function RenderKick() {
-  const meshKey = useProject((state) => {
-    const meshes = state.result?.meshes;
-    if (!meshes?.length) return '0';
-    return `${state.revision}:${meshes.length}:${meshes[0]?.id ?? ''}`;
-  });
-  const { invalidate, gl, scene, camera } = useThree();
+  const revision = useProject((state) => state.revision);
+  const meshCount = useProject((state) => state.result?.meshes?.length ?? 0);
+  const { invalidate } = useThree();
   useEffect(() => {
-    invalidate();
-    const id = requestAnimationFrame(() => {
-      try {
-        gl.render(scene, camera);
-      } catch {
-        /* ignore */
-      }
-      invalidate();
-    });
+    const id = requestAnimationFrame(() => invalidate());
     return () => cancelAnimationFrame(id);
-  }, [meshKey, invalidate, gl, scene, camera]);
+  }, [revision, meshCount, invalidate]);
   return null;
 }
 
+/**
+ * Drive camera from the render loop — Zustand subscriptions inside R3F Canvas
+ * were missing updates, so Üst/Ön/Arka and Fit never moved the view.
+ */
 function CameraRig() {
-  const view = useProject((state) => state.appearance.view);
-  const fitNonce = useProject((state) => state.appearance.fitNonce);
-  const svgName = useProject((state) => state.svgName);
-  const hasMesh = useProject((state) => (state.result?.meshes?.length ? 1 : 0));
-  const { camera, controls, invalidate } = useThree();
-  /** Only auto-fit once per design load — never on param rebuilds (that killed orbit). */
+  const lastFit = useRef(-1);
+  const lastView = useRef<string>('');
   const fittedSvg = useRef<string | null>(null);
-  const cameraRef = useRef(camera);
-  const controlsRef = useRef(controls);
-  cameraRef.current = camera;
-  controlsRef.current = controls;
 
-  const fitCamera = () => {
-    const cam = cameraRef.current;
-    const ctrl = controlsRef.current as { target: THREE.Vector3; update: () => void } | null;
-    if (!cam) return;
+  useFrame((r3f) => {
     const state = useProject.getState();
-    const result = state.result;
-    const drawing = state.drawing;
-    let size = result?.material.size ?? { x: 120, y: 70, z: 12 };
-    let origin = result?.material.origin ?? { x: 0, y: 0, z: 0 };
-    if ((!result || size.x < 1) && drawing && drawing.width > 0) {
-      size = { x: Math.max(20, drawing.width), y: Math.max(20, drawing.height), z: 12 };
-      origin = { x: 0, y: 0, z: 0 };
-    }
-    const cx = origin.x + size.x / 2;
-    const cy = origin.y + size.y / 2;
-    const cz = origin.z + size.z / 2;
-    const span = Math.max(size.x, size.y, 40);
-    const dist = span * 1.35;
-    const positions = {
-      top: [cx, cy, dist],
-      front: [cx, cy - dist, cz],
-      back: [cx, cy + dist, cz],
-      side: [cx + dist, cy, cz],
-      iso: [cx + dist * 0.8, cy - dist * 0.9, dist * 0.75],
-    } as const;
-    const next = positions[state.appearance.view] ?? positions.iso;
-    cam.up.set(0, 0, 1);
-    cam.position.set(next[0], next[1], next[2]);
-    if ((cam as THREE.OrthographicCamera).isOrthographicCamera) {
-      const ortho = cam as THREE.OrthographicCamera;
-      ortho.zoom = 280 / span;
-      ortho.updateProjectionMatrix();
-    }
-    cam.lookAt(cx, cy, cz);
-    ctrl?.target.set(cx, cy, cz);
-    ctrl?.update();
-    invalidate();
-  };
+    const view = state.appearance.view;
+    const fitNonce = state.appearance.fitNonce || 0;
+    const svgName = state.svgName;
+    const hasMesh = !!state.result?.meshes?.length;
+    const cam = r3f.camera;
+    const ctrl = (r3f.controls as unknown as OrbitLike | null) ?? null;
 
-  // View preset / Fit button only.
-  useEffect(() => {
-    fitCamera();
-  }, [view, fitNonce]);
+    const viewChanged = lastView.current !== view;
+    const fitChanged = lastFit.current !== fitNonce;
+    if (viewChanged || fitChanged) {
+      lastView.current = view;
+      lastFit.current = fitNonce;
+      frameCamera(cam, ctrl, view);
+      r3f.invalidate();
+      return;
+    }
 
-  // One auto-fit when a design first gets meshes — not on every slider rebuild.
-  useEffect(() => {
     if (!hasMesh) {
       fittedSvg.current = null;
       return;
     }
     if (fittedSvg.current === svgName) return;
     fittedSvg.current = svgName;
-    const id = requestAnimationFrame(() => fitCamera());
-    return () => cancelAnimationFrame(id);
-  }, [svgName, hasMesh]);
+    frameCamera(cam, ctrl, view);
+    r3f.invalidate();
+  });
 
   return null;
 }
