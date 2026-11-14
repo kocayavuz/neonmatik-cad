@@ -992,15 +992,15 @@ input[type="color"] {
 .viewport.tool-select { cursor: default; }
 .viewport.tool-select canvas { cursor: default; }
 /*
- * Brand tile logos as an overlay ABOVE the WebGL canvas.
- * Behind + opaque clearColor made logos invisible whenever the viewport painted.
+ * Brand tiles BEHIND the WebGL canvas. Empty pixels are transparent so logos
+ * show under the neon solid — never as a screen overlay on top of the mesh.
  */
 .viewport-brand-mark {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 0;
   pointer-events: none;
-  opacity: 0.12;
+  opacity: 0.14;
   background-image: url('/brand-watermark.webp');
   background-repeat: repeat;
   background-size: 56px auto;

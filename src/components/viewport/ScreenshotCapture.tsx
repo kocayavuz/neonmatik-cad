@@ -73,9 +73,9 @@ export function ScreenshotCapture() {
     } catch {
       /* ignore tainted canvas */
     }
-    // Restore the live theme clear — never leave alpha 0 (watermark-only dead view).
-    gl.setClearColor(new THREE.Color(liveClearColor()), 1);
-    gl.setClearAlpha(1);
+    // Live view uses transparent clear so CSS brand tiles sit under the solid.
+    gl.setClearColor(new THREE.Color(liveClearColor()), 0);
+    gl.setClearAlpha(0);
     useProject.getState().setScreenshotClean(false);
     invalidate();
   });

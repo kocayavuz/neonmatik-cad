@@ -43,15 +43,25 @@ function ToneExposure({ value }: { value: number }) {
   return null;
 }
 
-/** Keep WebGL clear opaque — transparent clear + CSS watermark looked like a dead app. */
-function ClearColorSync({ color }: { color: string }) {
-  const { gl, invalidate } = useThree();
+/**
+ * Live: transparent clear so CSS brand tiles show under the solid.
+ * Screenshots: opaque studio clear (no watermark bleed into the PNG).
+ */
+function ClearColorSync({ color, opaque }: { color: string; opaque: boolean }) {
+  const { gl, invalidate, scene } = useThree();
   const parsed = useMemo(() => new THREE.Color(color), [color]);
   useEffect(() => {
-    gl.setClearColor(parsed, 1);
-    gl.setClearAlpha(1);
+    if (opaque) {
+      scene.background = parsed;
+      gl.setClearColor(parsed, 1);
+      gl.setClearAlpha(1);
+    } else {
+      scene.background = null;
+      gl.setClearColor(parsed, 0);
+      gl.setClearAlpha(0);
+    }
     invalidate();
-  }, [gl, parsed, invalidate]);
+  }, [gl, parsed, opaque, scene, invalidate]);
   return null;
 }
 
@@ -70,7 +80,6 @@ function RenderLoopGuard() {
   useEffect(() => {
     set((s) => ({ internal: { ...s.internal, active: true } }));
     (globalThis as unknown as { __neonmatikR3F?: ReturnType<typeof get> }).__neonmatikR3F = get();
-    gl.setClearAlpha(1);
     gl.render(scene, camera);
     invalidate();
   }, [get, set, invalidate, gl, scene, camera]);
@@ -270,13 +279,25 @@ export function Viewport() {
   useEffect(() => {
     const r3f = (globalThis as unknown as { __neonmatikR3F?: { invalidate: () => void } }).__neonmatikR3F;
     r3f?.invalidate();
-  }, [result, status, appearance.view, appearance.fitNonce, canOrbit, bg]);
+  }, [
+    result,
+    status,
+    appearance.view,
+    appearance.fitNonce,
+    appearance.ledOn,
+    appearance.brightness,
+    appearance.glowIntensity,
+    canOrbit,
+    bg,
+  ]);
 
   return (
     <div
       className={`viewport ${placing || bridgePlacing ? 'placing' : ''} ${uiTool === 'select' ? 'tool-select' : ''}`}
       style={{ background: bg }}
     >
+      {/* Under the canvas — transparent WebGL clear lets tiles show only where the solid isn't. */}
+      <div className="viewport-brand-mark" aria-hidden />
       <div className="view-chrome">
         <div className="view-chrome-left" ref={chromeLeftRef}>
         <div className="tool-box" aria-label={t('toolbar')}>
@@ -626,13 +647,14 @@ export function Viewport() {
         onCreated={(state) => {
           state.camera.up.set(0, 0, 1);
           state.gl.setPixelRatio(Math.min(dpr[1], window.devicePixelRatio || 1));
-          state.gl.setClearColor(new THREE.Color(bg), 1);
-          state.gl.setClearAlpha(1);
+          // Transparent clear — CSS brand tiles sit under the solid, not over it.
+          state.scene.background = null;
+          state.gl.setClearColor(new THREE.Color(bg), 0);
+          state.gl.setClearAlpha(0);
           state.setFrameloop('demand');
           (globalThis as unknown as { __neonmatikR3F?: typeof state }).__neonmatikR3F = state;
           state.invalidate();
           requestAnimationFrame(() => {
-            state.gl.setClearAlpha(1);
             state.gl.render(state.scene, state.camera);
             state.invalidate();
           });
@@ -644,9 +666,8 @@ export function Viewport() {
         }}
       >
         <ToneExposure value={screenshotClean ? litPreset.exposure * 1.1 : litPreset.exposure} />
-        <ClearColorSync color={screenshotClean ? '#0b0d11' : bg} />
+        <ClearColorSync color={screenshotClean ? '#0b0d11' : bg} opaque={screenshotClean} />
         <RenderLoopGuard />
-        <color attach="background" args={[screenshotClean ? '#0b0d11' : bg]} />
         <ambientLight intensity={screenshotClean ? (appearance.ledOn ? 0.14 : 0.42) : appearance.ledOn ? 0.22 : 0.48} />
         <hemisphereLight
           args={['#c5d0dc', '#10141a', screenshotClean ? (appearance.ledOn ? 0.16 : 0.45) : appearance.ledOn ? 0.2 : 0.48]}
@@ -704,13 +725,13 @@ export function Viewport() {
         <ScreenshotCapture />
         <SelectionMissClear />
         <AdaptiveBloom
-          enabled={screenshotClean}
-          beauty
-          intensity={appearance.brightness * appearance.glowIntensity * 0.42}
+          enabled={appearance.ledOn || screenshotClean}
+          beauty={screenshotClean}
+          intensity={
+            appearance.brightness * appearance.glowIntensity * (screenshotClean ? 1.1 : 0.85)
+          }
         />
       </Canvas>
-      {/* Overlay ABOVE opaque WebGL clear — behind-canvas watermarks were invisible. */}
-      <div className="viewport-brand-mark" aria-hidden />
       <NeonPaintDock />
     </div>
   );
@@ -1599,19 +1620,19 @@ function Solid({
     materialColor = lit ? look.core : look.off;
     emissive = lit ? look.glow : selected ? look.glow : '#d8dde4';
     emissiveIntensity = lit
-      ? Math.max(2.1, glow * 2.55) * (selected ? 1.2 : 1)
+      ? Math.max(2.8, glow * 3.2) * (selected ? 1.2 : 1)
       : selected
         ? 0.35
         : 0.04;
-    opacity = lit ? (isDiffuser ? 0.78 : 0.9) : isDiffuser ? 0.42 : 0.92;
-    roughness = lit ? 0.16 : 0.62;
+    opacity = lit ? (isDiffuser ? 0.82 : 0.92) : isDiffuser ? 0.42 : 0.92;
+    roughness = lit ? 0.14 : 0.62;
     metalness = 0;
     toneMapped = !lit;
   } else if (isChip) {
     // Unlit: cream SMD package + phosphor window. Lit: package becomes the emitter.
     materialColor = lit ? look.core : '#E8E4D8';
     emissive = lit ? look.glow : '#C8B896';
-    emissiveIntensity = lit ? Math.max(3.0, glow * 3.6) : 0.08;
+    emissiveIntensity = lit ? Math.max(3.6, glow * 4.2) : 0.08;
     opacity = 1;
     roughness = lit ? 0.12 : 0.48;
     metalness = lit ? 0 : 0.04;

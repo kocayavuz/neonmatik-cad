@@ -1,8 +1,8 @@
 import { Bloom, EffectComposer } from '@react-three/postprocessing';
 
 /**
- * Cheap, static bloom — no drag toggling / resolution thrash (those caused stutter).
- * Live view stays at a low RT scale; beauty screenshots bump intensity only.
+ * Live neon bloom when LEDs are on; stronger beauty pass for product screenshots.
+ * EffectComposer owns rendering (priority>0) — only mount while bloom is needed.
  */
 export function AdaptiveBloom({
   enabled,
@@ -14,13 +14,17 @@ export function AdaptiveBloom({
   beauty?: boolean;
 }) {
   if (!enabled) return null;
+  const strength = beauty
+    ? Math.max(1.0, intensity * 1.2)
+    : Math.max(0.7, Math.min(1.55, intensity * 0.9));
   return (
-    <EffectComposer multisampling={0} enabled resolutionScale={beauty ? 0.75 : 0.28}>
+    <EffectComposer multisampling={0} enabled resolutionScale={beauty ? 0.85 : 0.6}>
       <Bloom
-        intensity={beauty ? Math.max(0.5, intensity * 1.25) : intensity}
-        luminanceThreshold={beauty ? 0.28 : 0.45}
-        luminanceSmoothing={0.75}
+        intensity={strength}
+        luminanceThreshold={beauty ? 0.2 : 0.26}
+        luminanceSmoothing={0.65}
         mipmapBlur
+        radius={beauty ? 0.78 : 0.65}
       />
     </EffectComposer>
   );
