@@ -1,6 +1,8 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
+import * as THREE from 'three';
 import { useProject } from '../../state/store';
+import { THEMES } from '../../theme/themes';
 
 function downloadPng(dataUrl: string, filename: string) {
   const a = document.createElement('a');
@@ -12,12 +14,22 @@ function downloadPng(dataUrl: string, filename: string) {
   a.remove();
 }
 
+function liveClearColor(): string {
+  const state = useProject.getState();
+  const theme = THEMES[state.uiTheme]?.vars;
+  const appearance = state.appearance;
+  const presentation = appearance.presentation ?? 'product';
+  const studio = appearance.background === 'studio' || presentation === 'product';
+  if (!theme) return '#1e1226';
+  if (appearance.ledOn) {
+    return studio ? theme['--chrome-top'] : theme['--panel'];
+  }
+  return studio ? theme['--bg'] : theme['--surface'];
+}
+
 /**
  * Product screenshot: hide CAD helpers, opaque studio clear, capture after bloom.
- * Does not change live DPR (that resize thrash caused stutter on both devices).
- *
- * Only fires when screenshotNonce *increases* after mount — never on refresh,
- * Canvas remount, or generator tab switches.
+ * Only fires when screenshotNonce *increases* after mount — never on refresh.
  */
 export function ScreenshotCapture() {
   const nonce = useProject((s) => s.appearance.screenshotNonce);
@@ -38,7 +50,7 @@ export function ScreenshotCapture() {
     if (!next || next === lastNonce.current) return;
     lastNonce.current = next;
 
-    gl.setClearColor(0x0b0d11, 1);
+    gl.setClearColor(new THREE.Color(0x0b0d11), 1);
     useProject.getState().setScreenshotClean(true);
     waitFrames.current = 5;
     invalidate();
@@ -59,8 +71,9 @@ export function ScreenshotCapture() {
     } catch {
       /* ignore tainted canvas */
     }
-    // Keep an opaque clear — alpha 0 made the live viewport look empty (watermark only).
-    gl.setClearColor(0x0b0d11, 1);
+    // Restore the live theme clear — never leave alpha 0 (watermark-only dead view).
+    gl.setClearColor(new THREE.Color(liveClearColor()), 1);
+    gl.setClearAlpha(1);
     useProject.getState().setScreenshotClean(false);
     invalidate();
   }, 1000);

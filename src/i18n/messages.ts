@@ -38,6 +38,8 @@ const en = {
   openWorkshop: 'Sign workshop',
   monolineOnlyHint:
     'Best: a single-line stroke SVG (fill none). Filled outline pairs are auto-collapsed to a centerline; unpaired outlines need “Use filled outlines”.',
+  logoSvgHint:
+    'Logos and lettering: upload an SVG the same way — vectors become neon channels. Raster PNG/JPG is not supported.',
   easyControls: 'Quick controls',
   ledOff: 'LED off',
   nudgeStep: 'Move step',
@@ -602,6 +604,8 @@ const tr: Record<MessageKey, string> = {
   openWorkshop: 'Çizim atölyesi',
   monolineOnlyHint:
     'En iyisi: tek çizgi stroke SVG (fill none). Dolu kontur çiftleri otomatik merkez çizgisine iner; tek kalan kontur için “Dolu konturları kullan” gerekir.',
+  logoSvgHint:
+    'Logo ve yazılar: aynı şekilde SVG yükleyin — vektörler neon kanala dönüşür. PNG/JPG desteklenmez.',
   easyControls: 'Hızlı kontroller',
   ledOff: 'LED kapalı',
   nudgeStep: 'Taşıma adımı',

@@ -59,6 +59,9 @@ function runBuild(
     if (id !== seq) return;
     useProject.getState().setResult(result);
     useProject.getState().setPosePreview(null);
+    // Demand frameloop — wake the canvas after async mesh swap.
+    const r3f = (globalThis as unknown as { __neonmatikR3F?: { invalidate: () => void } }).__neonmatikR3F;
+    r3f?.invalidate();
     finish(true);
   };
 
@@ -224,7 +227,11 @@ export function useModel() {
       if (!ok) {
         const prev = useProject.getState().result;
         // Keep the last good solid if rebuild fails — clearing it made the UI look dead.
-        useProject.getState().setResult(prev, error ?? 'Build failed.');
+        if (prev) {
+          useProject.setState({ status: 'ready', error: error ?? 'Build failed.' });
+        } else {
+          useProject.getState().setResult(null, error ?? 'Build failed.');
+        }
       }
     };
 

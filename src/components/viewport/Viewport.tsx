@@ -46,11 +46,30 @@ function ToneExposure({ value }: { value: number }) {
 /** Keep WebGL clear opaque — transparent clear + CSS watermark looked like a dead app. */
 function ClearColorSync({ color }: { color: string }) {
   const { gl, invalidate } = useThree();
+  const parsed = useMemo(() => new THREE.Color(color), [color]);
   useEffect(() => {
-    gl.setClearColor(new THREE.Color(color), 1);
+    gl.setClearColor(parsed, 1);
+    gl.setClearAlpha(1);
     invalidate();
-  }, [gl, color, invalidate]);
+  }, [gl, parsed, invalidate]);
+  // Cheap guard only — never allocate Color here (that froze the page).
+  useFrame(() => {
+    if (gl.getClearAlpha() !== 1) gl.setClearAlpha(1);
+  }, -100);
   return null;
+}
+
+/** Adaptive pixel ratio: sharp on desktop, lighter on weak/mobile GPUs. */
+function useViewportDpr(): [number, number] {
+  return useMemo(() => {
+    if (typeof window === 'undefined') return [1, 1];
+    const cores = navigator.hardwareConcurrency || 4;
+    const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+    const weak = cores <= 4 || (typeof mem === 'number' && mem > 0 && mem <= 4);
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    if (weak || touch) return [1, 1];
+    return [1, Math.min(1.5, window.devicePixelRatio || 1)];
+  }, []);
 }
 
 function ToolGroup({
@@ -189,6 +208,7 @@ export function Viewport() {
   const [openPanel, setOpenPanel] = useState<string | null>(null);
   const togglePanel = (id: string) => setOpenPanel((cur) => (cur === id ? null : id));
   const chromeLeftRef = useRef<HTMLDivElement>(null);
+  const dpr = useViewportDpr();
 
   useEffect(() => {
     if (!openPanel) return;
@@ -227,11 +247,11 @@ export function Viewport() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Wake the WebGL loop when meshes arrive (background tabs / stalled rAF).
+  // Wake the demand-loop when meshes / camera / build status change.
   useEffect(() => {
     const r3f = (globalThis as unknown as { __neonmatikR3F?: { invalidate: () => void } }).__neonmatikR3F;
     r3f?.invalidate();
-  }, [result, status]);
+  }, [result, status, appearance.view, appearance.fitNonce, canOrbit, bg]);
 
   return (
     <div
@@ -570,25 +590,33 @@ export function Viewport() {
         </button>
       </div>
       <Canvas
-        dpr={[1, 1]}
+        dpr={dpr}
         camera={{ position: [180, -220, 140], fov: 35, up: [0, 0, 1], near: 0.1, far: 8000 }}
-        gl={{
-          // Opaque buffer — alpha:true + clearAlpha 0 left only the CSS watermark ("dead" UI).
-          alpha: false,
-          antialias: false,
-          powerPreference: 'high-performance',
-          // Needed so screenshot can read bloom/glow after EffectComposer.
-          preserveDrawingBuffer: true,
-          localClippingEnabled: true,
-          toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.06,
+        gl={(defaults) => {
+          const { alpha: _a, antialias: _aa, ...rest } = defaults as Record<string, unknown>;
+          const renderer = new THREE.WebGLRenderer({
+            ...rest,
+            // Force opaque context — transparent clears showed only the watermark.
+            alpha: false,
+            antialias: false,
+            powerPreference: 'high-performance',
+            preserveDrawingBuffer: true,
+          });
+          renderer.localClippingEnabled = true;
+          renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          renderer.toneMappingExposure = 1.06;
+          renderer.setClearColor(new THREE.Color(bg), 1);
+          renderer.setClearAlpha(1);
+          return renderer;
         }}
-        frameloop="always"
+        // Demand loop: always-on rAF melted weaker devices and froze Chrome.
+        frameloop="demand"
         onCreated={(state) => {
           state.camera.up.set(0, 0, 1);
-          state.gl.setPixelRatio(1);
           state.gl.setClearColor(new THREE.Color(bg), 1);
           state.gl.setClearAlpha(1);
+          // Prime an opaque frame immediately — first demand ticks can otherwise leave RGBA 0.
+          state.gl.clear(true, true, true);
           (globalThis as unknown as { __neonmatikR3F?: typeof state }).__neonmatikR3F = state;
           state.invalidate();
         }}
@@ -648,7 +676,13 @@ export function Viewport() {
         />
         <ProjectionCamera />
         <CameraRig />
-        <RenderKick meshRevision={result?.meshes?.length ? `${result.meshes.length}:${result.meshes[0]?.id}` : '0'} />
+        <RenderKick
+          meshRevision={
+            result?.meshes?.length
+              ? `${result.meshes.length}:${result.meshes[0]?.id}:${appearance.fitNonce}:${appearance.view}`
+              : `0:${appearance.fitNonce}`
+          }
+        />
         <ScreenshotCapture />
         <SelectionMissClear />
         <AdaptiveBloom

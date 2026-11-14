@@ -102,6 +102,7 @@ export function DesignPanel({ mode = 'full' }: { mode?: 'simple' | 'full' }) {
       </div>
 
       <p className="note">{t('monolineOnlyHint')}</p>
+      <p className="note">{t('logoSvgHint')}</p>
 
       {drawing ? (
         <dl className="stats compact">

@@ -1113,9 +1113,17 @@ function createProjectStore() {
 type ProjectStore = ReturnType<typeof createProjectStore>;
 
 /** Survive Vite HMR — duplicate module instances were splitting UI vs Canvas state (dead camera/orbit). */
-const storeGlobal = globalThis as unknown as { __neonmatikProject?: ProjectStore };
+const storeGlobal = globalThis as unknown as { __neonmatikProject?: ProjectStore; __neonmatikPersistBound?: boolean };
 export const useProject: ProjectStore = storeGlobal.__neonmatikProject ?? createProjectStore();
 storeGlobal.__neonmatikProject = useProject;
+
+// On HMR, drop the singleton so the next reload binds fresh actions (stale setSvg froze imports).
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    delete storeGlobal.__neonmatikProject;
+    delete storeGlobal.__neonmatikPersistBound;
+  });
+}
 
 export function activeProjectStore(): ProjectStore {
   return useProject;
