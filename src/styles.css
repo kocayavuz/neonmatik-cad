@@ -341,6 +341,13 @@ input[type="checkbox"] {
 }
 .status span { white-space: nowrap; }
 .status .warn { color: var(--danger); }
+.status-spacer { flex: 1; min-width: 8px; }
+.status-metraj {
+  margin-left: auto;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 11px;
+}
 
 /* ——— Side panels ——— */
 

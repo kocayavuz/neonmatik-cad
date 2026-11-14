@@ -46,7 +46,8 @@ export function App() {
     manufacture: t('stageExport'),
   };
   const bad = result?.validation.some((item) => !item.watertight);
-  const bomM = drawing ? drawing.length / 1000 : 0;
+  const neonMm = result?.material.neonMm || result?.material.centerlineMm || drawing?.length || 0;
+  const bomM = neonMm / 1000;
 
   const savePreset = () => {
     const label = window.prompt(locale === 'tr' ? 'Preset adı' : 'Preset name', name || 'Preset');
@@ -114,13 +115,15 @@ export function App() {
 
         <footer className="status">
           <span>{result ? `${result.material.size.x.toFixed(1)} × ${result.material.size.y.toFixed(1)} × ${result.material.size.z.toFixed(1)} mm` : '—'}</span>
-          <span>{drawing ? `${(drawing.length / 1000).toFixed(3)} m` : '—'}</span>
           <span className={bad ? 'warn' : ''}>
             {status === 'building' ? t('building') : bad ? t('checkMesh') : status === 'error' ? t('fault') : t('solid')}
           </span>
           <span>{stageLabels[stage]}</span>
           <span>{genLabel}</span>
-          <span>mm</span>
+          <span className="status-spacer" aria-hidden />
+          <span className="status-metraj" title={locale === 'tr' ? 'NeonFlex metraj' : 'NeonFlex length'}>
+            {bomM > 0 ? `${bomM.toFixed(3)} m` : '— m'}
+          </span>
         </footer>
       </div>
     </ProductShell>
