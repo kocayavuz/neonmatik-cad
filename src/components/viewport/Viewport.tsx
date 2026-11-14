@@ -56,36 +56,24 @@ function ClearColorSync({ color }: { color: string }) {
 }
 
 /**
- * Keep the R3F root active and painting.
- * HMR / Canvas remount can leave a stale root with internal.active=false → zero renders
- * (blank viewport while meshes still exist in Zustand).
+ * One-shot wake for demand frameloop: mark root active, bind live store, paint once.
+ * Do NOT force frameloop="always" or interval invalidate — that froze Chrome ("page not responding").
  */
 function RenderLoopGuard() {
   const get = useThree((s) => s.get);
   const set = useThree((s) => s.set);
-  const setFrameloop = useThree((s) => s.setFrameloop);
   const invalidate = useThree((s) => s.invalidate);
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
 
   useEffect(() => {
-    const wake = () => {
-      setFrameloop('always');
-      set((s) => ({ internal: { ...s.internal, active: true } }));
-      (globalThis as unknown as { __neonmatikR3F?: ReturnType<typeof get> }).__neonmatikR3F = get();
-      gl.setClearAlpha(1);
-      gl.render(scene, camera);
-      invalidate();
-    };
-    wake();
-    const id = window.setInterval(() => {
-      const state = get();
-      if (!state.internal.active || state.gl.info.render.frame === 0) wake();
-      else state.invalidate();
-    }, 500);
-    return () => window.clearInterval(id);
-  }, [get, set, setFrameloop, invalidate, gl, scene, camera]);
+    set((s) => ({ internal: { ...s.internal, active: true } }));
+    (globalThis as unknown as { __neonmatikR3F?: ReturnType<typeof get> }).__neonmatikR3F = get();
+    gl.setClearAlpha(1);
+    gl.render(scene, camera);
+    invalidate();
+  }, [get, set, invalidate, gl, scene, camera]);
 
   return null;
 }
@@ -632,18 +620,19 @@ export function Viewport() {
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.06,
         }}
-        frameloop="always"
+        // Demand loop — continuous always-rAF froze MacBooks ("Sayfa yanıt vermiyor").
+        // Paint works because ScreenshotCapture no longer steals render with priority>0.
+        frameloop="demand"
         onCreated={(state) => {
           state.camera.up.set(0, 0, 1);
           state.gl.setPixelRatio(Math.min(dpr[1], window.devicePixelRatio || 1));
           state.gl.setClearColor(new THREE.Color(bg), 1);
           state.gl.setClearAlpha(1);
-          // Ensure the render loop is actually running (HMR/demand leftovers could stall frames at 0).
-          state.setFrameloop('always');
+          state.setFrameloop('demand');
           (globalThis as unknown as { __neonmatikR3F?: typeof state }).__neonmatikR3F = state;
           state.invalidate();
-          // Kick a few paints so the first solid is never stuck on a transparent buffer.
           requestAnimationFrame(() => {
+            state.gl.setClearAlpha(1);
             state.gl.render(state.scene, state.camera);
             state.invalidate();
           });
