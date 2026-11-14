@@ -1408,6 +1408,114 @@ input[type="color"] {
   gap: 6px;
   pointer-events: none;
 }
+.light-dock {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  min-width: 44px;
+  max-width: 220px;
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
+  overflow: hidden;
+}
+.light-dock-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.light-dock-toggle:hover {
+  background: color-mix(in srgb, var(--inset) 70%, transparent);
+}
+.light-dock-chevron {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+}
+.light-dock-body {
+  display: grid;
+  gap: 10px;
+  padding: 0 10px 10px;
+  border-top: 1px solid var(--line-soft);
+  padding-top: 10px;
+}
+.light-dock-led {
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--inset);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.light-dock-led:hover {
+  color: var(--text);
+}
+.light-dock-led.on {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+.light-dock-slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  gap: 4px 8px;
+  align-items: center;
+  font-size: 11px;
+  color: var(--muted);
+}
+.light-dock-slider-label {
+  grid-column: 1 / -1;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  font-size: 10px;
+}
+.light-dock-slider input[type='range'] {
+  width: 140px;
+  max-width: 100%;
+  accent-color: #f0c040;
+  cursor: pointer;
+}
+.light-dock-slider em {
+  font-style: normal;
+  min-width: 2.6rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+.light-dock-slider.is-disabled {
+  opacity: 0.45;
+}
+.light-dock-slider.is-disabled input {
+  cursor: not-allowed;
+}
+.light-dock:not(.is-open) {
+  min-width: 0;
+}
+.light-dock:not(.is-open) .light-dock-toggle {
+  padding: 8px 12px;
+}
 .move-strip {
   display: flex;
   flex-wrap: wrap;

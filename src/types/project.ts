@@ -572,6 +572,45 @@ export function appearanceForLitLevel(level: LitLevel, current: Appearance): App
   };
 }
 
+/** Continuous neon power 0–100 from brightness × glow (LED off → 0). */
+export function lightPowerPercent(
+  a: Pick<Appearance, 'ledOn' | 'brightness' | 'glowIntensity'>,
+): number {
+  if (!a.ledOn) return 0;
+  const score = a.brightness * a.glowIntensity;
+  // low≈1.31 · mid≈2.09 · high≈3.15
+  const t = (score - 0.9) / (3.2 - 0.9);
+  return Math.round(Math.max(0, Math.min(100, t * 100)));
+}
+
+/** Map a fine 0–100 slider onto brightness / glow / nearest litLevel key. */
+export function appearanceForLightPower(pct: number, _current?: Appearance): Partial<Appearance> {
+  const t = Math.max(0, Math.min(100, pct)) / 100;
+  const brightness = 1.05 + t * 0.95;
+  const glowIntensity = 0.9 + t * 1.0;
+  const litLevel: LitLevel = t < 0.34 ? 'low' : t < 0.67 ? 'mid' : 'high';
+  return {
+    ledOn: true,
+    brightness,
+    glowIntensity,
+    litLevel,
+  };
+}
+
+/** Smooth exposure / point light / bloom from current brightness (not only 4 keys). */
+export function continuousLitParams(
+  a: Pick<Appearance, 'ledOn' | 'brightness' | 'glowIntensity'>,
+): { exposure: number; pointMul: number; bloom: boolean } {
+  if (!a.ledOn) return { exposure: 0.95, pointMul: 0, bloom: false };
+  const score = a.brightness * a.glowIntensity;
+  const t = Math.max(0, Math.min(1, (score - 0.9) / 2.3));
+  return {
+    exposure: 1.0 + t * 0.14,
+    pointMul: 1.6 + t * 2.4,
+    bloom: true,
+  };
+}
+
 export function defaultAppearance(): Appearance {
   return {
     led: '#FFB86B',

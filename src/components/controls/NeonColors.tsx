@@ -1,6 +1,5 @@
 import { LED_PRESETS } from '../../types/project';
 import { useProject } from '../../state/store';
-import { LitLevelKeys } from './LitLevelKeys';
 import { useT } from '../../i18n/useT';
 
 export function NeonColors({ compact = false }: { compact?: boolean }) {
@@ -59,7 +58,6 @@ export function NeonColors({ compact = false }: { compact?: boolean }) {
           />
         </label>
       </div>
-      <LitLevelKeys />
     </div>
   );
 }

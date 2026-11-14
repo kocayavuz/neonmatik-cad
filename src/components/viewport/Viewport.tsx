@@ -2,7 +2,6 @@ import { Html, Line, OrbitControls, Text } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { LitLevelKeys } from '../controls/LitLevelKeys';
 import { resolveNeonLook } from '../controls/NeonColors';
 import type { ResultMesh } from '../../geometry/modelTypes';
 import { useT } from '../../i18n/useT';
@@ -10,15 +9,15 @@ import { activePrinter, useProject } from '../../state/store';
 import { THEMES } from '../../theme/themes';
 import {
   appearanceForPresentation,
+  continuousLitParams,
   LED_PRESETS,
-  LIT_LEVEL,
-  litLevelFromAppearance,
   type PresentationMode,
   type SurfaceMode,
 } from '../../types/project';
 import { EMPTY_ARRAY } from '../../state/emptyRefs';
 import { AdaptiveBloom } from './AdaptiveBloom';
 import { BridgeBars } from './BridgeBars';
+import { LightDock } from './LightDock';
 import { ScreenshotCapture } from './ScreenshotCapture';
 
 /** Stable no-op so React doesn't thrash mesh.raycast every render. */
@@ -223,8 +222,7 @@ export function Viewport() {
     : studio
       ? themeVars['--bg']
       : themeVars['--surface'];
-  const litLevel = litLevelFromAppearance(appearance);
-  const litPreset = LIT_LEVEL[litLevel];
+  const litPreset = continuousLitParams(appearance);
   const gridMajor = appearance.ledOn ? themeVars['--grid-major-led'] : themeVars['--grid-major'];
   const gridMinor = appearance.ledOn ? themeVars['--grid-minor-led'] : themeVars['--grid-minor'];
   const showGrid =
@@ -489,7 +487,6 @@ export function Viewport() {
               >
                 {t('viewPrinted')}
               </button>
-              <LitLevelKeys compact />
             </ToolGroup>
 
             <ToolGroup label={t('toolbarCamera')} open={openPanel === 'camera'} onToggle={() => togglePanel('camera')}>
@@ -621,6 +618,7 @@ export function Viewport() {
         {(appearance.bedMode ?? 'modelo') === 'bed' && <BedSizeDock />}
         </div>
         <div className="view-chrome-right">
+          <LightDock />
           <div className="measure">
             {result?.material ? `${result.material.size.x.toFixed(1)} × ${result.material.size.y.toFixed(1)} × ${result.material.size.z.toFixed(1)} mm` : t('noSolid')}
           </div>
@@ -1078,7 +1076,7 @@ function Scene({
   uiTool: ReturnType<typeof useProject.getState>['uiTool'];
   cutAxis: 'x' | 'y';
 }) {
-  const litPreset = LIT_LEVEL[litLevelFromAppearance(appearance)];
+  const litPreset = continuousLitParams(appearance);
   const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), []);
   const size = result?.material.size ?? { x: 100, y: 60, z: 10 };
   const origin = result?.material.origin ?? { x: 0, y: 0, z: 0 };
