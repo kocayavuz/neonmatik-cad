@@ -214,8 +214,8 @@ export function useModel() {
       offsetZ: state.pathOptions.offsetZ ?? 0,
     };
     const id = ++seq;
-    // Clear stale solids so the viewport cannot show a previous design as "done".
-    useProject.setState({ status: 'building', result: null, error: null });
+    // Keep the previous solid visible while rebuilding — clearing it froze orbit and felt laggy.
+    useProject.setState({ status: 'building', error: null });
 
     let settled = false;
     const finish = (ok: boolean, error?: string) => {
@@ -226,7 +226,7 @@ export function useModel() {
 
     const start = window.setTimeout(() => {
       runBuild(input, id, 0, finish);
-    }, 120);
+    }, 40);
 
     const watchdog = window.setTimeout(() => {
       resetWorker();

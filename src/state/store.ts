@@ -637,16 +637,15 @@ export const useProject = create<State>((set, get) => ({
     let timer: ReturnType<typeof setTimeout> | null = null;
     return () => {
       if (timer) clearTimeout(timer);
-      // Longer debounce so slider gestures don't thrash Manifold / freeze chrome.
+      // Keep previous meshes on screen; only bump revision after the gesture settles.
       timer = setTimeout(() => {
         timer = null;
         set((state) => ({
           revision: state.revision + 1,
           status: 'building' as const,
-          result: null,
           error: null,
         }));
-      }, 360);
+      }, 520);
     };
   })(),
   patchAppearance: (patch) => set((state) => ({ appearance: { ...state.appearance, ...patch } })),

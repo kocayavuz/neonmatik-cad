@@ -54,7 +54,7 @@ export function SliderField({
     timer.current = setTimeout(() => {
       timer.current = null;
       onChangeRef.current(Math.min(max, Math.max(min, latest.current)));
-    }, 300);
+    }, 450);
   };
 
   // Flush pending debounce on unmount (Strict Mode / remount must not drop sizes).

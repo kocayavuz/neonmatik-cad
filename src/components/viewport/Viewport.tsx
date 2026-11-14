@@ -112,10 +112,9 @@ export function Viewport() {
   const drawing = useProject((state) => state.drawing);
   const selectedMountId = useProject((state) => state.selectedMountId);
   const selectedBridgeId = useProject((state) => state.selectedBridgeId);
-  // Orbit tool: LMB rotate. Select tool: LMB picks only (no fight with OrbitControls).
-  // Pan/zoom always via right / middle. Bridge/hole keep LMB for placing.
-  // Orbit always works when Orbit tool is selected (paint only blocks mesh picks, not rotate).
-  const canOrbit = uiTool === 'orbit';
+  // LMB orbit unless placing bridges/holes (those need LMB clicks on the bed).
+  // Select/paint use click, not drag — OrbitControls ignores tiny movements as clicks.
+  const canOrbit = uiTool !== 'bridge' && uiTool !== 'hole' && !placing && !bridgePlacing;
   // Stable reference — recreating mouseButtons every render hitch OrbitControls mid-damping.
   const mouseButtons = useMemo(
     () => ({
@@ -513,7 +512,8 @@ export function Viewport() {
           </div>
         </div>
       </div>
-      {(empty || status === 'building' || status === 'error') && (
+      {/* Only cover the view when there is nothing to show — keep orbiting during rebuilds. */}
+      {(empty || status === 'error') && (
         <div className="viewport-empty" role="status">
           {status === 'building'
             ? t('building')
@@ -952,18 +952,17 @@ function Scene() {
             ? appearance.pathColors[mesh.pathId]!
             : appearance.led;
         const pathSelected = paintByPath && !!mesh.pathId && mesh.pathId === selectedPathId;
-        // Never steal LMB while Orbit is active — paint/mount picks resume in Select.
-        const orbiting = uiTool === 'orbit';
         const paintPick =
-          !orbiting &&
           paintByPath &&
+          uiTool !== 'orbit' &&
+          uiTool !== 'bridge' &&
+          uiTool !== 'hole' &&
           !!mesh.pathId &&
           (mesh.role === 'silicone' || mesh.role === 'chip' || mesh.role === 'led');
-        const mountPick =
-          !orbiting && placing && (mesh.role === 'channel' || mesh.role === 'part');
-        // Orbit: disable all mesh raycasts. Paint: channel must not cover NeonFlex.
+        const mountPick = placing && (mesh.role === 'channel' || mesh.role === 'part');
+        // Pure Orbit tool: no mesh hits. Paint: channel must not cover NeonFlex tubes.
         const blockPick =
-          orbiting ||
+          uiTool === 'orbit' ||
           (paintByPath && (mesh.role === 'channel' || mesh.role === 'part' || mesh.role === 'cover'));
         return (
           <group key={mesh.id}>
@@ -1652,9 +1651,9 @@ function CameraRig() {
   const fitNonce = useProject((state) => state.appearance.fitNonce);
   const svgName = useProject((state) => state.svgName);
   const hasMesh = useProject((state) => (state.result?.meshes?.length ? 1 : 0));
-  const meshEpoch = useProject((state) => state.revision);
   const { camera, controls, invalidate } = useThree();
-  const fittedKey = useRef<string | null>(null);
+  /** Only auto-fit once per design load — never on param rebuilds (that killed orbit). */
+  const fittedSvg = useRef<string | null>(null);
   const cameraRef = useRef(camera);
   const controlsRef = useRef(controls);
   cameraRef.current = camera;
@@ -1699,24 +1698,22 @@ function CameraRig() {
     invalidate();
   };
 
-  // Only re-frame on view preset / Fit button — never on controls identity churn.
+  // View preset / Fit button only.
   useEffect(() => {
     fitCamera();
   }, [view, fitNonce]);
 
-  // Re-frame whenever geometry appears (including reload of the same sample name).
+  // One auto-fit when a design first gets meshes — not on every slider rebuild.
   useEffect(() => {
     if (!hasMesh) {
-      fittedKey.current = null;
+      fittedSvg.current = null;
       return;
     }
-    const key = `${svgName}|${meshEpoch}|${hasMesh}`;
-    if (fittedKey.current === key) return;
-    fittedKey.current = key;
-    // Defer one frame so OrbitControls / buffer geometry are mounted.
+    if (fittedSvg.current === svgName) return;
+    fittedSvg.current = svgName;
     const id = requestAnimationFrame(() => fitCamera());
     return () => cancelAnimationFrame(id);
-  }, [svgName, hasMesh, meshEpoch]);
+  }, [svgName, hasMesh]);
 
   return null;
 }
