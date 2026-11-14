@@ -59,7 +59,8 @@ export function ScreenshotCapture() {
     } catch {
       /* ignore tainted canvas */
     }
-    gl.setClearColor(0x000000, 0);
+    // Keep an opaque clear — alpha 0 made the live viewport look empty (watermark only).
+    gl.setClearColor(0x0b0d11, 1);
     useProject.getState().setScreenshotClean(false);
     invalidate();
   }, 1000);

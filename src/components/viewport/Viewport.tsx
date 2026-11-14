@@ -43,6 +43,16 @@ function ToneExposure({ value }: { value: number }) {
   return null;
 }
 
+/** Keep WebGL clear opaque — transparent clear + CSS watermark looked like a dead app. */
+function ClearColorSync({ color }: { color: string }) {
+  const { gl, invalidate } = useThree();
+  useEffect(() => {
+    gl.setClearColor(new THREE.Color(color), 1);
+    invalidate();
+  }, [gl, color, invalidate]);
+  return null;
+}
+
 function ToolGroup({
   label,
   children,
@@ -588,6 +598,7 @@ export function Viewport() {
         }}
       >
         <ToneExposure value={screenshotClean ? litPreset.exposure * 1.1 : litPreset.exposure} />
+        <ClearColorSync color={screenshotClean ? '#0b0d11' : bg} />
         <color attach="background" args={[screenshotClean ? '#0b0d11' : bg]} />
         <ambientLight intensity={screenshotClean ? (appearance.ledOn ? 0.14 : 0.42) : appearance.ledOn ? 0.22 : 0.48} />
         <hemisphereLight
