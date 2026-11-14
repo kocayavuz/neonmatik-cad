@@ -1130,9 +1130,15 @@ function Scene({
 
       {!screenshotClean && (appearance.bedMode ?? 'modelo') === 'bed' && <PrinterBedOutline />}
 
-      {!screenshotClean &&
-        (appearance.viewLayout === 'cotas' || appearance.viewLayout === '2d') &&
-        result?.material && <DimensionOverlay origin={origin} size={size} z={designZ + 1} />}
+      {/* Cotas stay on during product screenshots (drei Text → WebGL, not CSS Html). */}
+      {(appearance.viewLayout === 'cotas' || appearance.viewLayout === '2d') &&
+        result?.material && (
+          <DimensionOverlay
+            origin={origin}
+            size={size}
+            z={designZ + Math.max(1.2, size.z + 0.6)}
+          />
+        )}
 
       {!screenshotClean && result?.material && (
         <CutPlanesOverlay origin={origin} size={size} z={designZ + 1.2} />
@@ -1306,6 +1312,7 @@ function PrinterBedOutline() {
   );
 }
 
+/** Width × height on the sign plane (XY). Text is WebGL so it bakes into screenshots. */
 function DimensionOverlay({
   origin,
   size,
@@ -1319,46 +1326,98 @@ function DimensionOverlay({
   const y0 = origin.y;
   const x1 = origin.x + size.x;
   const y1 = origin.y + size.y;
-  const pad = 8;
-  const widthLine = useMemo(
+  const span = Math.max(size.x, size.y, 40);
+  const pad = Math.max(10, Math.min(28, span * 0.06));
+  const tick = Math.max(3.5, Math.min(8, pad * 0.45));
+  const fontSize = Math.max(4.2, Math.min(11, span * 0.045));
+  const labelGap = fontSize * 1.15;
+  const color = '#f5c84a';
+  const outline = '#0b0d11';
+
+  const widthMain = useMemo(
     () => [new THREE.Vector3(x0, y0 - pad, z), new THREE.Vector3(x1, y0 - pad, z)],
     [x0, x1, y0, z, pad],
   );
-  const heightLine = useMemo(
+  const widthTickL = useMemo(
+    () => [new THREE.Vector3(x0, y0 - pad - tick / 2, z), new THREE.Vector3(x0, y0 - pad + tick / 2, z)],
+    [x0, y0, z, pad, tick],
+  );
+  const widthTickR = useMemo(
+    () => [new THREE.Vector3(x1, y0 - pad - tick / 2, z), new THREE.Vector3(x1, y0 - pad + tick / 2, z)],
+    [x1, y0, z, pad, tick],
+  );
+  const widthExtL = useMemo(
+    () => [new THREE.Vector3(x0, y0, z), new THREE.Vector3(x0, y0 - pad, z)],
+    [x0, y0, z, pad],
+  );
+  const widthExtR = useMemo(
+    () => [new THREE.Vector3(x1, y0, z), new THREE.Vector3(x1, y0 - pad, z)],
+    [x1, y0, z, pad],
+  );
+
+  const heightMain = useMemo(
     () => [new THREE.Vector3(x0 - pad, y0, z), new THREE.Vector3(x0 - pad, y1, z)],
     [x0, y0, y1, z, pad],
   );
-  const depthLine = useMemo(
-    () => [
-      new THREE.Vector3(x1 + pad, y1, origin.z),
-      new THREE.Vector3(x1 + pad, y1, origin.z + size.z),
-    ],
-    [x1, y1, origin.z, size.z, pad],
+  const heightTickB = useMemo(
+    () => [new THREE.Vector3(x0 - pad - tick / 2, y0, z), new THREE.Vector3(x0 - pad + tick / 2, y0, z)],
+    [x0, y0, z, pad, tick],
   );
+  const heightTickT = useMemo(
+    () => [new THREE.Vector3(x0 - pad - tick / 2, y1, z), new THREE.Vector3(x0 - pad + tick / 2, y1, z)],
+    [x0, y1, z, pad, tick],
+  );
+  const heightExtB = useMemo(
+    () => [new THREE.Vector3(x0, y0, z), new THREE.Vector3(x0 - pad, y0, z)],
+    [x0, y0, z, pad],
+  );
+  const heightExtT = useMemo(
+    () => [new THREE.Vector3(x0, y1, z), new THREE.Vector3(x0 - pad, y1, z)],
+    [x0, y1, z, pad],
+  );
+
+  const wLabel = `${size.x.toFixed(1)} mm`;
+  const hLabel = `${size.y.toFixed(1)} mm`;
+
   return (
     <group>
-      <Line points={widthLine} color="#f0c040" lineWidth={1.6} />
-      <Line points={heightLine} color="#f0c040" lineWidth={1.6} />
-      <Line points={depthLine} color="#f0c040" lineWidth={1.6} />
-      <Html position={[(x0 + x1) / 2, y0 - pad - 6, z]} center style={{ pointerEvents: 'none' }}>
-        <div className="dim-label">{`${size.x.toFixed(1)} mm`}</div>
-      </Html>
-      <Html position={[x0 - pad - 6, (y0 + y1) / 2, z]} center style={{ pointerEvents: 'none' }}>
-        <div className="dim-label">{`${size.y.toFixed(1)} mm`}</div>
-      </Html>
-      <Html position={[x1 + pad + 6, y1, origin.z + size.z / 2]} center style={{ pointerEvents: 'none' }}>
-        <div className="dim-label">{`${size.z.toFixed(1)} mm`}</div>
-      </Html>
+      <Line points={widthExtL} color={color} lineWidth={1.2} />
+      <Line points={widthExtR} color={color} lineWidth={1.2} />
+      <Line points={widthMain} color={color} lineWidth={2} />
+      <Line points={widthTickL} color={color} lineWidth={2} />
+      <Line points={widthTickR} color={color} lineWidth={2} />
       <Text
-        position={[(x0 + x1) / 2, y0 - pad - 2, z + 0.2]}
-        fontSize={3.2}
-        color="#f0c040"
+        position={[(x0 + x1) / 2, y0 - pad - labelGap, z + 0.15]}
+        fontSize={fontSize}
+        color={color}
         anchorX="center"
         anchorY="middle"
-        outlineWidth={0.15}
-        outlineColor="#1a1020"
+        outlineWidth={fontSize * 0.08}
+        outlineColor={outline}
+        renderOrder={20}
+        depthOffset={-2}
       >
-        {`${size.x.toFixed(1)}`}
+        {wLabel}
+      </Text>
+
+      <Line points={heightExtB} color={color} lineWidth={1.2} />
+      <Line points={heightExtT} color={color} lineWidth={1.2} />
+      <Line points={heightMain} color={color} lineWidth={2} />
+      <Line points={heightTickB} color={color} lineWidth={2} />
+      <Line points={heightTickT} color={color} lineWidth={2} />
+      <Text
+        position={[x0 - pad - labelGap, (y0 + y1) / 2, z + 0.15]}
+        fontSize={fontSize}
+        color={color}
+        anchorX="center"
+        anchorY="middle"
+        rotation={[0, 0, Math.PI / 2]}
+        outlineWidth={fontSize * 0.08}
+        outlineColor={outline}
+        renderOrder={20}
+        depthOffset={-2}
+      >
+        {hLabel}
       </Text>
     </group>
   );

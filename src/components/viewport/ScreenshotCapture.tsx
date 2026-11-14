@@ -121,7 +121,9 @@ export function ScreenshotCapture() {
     gl.setSize(w, h, false);
 
     useProject.getState().setScreenshotClean(true);
-    waitFrames.current = 8;
+    // Extra frames when cotas Text labels need a settle after DPR bump.
+    const layout = useProject.getState().appearance.viewLayout;
+    waitFrames.current = layout === 'cotas' || layout === '2d' ? 12 : 8;
     invalidate();
   }, [nonce, invalidate, gl, scene, size.width, size.height]);
 
