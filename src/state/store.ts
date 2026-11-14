@@ -692,7 +692,17 @@ function createProjectStore() {
         svgText,
         svgName,
         pathOptions: { ...state.pathOptions, parallelInner: 0, parallelOuter: 0 },
-        appearance: { ...state.appearance, pathColors: {} },
+        appearance: {
+          ...state.appearance,
+          pathColors: {},
+          fitNonce: (state.appearance.fitNonce || 0) + 1,
+          show: {
+            ...state.appearance.show,
+            channel: true,
+            silicone: true,
+            led: true,
+          },
+        },
         manufacturing: {
           ...state.manufacturing,
           paintByPath: false,
@@ -719,18 +729,23 @@ function createProjectStore() {
             selectedBridgeId: null,
             selectedMountId: null,
             selectedPathId: null,
+            uiTool: 'orbit' as const,
+            screenshotClean: false,
           };
         }
         const drawing = refreshDrawing(next);
         return {
           ...next,
           drawing,
-          result: null,
+          // Keep previous solid until the new build lands (blank flash looked like a dead app).
+          result: drawing.paths.length ? state.result : null,
           error: null,
           status: drawing.paths.length ? ('building' as const) : ('idle' as const),
           selectedBridgeId: null,
           selectedMountId: null,
           selectedPathId: null,
+          uiTool: 'orbit' as const,
+          screenshotClean: false,
         };
       } catch (err) {
         return {
@@ -739,6 +754,8 @@ function createProjectStore() {
           result: null,
           status: 'error' as const,
           error: err instanceof Error ? err.message : String(err),
+          uiTool: 'orbit' as const,
+          screenshotClean: false,
         };
       }
     });

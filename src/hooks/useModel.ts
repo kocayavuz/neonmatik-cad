@@ -221,7 +221,11 @@ export function useModel() {
     const finish = (ok: boolean, error?: string) => {
       if (settled || id !== seq) return;
       settled = true;
-      if (!ok) useProject.getState().setResult(null, error ?? 'Build failed.');
+      if (!ok) {
+        const prev = useProject.getState().result;
+        // Keep the last good solid if rebuild fails — clearing it made the UI look dead.
+        useProject.getState().setResult(prev, error ?? 'Build failed.');
+      }
     };
 
     const start = window.setTimeout(() => {

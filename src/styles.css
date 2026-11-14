@@ -991,7 +991,7 @@ input[type="color"] {
 .viewport.placing { cursor: crosshair; }
 .viewport.tool-select { cursor: default; }
 .viewport.tool-select canvas { cursor: default; }
-/* Tiled logos fill the viewport behind WebGL; opaque model pixels hide them. */
+/* Watermark only when empty — never behind a solid (looked like a frozen blank app). */
 .viewport-brand-mark {
   position: absolute;
   inset: 0;
@@ -1003,13 +1003,16 @@ input[type="color"] {
   background-size: 56px auto;
   background-position: 18px 14px;
 }
+.viewport.has-solid .viewport-brand-mark {
+  display: none;
+}
 .viewport canvas {
   position: relative;
   z-index: 1;
   display: block;
   width: 100% !important;
   height: 100% !important;
-  background: transparent !important;
+  background: var(--chrome-top, #1e1226) !important;
 }
 
 .viewport-empty {

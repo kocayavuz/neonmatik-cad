@@ -235,7 +235,7 @@ export function Viewport() {
 
   return (
     <div
-      className={`viewport ${placing || bridgePlacing ? 'placing' : ''} ${uiTool === 'select' ? 'tool-select' : ''}`}
+      className={`viewport ${placing || bridgePlacing ? 'placing' : ''} ${uiTool === 'select' ? 'tool-select' : ''} ${empty ? '' : 'has-solid'}`}
       style={{ background: bg }}
     >
       {/* Full-viewport brand tiles behind the WebGL layer; opaque model pixels cover them. */}
@@ -551,8 +551,8 @@ export function Viewport() {
           </div>
         </div>
       </div>
-      {/* Only cover the view when there is nothing to show — keep orbiting during rebuilds. */}
-      {(empty || status === 'error') && (
+      {/* Cover only when there is nothing to draw — never hide a solid behind an error sheet. */}
+      {empty && (
         <div className="viewport-empty" role="status">
           {status === 'building'
             ? t('building')
@@ -573,7 +573,8 @@ export function Viewport() {
         dpr={[1, 1]}
         camera={{ position: [180, -220, 140], fov: 35, up: [0, 0, 1], near: 0.1, far: 8000 }}
         gl={{
-          alpha: true,
+          // Opaque buffer — alpha:true + clearAlpha 0 left only the CSS watermark ("dead" UI).
+          alpha: false,
           antialias: false,
           powerPreference: 'high-performance',
           // Needed so screenshot can read bloom/glow after EffectComposer.
@@ -587,7 +588,7 @@ export function Viewport() {
           state.camera.up.set(0, 0, 1);
           state.gl.setPixelRatio(1);
           state.gl.setClearColor(new THREE.Color(bg), 1);
-          // Expose for diagnostics / force-paint after tab throttle.
+          state.gl.setClearAlpha(1);
           (globalThis as unknown as { __neonmatikR3F?: typeof state }).__neonmatikR3F = state;
           state.invalidate();
         }}
@@ -1768,6 +1769,7 @@ function CameraRig() {
   const lastFit = useRef(-1);
   const lastView = useRef<string>('');
   const fittedSvg = useRef<string | null>(null);
+  const { get } = useThree();
 
   useFrame((r3f) => {
     const state = useProject.getState();
@@ -1776,13 +1778,18 @@ function CameraRig() {
     const svgName = state.svgName;
     const hasMesh = !!state.result?.meshes?.length;
     const cam = r3f.camera;
-    const ctrl = (r3f.controls as unknown as OrbitLike | null) ?? null;
+    // Prefer live store controls — onCreated snapshot.controls stays null.
+    const ctrl =
+      (get().controls as unknown as OrbitLike | null) ??
+      (r3f.controls as unknown as OrbitLike | null) ??
+      null;
 
     const viewChanged = lastView.current !== view;
     const fitChanged = lastFit.current !== fitNonce;
     if (viewChanged || fitChanged) {
       lastView.current = view;
       lastFit.current = fitNonce;
+      fittedSvg.current = svgName;
       frameCamera(cam, ctrl, view);
       r3f.invalidate();
       return;
