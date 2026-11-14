@@ -67,6 +67,9 @@ interface State extends ProjectData {
   /** Active viewport tool — select disables orbit rotate for reliable picking. */
   uiTool: 'orbit' | 'select' | 'bridge' | 'hole' | 'cut' | 'pin';
   setUiTool: (tool: State['uiTool']) => void;
+  /** Cut-plane axis for the cut tool (UI-only, no rebuild). */
+  cutAxis: 'x' | 'y';
+  setCutAxis: (axis: 'x' | 'y') => void;
   /** Add a cut plane at model mm (rounded). */
   addCutAt: (axis: 'x' | 'y', value: number) => void;
   /** Place a join pin on the nearest cut plane. */
@@ -388,6 +391,7 @@ function runtimeReset(project: ProjectData, projectId: string): Partial<State> {
     selectedBridgeId: null,
     selectedPathId: null,
     uiTool: 'orbit',
+    cutAxis: 'x',
     posePreview: null,
     screenshotClean: false,
   };
@@ -498,6 +502,8 @@ function createProjectStore() {
       }
     }
   },
+  cutAxis: 'x',
+  setCutAxis: (axis) => set({ cutAxis: axis }),
   addCutAt: (axis, value) => {
     const v = Math.round(value * 10) / 10;
     get().patchMfg((mfg) => {

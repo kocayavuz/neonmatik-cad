@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { AppMenuBar } from '../components/chrome/AppMenuBar';
+import { ContextToolBar } from '../components/chrome/ContextToolBar';
 import { LeftPanel } from '../components/panels/LeftPanel';
 import { ProjectsBar } from '../components/panels/ProjectsBar';
 import { Viewport } from '../components/viewport/Viewport';
@@ -9,6 +11,7 @@ import { useProject, type AppStage } from '../state/store';
 
 const STAGES: AppStage[] = ['design', 'build', 'manufacture'];
 const PRESETS_KEY = 'neonmatik-generator-presets';
+const LEFT_COLLAPSE_KEY = 'neonmatik-left-collapsed';
 
 export function App() {
   useModel();
@@ -24,6 +27,21 @@ export function App() {
   const stage = useProject((state) => state.stage);
   const setStage = useProject((state) => state.setStage);
   const [fullscreen, setFullscreen] = useState(false);
+  const [leftCollapsed, setLeftCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(LEFT_COLLAPSE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LEFT_COLLAPSE_KEY, leftCollapsed ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  }, [leftCollapsed]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -78,14 +96,33 @@ export function App() {
       onToggleFullscreen={() => setFullscreen((v) => !v)}
       actions={
         <>
+          <button type="button" onClick={() => setLeftCollapsed((v) => !v)}>
+            {leftCollapsed ? t('menuShowLeft') : t('menuHideLeft')}
+          </button>
           <button type="button" onClick={savePreset}>{locale === 'tr' ? 'Preset kaydet' : 'Save preset'}</button>
           <button type="button" onClick={undo}>{t('undo')}</button>
           <button type="button" onClick={redo}>{t('redo')}</button>
         </>
       }
     >
-      <div className={`app sf-shell product-app ${fullscreen ? 'product-app-fs' : ''}`}>
+      <div
+        className={`app sf-shell product-app ${fullscreen ? 'product-app-fs' : ''} ${leftCollapsed ? 'left-collapsed' : ''}`}
+      >
         <header className="top generator-subtop">
+          <button
+            type="button"
+            className="left-collapse-btn"
+            title={leftCollapsed ? t('menuShowLeft') : t('menuHideLeft')}
+            aria-pressed={leftCollapsed}
+            onClick={() => setLeftCollapsed((v) => !v)}
+          >
+            {leftCollapsed ? '»' : '«'}
+          </button>
+          <AppMenuBar
+            leftCollapsed={leftCollapsed}
+            onToggleLeft={() => setLeftCollapsed((v) => !v)}
+            onSavePreset={savePreset}
+          />
           <input
             className="name"
             value={name}
@@ -107,7 +144,9 @@ export function App() {
           <ProjectsBar />
         </header>
 
-        <LeftPanel />
+        <ContextToolBar />
+
+        {!leftCollapsed && <LeftPanel />}
 
         <main className="workspace">
           <Viewport />

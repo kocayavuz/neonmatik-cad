@@ -187,10 +187,20 @@ input[type="checkbox"] {
 }
 .app.sf-shell {
   grid-template-columns: var(--left) minmax(0, 1fr);
+  grid-template-rows: var(--top) auto minmax(0, 1fr) var(--status);
   grid-template-areas:
     "top top"
+    "ctx ctx"
     "left work"
     "status status";
+}
+.app.sf-shell.left-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "top"
+    "ctx"
+    "work"
+    "status";
 }
 
 .top {
@@ -202,6 +212,202 @@ input[type="checkbox"] {
   background: var(--surface);
   border-bottom: 1px solid var(--line-soft);
   z-index: 5;
+}
+.left-collapse-btn {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  background: var(--inset);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.left-collapse-btn:hover {
+  color: var(--text);
+}
+.app-menu-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+.app-menu {
+  position: relative;
+}
+.app-menu-trigger {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.app-menu-trigger:hover,
+.app-menu.is-open .app-menu-trigger {
+  background: var(--inset);
+}
+.app-menu-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 40;
+  min-width: 200px;
+  max-height: min(70vh, 480px);
+  overflow: auto;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.app-menu-dropdown button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.app-menu-dropdown button:hover:not(:disabled) {
+  background: var(--inset);
+}
+.app-menu-dropdown button.on {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.app-menu-dropdown button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.app-menu-check {
+  width: 12px;
+  flex: 0 0 12px;
+  font-size: 11px;
+}
+.app-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line-soft);
+}
+.context-tool-bar {
+  grid-area: ctx;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  min-height: 0;
+  padding: 6px 10px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border-bottom: 1px solid var(--line-soft);
+  z-index: 4;
+}
+.context-tool-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.context-tool-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.context-tool-hint,
+.context-tool-meta {
+  font-size: 11px;
+  color: var(--muted);
+  font-style: normal;
+}
+.context-tool-group button {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  background: var(--inset);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.context-tool-group button.on {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+.context-swatches {
+  display: inline-grid !important;
+  grid-auto-flow: column;
+  grid-template-columns: none !important;
+  gap: 4px;
+}
+.context-swatches button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 4px;
+}
+.view-cube {
+  display: grid;
+  grid-template-rows: auto auto auto auto;
+  gap: 3px;
+  padding: 6px;
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
+  user-select: none;
+}
+.vc-mid {
+  display: grid;
+  grid-template-columns: repeat(4, 28px);
+  gap: 3px;
+}
+.vc-face {
+  height: 26px;
+  min-width: 28px;
+  padding: 0 4px;
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  background: var(--inset);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.vc-face:hover {
+  color: var(--text);
+}
+.vc-face.on {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+.vc-top,
+.vc-bottom,
+.vc-iso {
+  width: 100%;
 }
 
 .brand {
@@ -1832,6 +2038,24 @@ input[type="color"] {
       "left"
       "status";
   }
+  .app.sf-shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: var(--top) auto minmax(0, 1fr) minmax(32vh, 40vh) var(--status);
+    grid-template-areas:
+      "top"
+      "ctx"
+      "work"
+      "left"
+      "status";
+  }
+  .app.sf-shell.left-collapsed {
+    grid-template-rows: var(--top) auto minmax(0, 1fr) var(--status);
+    grid-template-areas:
+      "top"
+      "ctx"
+      "work"
+      "status";
+  }
   .panel-right { display: none; }
   .panel-left {
     border-right: 0;
@@ -1839,6 +2063,7 @@ input[type="color"] {
   }
   .stage-seg .step { display: none; }
   .neon-swatches { grid-template-columns: repeat(6, 1fr); }
+  .app-menu-bar { max-width: 42vw; overflow-x: auto; }
 }
 
 /* —— Sign workshop (taller) —— */
@@ -2287,10 +2512,11 @@ a.button-link:hover {
 }
 .product-app {
   height: 100%;
-  --top: 36px;
+  --top: 40px;
 }
 .product-app .top.generator-subtop {
   height: var(--top);
+  min-height: var(--top);
 }
 .workshop-embedded {
   height: 100%;

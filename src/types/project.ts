@@ -234,7 +234,7 @@ export interface Appearance {
   sectionAxis: 'x' | 'y' | 'z';
   sectionPos: number;
   projection: 'perspective' | 'ortho';
-  view: 'top' | 'front' | 'back' | 'side' | 'iso';
+  view: 'top' | 'bottom' | 'front' | 'back' | 'side' | 'left' | 'iso';
   fitNonce: number;
   /** Bump to capture a PNG of the 3D viewport and download it. */
   screenshotNonce: number;

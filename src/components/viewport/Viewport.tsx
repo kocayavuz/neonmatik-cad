@@ -1,24 +1,19 @@
 import { Html, Line, OrbitControls, Text } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { resolveNeonLook } from '../controls/NeonColors';
 import type { ResultMesh } from '../../geometry/modelTypes';
 import { useT } from '../../i18n/useT';
+import { EMPTY_ARRAY } from '../../state/emptyRefs';
 import { activePrinter, useProject } from '../../state/store';
 import { THEMES } from '../../theme/themes';
-import {
-  appearanceForPresentation,
-  continuousLitParams,
-  LED_PRESETS,
-  type PresentationMode,
-  type SurfaceMode,
-} from '../../types/project';
-import { EMPTY_ARRAY } from '../../state/emptyRefs';
+import { continuousLitParams, type SurfaceMode } from '../../types/project';
 import { AdaptiveBloom } from './AdaptiveBloom';
 import { BridgeBars } from './BridgeBars';
 import { LightDock } from './LightDock';
 import { ScreenshotCapture } from './ScreenshotCapture';
+import { ViewCube } from './ViewCube';
 
 /** Stable no-op so React doesn't thrash mesh.raycast every render. */
 const noopRaycast = () => {};
@@ -99,43 +94,6 @@ function useViewportDpr(): [number, number] {
   }, []);
 }
 
-function ToolGroup({
-  label,
-  children,
-  pinned,
-  open,
-  onToggle,
-}: {
-  label: string;
-  children: ReactNode;
-  pinned?: boolean;
-  open?: boolean;
-  onToggle?: () => void;
-}) {
-  if (pinned) {
-    return (
-      <div className="tool-group tool-group-pinned" role="group" aria-label={label}>
-        <span className="tool-group-label">{label}</span>
-        <div className="tool-group-buttons">{children}</div>
-      </div>
-    );
-  }
-  const expanded = !!open;
-  return (
-    <div className={`tool-group ${expanded ? 'is-open' : 'is-closed'}`} role="group" aria-label={label}>
-      <button type="button" className="tool-group-toggle" aria-expanded={expanded} onClick={onToggle}>
-        <span>{label}</span>
-        <span className="tool-group-chevron" aria-hidden>
-          {expanded ? '▾' : '▸'}
-        </span>
-      </button>
-      <div className="tool-group-buttons" hidden={!expanded} inert={!expanded ? true : undefined}>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 let layerTex: THREE.CanvasTexture | null = null;
 function fdmLayerTexture() {
   if (layerTex) return layerTex;
@@ -176,17 +134,13 @@ export function Viewport() {
   const uiTool = useProject((state) => state.uiTool);
   const manufacturing = useProject((state) => state.manufacturing);
   const drawing = useProject((state) => state.drawing);
-  const selectedMountId = useProject((state) => state.selectedMountId);
-  const selectedBridgeId = useProject((state) => state.selectedBridgeId);
   const selectedPathId = useProject((state) => state.selectedPathId);
   const posePreview = useProject((state) => state.posePreview);
   const screenshotClean = useProject((state) => state.screenshotClean);
+  const cutAxis = useProject((state) => state.cutAxis);
   // LMB orbit unless placing bridges/holes (those need LMB clicks on the bed).
-  // Select/paint use click, not drag — OrbitControls ignores tiny movements as clicks.
   const canOrbit =
     uiTool !== 'bridge' && uiTool !== 'hole' && uiTool !== 'cut' && uiTool !== 'pin' && !placing && !bridgePlacing;
-  const [cutAxis, setCutAxis] = useState<'x' | 'y'>('x');
-  // Stable reference — recreating mouseButtons every render hitch OrbitControls mid-damping.
   const mouseButtons = useMemo(
     () => ({
       LEFT: THREE.MOUSE.ROTATE,
@@ -198,18 +152,6 @@ export function Viewport() {
   const generation = useProject((state) => state.generation);
   const setGeneration = useProject((state) => state.setGeneration);
   const uiTheme = useProject((state) => state.uiTheme);
-  const show = appearance.show;
-  const views = [
-    { id: 'top' as const, label: t('viewTop') },
-    { id: 'front' as const, label: t('viewFront') },
-    { id: 'back' as const, label: t('viewBack') },
-    { id: 'side' as const, label: t('viewSide') },
-    { id: 'iso' as const, label: t('viewIso') },
-  ];
-
-  const setShow = (key: keyof typeof show, value: boolean) => {
-    useProject.getState().patchAppearance({ show: { ...show, [key]: value } });
-  };
 
   const empty = !result?.meshes?.length;
   const presentation = appearance.presentation ?? 'product';
@@ -228,38 +170,7 @@ export function Viewport() {
   const showGrid =
     !screenshotClean &&
     (appearance.background === 'grid' || presentation === 'manufacturing' || presentation === 'exploded');
-
-  const setPresentation = (mode: PresentationMode) => {
-    useProject.getState().patchAppearance(appearanceForPresentation(mode, useProject.getState().appearance));
-  };
-
-  const [openPanel, setOpenPanel] = useState<string | null>(null);
-  const togglePanel = (id: string) => setOpenPanel((cur) => (cur === id ? null : id));
-  const chromeLeftRef = useRef<HTMLDivElement>(null);
   const dpr = useViewportDpr();
-
-  useEffect(() => {
-    if (!openPanel) return;
-    // Close on click (not mousedown) so controls still receive their click.
-    const onClick = (event: MouseEvent) => {
-      const el = event.target as HTMLElement | null;
-      if (!el) return;
-      const openGroup = chromeLeftRef.current?.querySelector('.tool-group.is-open');
-      if (openGroup?.contains(el)) return;
-      // Let another group's toggle switch panels without a lost-click race.
-      if (el.closest('.tool-group-toggle')) return;
-      setOpenPanel(null);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpenPanel(null);
-    };
-    window.addEventListener('click', onClick);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('click', onClick);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [openPanel]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -275,7 +186,6 @@ export function Viewport() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Wake the demand-loop when meshes / camera / build status change.
   useEffect(() => {
     const r3f = (globalThis as unknown as { __neonmatikR3F?: { invalidate: () => void } }).__neonmatikR3F;
     r3f?.invalidate();
@@ -296,335 +206,17 @@ export function Viewport() {
       className={`viewport ${placing || bridgePlacing ? 'placing' : ''} ${uiTool === 'select' ? 'tool-select' : ''}`}
       style={{ background: bg }}
     >
-      {/* Under the canvas — transparent WebGL clear lets tiles show only where the solid isn't. */}
       <div className="viewport-brand-mark" aria-hidden />
       <div className="view-chrome">
-        <div className="view-chrome-left" ref={chromeLeftRef}>
-        <div className="tool-box" aria-label={t('toolbar')}>
-            <ToolGroup label={t('toolbarTools')} pinned>
-              <button
-                type="button"
-                className={`tool-mode ${uiTool === 'select' ? 'on' : ''}`}
-                title={t('selectToolTip')}
-                onClick={() => useProject.getState().setUiTool('select')}
-              >
-                {t('selectTool')}
-              </button>
-              <button
-                type="button"
-                className={`tool-mode ${uiTool === 'orbit' ? 'on' : ''}`}
-                title={t('orbitToolTip')}
-                onClick={() => useProject.getState().setUiTool('orbit')}
-              >
-                {t('orbitTool')}
-              </button>
-              <button
-                type="button"
-                className={uiTool === 'hole' || placing ? 'on' : ''}
-                title={t('holeToolTip')}
-                onClick={() => useProject.getState().setUiTool(uiTool === 'hole' ? 'select' : 'hole')}
-              >
-                {t('holeTool')}
-              </button>
-              <button
-                type="button"
-                className={uiTool === 'bridge' || bridgePlacing ? 'on' : ''}
-                title={t('bridgeToolTip')}
-                onClick={() => useProject.getState().setUiTool(uiTool === 'bridge' ? 'select' : 'bridge')}
-              >
-                {t('bridgeTool')}
-              </button>
-              <button
-                type="button"
-                className={uiTool === 'cut' ? 'on' : ''}
-                title={t('cutToolTip')}
-                onClick={() => useProject.getState().setUiTool(uiTool === 'cut' ? 'select' : 'cut')}
-              >
-                {t('cutTool')}
-              </button>
-              <button
-                type="button"
-                className={uiTool === 'pin' ? 'on' : ''}
-                title={t('pinToolTip')}
-                onClick={() => useProject.getState().setUiTool(uiTool === 'pin' ? 'select' : 'pin')}
-              >
-                {t('pinTool')}
-              </button>
-              <button
-                type="button"
-                className={manufacturing.paintByPath ? 'on' : ''}
-                title={t('paintByPathTip')}
-                onClick={() =>
-                  useProject.getState().setPaintByPath(!useProject.getState().manufacturing.paintByPath)
-                }
-              >
-                {t('paintByPath')}
-              </button>
-            </ToolGroup>
-
-            <ToolGroup label={t('toolbarBuild')} open={openPanel === 'build'} onToggle={() => togglePanel('build')}>
-              <button
-                type="button"
-                className={show.bridges ? 'on' : ''}
-                title={t('layerBridges')}
-                onClick={() => {
-                  const on = !show.bridges;
-                  useProject.getState().patchAppearance({
-                    show: { ...show, bridges: on, tunnels: on || show.tunnels },
-                  });
-                }}
-              >
-                {t('bridge')}
-              </button>
-              <button
-                type="button"
-                title={t('clearBridgesTip')}
-                disabled={
-                  !manufacturing.bridges.manual.length &&
-                  !manufacturing.bridges.enabledIds.length &&
-                  !(drawing?.bridges.length)
-                }
-                onClick={() => useProject.getState().clearBridges()}
-              >
-                {t('clearBridges')}
-              </button>
-              <button type="button" title={t('autoAnchorsReplaceTip')} onClick={() => useProject.getState().autoAnchors()}>
-                {t('autoAnchors')}
-              </button>
-              <button
-                type="button"
-                title={t('clearMountsTip')}
-                disabled={!manufacturing.mounts.length}
-                onClick={() => useProject.getState().clearMounts()}
-              >
-                {t('clearMounts')}
-              </button>
-              <button
-                type="button"
-                title={t('deleteSelectionTip')}
-                disabled={!selectedMountId && !selectedBridgeId}
-                onClick={() => useProject.getState().deleteSelection()}
-              >
-                {t('deleteSelection')}
-              </button>
-              <button
-                type="button"
-                className={manufacturing.cover.mode === 'rear' ? 'on' : ''}
-                onClick={() =>
-                  useProject.getState().patchMfg((mfg) => ({
-                    ...mfg,
-                    cover: { ...mfg.cover, mode: mfg.cover.mode === 'rear' ? 'none' : 'rear' },
-                  }))
-                }
-              >
-                {t('rearCover')}
-              </button>
-              <button
-                type="button"
-                className={manufacturing.wiring.enabled ? 'on' : ''}
-                title={t('cableTunnelTip')}
-                onClick={() =>
-                  useProject.getState().patchMfg((mfg) => {
-                    const enabled = !mfg.wiring.enabled;
-                    return {
-                      ...mfg,
-                      wiring: {
-                        ...mfg.wiring,
-                        enabled,
-                        entries: enabled ? true : mfg.wiring.entries,
-                        linkIds: enabled
-                          ? Array.from(new Set([...mfg.wiring.linkIds, ...mfg.bridges.enabledIds]))
-                          : mfg.wiring.linkIds,
-                      },
-                    };
-                  })
-                }
-              >
-                {t('cableTunnel')}
-              </button>
-              <button
-                type="button"
-                className={manufacturing.separatorPins ? 'on' : ''}
-                onClick={() => useProject.getState().patchMfg((mfg) => ({ ...mfg, separatorPins: !mfg.separatorPins }))}
-              >
-                {t('separatorPins')}
-              </button>
-              <button
-                type="button"
-                className={manufacturing.scaleAccessories !== false ? 'on' : ''}
-                onClick={() =>
-                  useProject.getState().patchMfg((mfg) => ({
-                    ...mfg,
-                    scaleAccessories: mfg.scaleAccessories === false,
-                  }))
-                }
-              >
-                {t('scaleAccessories')}
-              </button>
-            </ToolGroup>
-
-            <ToolGroup label={t('toolbarView')} open={openPanel === 'view'} onToggle={() => togglePanel('view')}>
-              <button type="button" className={presentation === 'product' ? 'on' : ''} onClick={() => setPresentation('product')}>
-                {t('viewProduct')}
-              </button>
-              <button type="button" className={presentation === 'manufacturing' ? 'on' : ''} onClick={() => setPresentation('manufacturing')}>
-                {t('viewManufacturing')}
-              </button>
-              <button type="button" className={presentation === 'exploded' ? 'on' : ''} onClick={() => setPresentation('exploded')}>
-                {t('viewExploded')}
-              </button>
-              <button
-                type="button"
-                className={(appearance.surfaceMode ?? 'cad') === 'cad' ? 'on' : ''}
-                onClick={() => useProject.getState().patchAppearance({ surfaceMode: 'cad' as SurfaceMode })}
-              >
-                {t('viewCad')}
-              </button>
-              <button
-                type="button"
-                className={(appearance.surfaceMode ?? 'cad') === 'printed' ? 'on' : ''}
-                onClick={() => useProject.getState().patchAppearance({ surfaceMode: 'printed' as SurfaceMode })}
-              >
-                {t('viewPrinted')}
-              </button>
-            </ToolGroup>
-
-            <ToolGroup label={t('toolbarCamera')} open={openPanel === 'camera'} onToggle={() => togglePanel('camera')}>
-              {views.map((view) => (
-                <button
-                  type="button"
-                  key={view.id}
-                  className={appearance.view === view.id ? 'on' : ''}
-                  onClick={() =>
-                    useProject.getState().patchAppearance({
-                      view: view.id,
-                      // Always bump fitNonce so the Canvas camera rig cannot miss the change.
-                      fitNonce: (useProject.getState().appearance.fitNonce || 0) + 1,
-                    })
-                  }
-                >
-                  {view.label}
-                </button>
-              ))}
-              <button type="button" className={appearance.projection === 'ortho' ? 'on' : ''} onClick={() => useProject.getState().patchAppearance({ projection: appearance.projection === 'ortho' ? 'perspective' : 'ortho' })}>
-                {appearance.projection === 'ortho' ? t('ortho') : t('persp')}
-              </button>
-              <button type="button" onClick={() => useProject.getState().patchAppearance({ fitNonce: (appearance.fitNonce || 0) + 1 })}>
-                {t('fitView')}
-              </button>
-              <button
-                type="button"
-                title={t('screenshotTip')}
-                onClick={() =>
-                  useProject.getState().patchAppearance({
-                    screenshotNonce: (appearance.screenshotNonce ?? 0) + 1,
-                  })
-                }
-              >
-                {t('screenshot')}
-              </button>
-            </ToolGroup>
-
-            <ToolGroup label={t('toolbarLayers')} open={openPanel === 'layers'} onToggle={() => togglePanel('layers')}>
-              <button type="button" className={show.design !== false ? 'on' : ''} onClick={() => setShow('design', show.design === false)}>
-                {t('layerDesign')}
-              </button>
-              <button type="button" className={show.channel ? 'on' : ''} onClick={() => setShow('channel', !show.channel)}>
-                {t('layerChannel')}
-              </button>
-              <button type="button" className={show.silicone ? 'on' : ''} onClick={() => setShow('silicone', !show.silicone)}>
-                {t('layerNeon')}
-              </button>
-              <button
-                type="button"
-                className={show.channel && show.silicone && show.design !== false ? 'on' : ''}
-                onClick={() =>
-                  useProject.getState().patchAppearance({
-                    show: { ...show, design: true, channel: true, silicone: true, led: true, cover: true, parts: true },
-                  })
-                }
-              >
-                {t('layerAll')}
-              </button>
-            </ToolGroup>
-
-            <ToolGroup label={t('toolbarDisplay')} open={openPanel === 'display'} onToggle={() => togglePanel('display')}>
-              {(['3d', '2d', 'cotas'] as const).map((layout) => (
-                <button
-                  type="button"
-                  key={layout}
-                  className={(appearance.viewLayout ?? '3d') === layout ? 'on' : ''}
-                  onClick={() =>
-                    useProject.getState().patchAppearance({
-                      viewLayout: layout,
-                      ...(layout === '2d' || layout === 'cotas'
-                        ? { view: 'top' as const, projection: 'ortho' as const, show: { ...show, design: true } }
-                        : {}),
-                    })
-                  }
-                >
-                  {t(layout === '3d' ? 'view3d' : layout === '2d' ? 'view2d' : 'viewCotas')}
-                </button>
-              ))}
-              <button
-                type="button"
-                className={(appearance.bedMode ?? 'modelo') === 'bed' ? 'on' : ''}
-                title={t('bedSizeHint')}
-                onClick={() =>
-                  useProject.getState().patchAppearance({
-                    bedMode: (appearance.bedMode ?? 'modelo') === 'bed' ? 'modelo' : 'bed',
-                  })
-                }
-              >
-                {t('bedPrinter')}
-              </button>
-              <button type="button" className={appearance.wireframe ? 'on' : ''} onClick={() => useProject.getState().patchAppearance({ wireframe: !appearance.wireframe })}>
-                {t('wire')}
-              </button>
-              <button type="button" className={appearance.section ? 'on' : ''} onClick={() => useProject.getState().patchAppearance({ section: !appearance.section })}>
-                {t('section')}
-              </button>
-              {appearance.section && (
-                <>
-                  {(['x', 'y', 'z'] as const).map((axis) => (
-                    <button type="button" key={axis} className={appearance.sectionAxis === axis ? 'on' : ''} onClick={() => useProject.getState().patchAppearance({ sectionAxis: axis })}>
-                      {t(axis === 'x' ? 'axisX' : axis === 'y' ? 'axisY' : 'axisZ')}
-                    </button>
-                  ))}
-                  <label className="section-slider">
-                    {t('cut')}
-                    <input type="range" min={0.05} max={0.95} step={0.01} value={appearance.sectionPos} onChange={(event) => useProject.getState().patchAppearance({ sectionPos: Number(event.target.value) })} />
-                  </label>
-                </>
-              )}
-              <button
-                type="button"
-                className={appearance.showBendMarkers !== false ? 'on' : ''}
-                onClick={() => useProject.getState().patchAppearance({ showBendMarkers: appearance.showBendMarkers === false })}
-              >
-                {t('bendMarkers')}
-              </button>
-              <button
-                type="button"
-                className={appearance.transparentHoles ? 'on' : ''}
-                onClick={() => useProject.getState().patchAppearance({ transparentHoles: !appearance.transparentHoles })}
-              >
-                {t('transparentHoles')}
-              </button>
-            </ToolGroup>
-        </div>
-        <ToolContextBar cutAxis={cutAxis} setCutAxis={setCutAxis} />
-        <SelectionDock />
-        {(appearance.bedMode ?? 'modelo') === 'bed' && <BedSizeDock />}
-        </div>
+        <div className="view-chrome-left" />
         <div className="view-chrome-right">
           <LightDock />
+          <ViewCube />
           <div className="measure">
             {result?.material ? `${result.material.size.x.toFixed(1)} × ${result.material.size.y.toFixed(1)} × ${result.material.size.z.toFixed(1)} mm` : t('noSolid')}
           </div>
         </div>
       </div>
-      {/* Cover only when there is nothing to draw — never hide a solid behind an error sheet. */}
       {empty && (
         <div className="viewport-empty" role="status">
           {status === 'building'
@@ -717,13 +309,17 @@ export function Viewport() {
         <OrbitControls
           makeDefault
           enableDamping
-          dampingFactor={0.12}
+          dampingFactor={0.08}
           enableRotate={canOrbit}
           enablePan
           enableZoom
-          rotateSpeed={1}
-          zoomSpeed={1}
-          panSpeed={1}
+          rotateSpeed={0.85}
+          zoomSpeed={1.05}
+          panSpeed={0.9}
+          minPolarAngle={0}
+          maxPolarAngle={Math.PI}
+          minDistance={20}
+          maxDistance={4000}
           mouseButtons={mouseButtons}
           touches={{
             ONE: THREE.TOUCH.ROTATE,
@@ -749,304 +345,6 @@ export function Viewport() {
           }
         />
       </Canvas>
-      <NeonPaintDock />
-    </div>
-  );
-}
-
-/** Floating swatches only after a NeonFlex tube is selected — no empty hint box. */
-function NeonPaintDock() {
-  const t = useT();
-  const paintOn = useProject((s) => s.manufacturing.paintByPath);
-  const selectedPathId = useProject((s) => s.selectedPathId);
-  const paths = useProject((s) => s.drawing?.paths ?? EMPTY_ARRAY);
-  const pathColors = useProject((s) => s.appearance.pathColors);
-  const led = useProject((s) => s.appearance.led);
-  if (!paintOn || !selectedPathId) return null;
-  const index = paths.findIndex((p) => p.id === selectedPathId);
-  if (index < 0) return null;
-  const current = pathColors[selectedPathId] ?? led;
-  return (
-    <div className="neon-paint-dock" role="toolbar" aria-label={t('paintByPath')}>
-      <span className="neon-paint-title">{t('pathLetter', { n: index + 1 })}</span>
-      <div className="neon-swatches path-neon-swatches" role="listbox">
-        {LED_PRESETS.map((color) => (
-          <button
-            type="button"
-            key={color.name}
-            title={color.name}
-            aria-selected={current.toLowerCase() === color.hex.toLowerCase()}
-            className={current.toLowerCase() === color.hex.toLowerCase() ? 'on' : ''}
-            style={{
-              background: color.hex,
-              ['--swatch' as string]: color.glow ?? color.hex,
-              boxShadow: `0 0 10px ${(color.glow ?? color.hex)}88`,
-            }}
-            onClick={() => useProject.getState().setPathColor(selectedPathId, color.hex)}
-          />
-        ))}
-      </div>
-      <input
-        type="color"
-        value={/^#([0-9a-fA-F]{6})$/.test(current) ? current : '#FFB86B'}
-        aria-label={t('pathColorPick')}
-        onChange={(event) => useProject.getState().setPathColor(selectedPathId, event.target.value)}
-      />
-    </div>
-  );
-}
-
-function SelectionDock() {
-  const t = useT();
-  const drawing = useProject((s) => s.drawing);
-  const bridges = useProject((s) => s.manufacturing.bridges);
-  const mounts = useProject((s) => s.manufacturing.mounts);
-  const selectedBridge = useProject((s) => s.selectedBridgeId);
-  const selectedMount = useProject((s) => s.selectedMountId);
-  const uiTool = useProject((s) => s.uiTool);
-  const dismissed = new Set(bridges.dismissedIds ?? []);
-  const suggested = (drawing?.bridges ?? []).filter((b) => !dismissed.has(b.id));
-  const bridgeItems = [
-    ...suggested.map((b, i) => ({ id: b.id, label: `${t('bridge')} ${i + 1}` })),
-    ...bridges.manual.map((b, i) => ({ id: b.id, label: `${t('manualBridge')} ${i + 1}` })),
-  ];
-
-  return (
-    <div className="bridge-pick-strip selection-dock" role="listbox" aria-label={t('selectTool')}>
-      <span className="bridge-size-title">{t('selectTool')}</span>
-      {bridgeItems.length === 0 && mounts.length === 0 ? (
-        <button
-          type="button"
-          className={uiTool === 'bridge' ? 'on' : ''}
-          onClick={() => useProject.getState().setUiTool('bridge')}
-        >
-          {t('placeBarHint')}
-        </button>
-      ) : (
-        <>
-          {bridgeItems.map((item) => (
-            <button
-              type="button"
-              key={item.id}
-              role="option"
-              aria-selected={selectedBridge === item.id}
-              className={
-                selectedBridge === item.id ? 'on' : bridges.enabledIds.includes(item.id) ? 'enabled' : ''
-              }
-              onClick={() => {
-                useProject.getState().setUiTool('select');
-                useProject.getState().selectBridge(item.id);
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
-          {mounts.map((mount, i) => (
-            <button
-              type="button"
-              key={mount.id}
-              role="option"
-              aria-selected={selectedMount === mount.id}
-              className={selectedMount === mount.id ? 'on' : ''}
-              onClick={() => {
-                useProject.getState().setUiTool('select');
-                useProject.getState().selectMount(mount.id);
-              }}
-            >
-              {`${t('holeTool')} ${i + 1}`}
-            </button>
-          ))}
-        </>
-      )}
-      {(selectedBridge || selectedMount) && (
-        <button type="button" className="danger" onClick={() => useProject.getState().deleteSelection()}>
-          {t('deleteSelection')}
-        </button>
-      )}
-    </div>
-  );
-}
-
-function BedSizeDock() {
-  const t = useT();
-  const printer = useProject((s) => activePrinter(s));
-  const updatePrinter = useProject((s) => s.updatePrinter);
-  return (
-    <div className="bridge-pick-strip bed-size-dock" role="group" aria-label={t('bedSize')}>
-      <span className="bridge-size-title">{t('bedSize')}</span>
-      <label className="bridge-slider">
-        <span>X</span>
-        <input
-          type="number"
-          min={40}
-          step={1}
-          value={printer.x}
-          onChange={(e) => updatePrinter({ x: Math.max(40, Number(e.target.value) || 40) })}
-        />
-        <em>mm</em>
-      </label>
-      <label className="bridge-slider">
-        <span>Y</span>
-        <input
-          type="number"
-          min={40}
-          step={1}
-          value={printer.y}
-          onChange={(e) => updatePrinter({ y: Math.max(40, Number(e.target.value) || 40) })}
-        />
-        <em>mm</em>
-      </label>
-    </div>
-  );
-}
-
-/** Context controls follow the active tool — bridge size vs hole size, not a sticky bridge bar. */
-function ToolContextBar({
-  cutAxis,
-  setCutAxis,
-}: {
-  cutAxis: 'x' | 'y';
-  setCutAxis: (axis: 'x' | 'y') => void;
-}) {
-  const t = useT();
-  const uiTool = useProject((s) => s.uiTool);
-  const bridges = useProject((s) => s.manufacturing.bridges);
-  const mounts = useProject((s) => s.manufacturing.mounts);
-  const mountDefaults = useProject((s) => s.manufacturing.mountDefaults);
-  const selectedBridge = useProject((s) => s.selectedBridgeId);
-  const selectedMount = useProject((s) => s.selectedMountId);
-  const split = useProject((s) => s.manufacturing.split);
-
-  // Active tool wins over leftover selection from the previous tool.
-  const showHole = uiTool === 'hole' || (!!selectedMount && uiTool !== 'bridge' && uiTool !== 'cut' && uiTool !== 'pin');
-  const showBridge =
-    uiTool === 'bridge' || (!!selectedBridge && uiTool !== 'hole' && uiTool !== 'cut' && uiTool !== 'pin' && !showHole);
-
-  if (uiTool === 'cut') {
-    return (
-      <div className="bridge-size-bar tool-context-bar" role="group" aria-label={t('cutTool')}>
-        <span className="bridge-size-title">{t('cutTool')}</span>
-        <button type="button" className={cutAxis === 'x' ? 'on' : ''} onClick={() => setCutAxis('x')}>
-          {t('cutAxisX')}
-        </button>
-        <button type="button" className={cutAxis === 'y' ? 'on' : ''} onClick={() => setCutAxis('y')}>
-          {t('cutAxisY')}
-        </button>
-        <span className="bridge-size-hint">{t('cutPlaceHint')}</span>
-        {(split.cutsX.length > 0 || split.cutsY.length > 0) && (
-          <em>
-            {split.cutsX.map((c) => `X${c}`).join(' ')} {split.cutsY.map((c) => `Y${c}`).join(' ')}
-          </em>
-        )}
-      </div>
-    );
-  }
-  if (uiTool === 'pin') {
-    const pins = split.pins ?? [];
-    return (
-      <div className="bridge-size-bar tool-context-bar" role="group" aria-label={t('pinTool')}>
-        <span className="bridge-size-title">{t('pinTool')}</span>
-        <span className="bridge-size-hint">{t('pinPlaceHint')}</span>
-        <em>{pins.length ? t('pinCount', { n: pins.length }) : t('pinNone')}</em>
-      </div>
-    );
-  }
-
-  if (!showBridge && !showHole) return null;
-
-  if (showHole) {
-    const selected = mounts.find((m) => m.id === selectedMount);
-    const diameter = selected?.diameter ?? mountDefaults.diameter;
-    const countersink = selected?.countersinkDiameter ?? mountDefaults.countersinkDiameter;
-    const patchHole = (key: 'diameter' | 'countersinkDiameter', value: number) => {
-      const state = useProject.getState();
-      if (selectedMount) {
-        state.updateMount(selectedMount, { [key]: value });
-        state.requestRebuild();
-        return;
-      }
-      state.softPatchMfg((mfg) => ({
-        ...mfg,
-        mountDefaults: { ...mfg.mountDefaults, [key]: value },
-      }));
-    };
-    return (
-      <div className="bridge-size-bar tool-context-bar" role="group" aria-label={t('holeTool')}>
-        <span className="bridge-size-title">{t('holeTool')}</span>
-        <label className="bridge-slider" title={t('holeDiameter')}>
-          <span>{t('holeDiameterShort')}</span>
-          <input
-            type="range"
-            min={1}
-            max={12}
-            step={0.5}
-            value={diameter}
-            onChange={(e) => patchHole('diameter', Number(e.target.value))}
-          />
-          <em>{diameter.toFixed(1)}</em>
-        </label>
-        <label className="bridge-slider" title={t('countersinkDiameter')}>
-          <span>{t('countersinkShort')}</span>
-          <input
-            type="range"
-            min={2}
-            max={16}
-            step={0.5}
-            value={countersink}
-            onChange={(e) => patchHole('countersinkDiameter', Number(e.target.value))}
-          />
-          <em>{countersink.toFixed(1)}</em>
-        </label>
-        <span className="bridge-size-hint">{t('holePlaceHint')}</span>
-      </div>
-    );
-  }
-
-  const patchBridge = (key: 'width' | 'thickness', value: number) => {
-    const state = useProject.getState();
-    state.patchBridgesLive({ [key]: value, elevation: 0 });
-    if (bridges.enabledIds.length) state.requestRebuild();
-  };
-  const enabled = selectedBridge ? bridges.enabledIds.includes(selectedBridge) : false;
-
-  return (
-    <div className="bridge-size-bar tool-context-bar" role="group" aria-label={t('bridgeSize')}>
-      <span className="bridge-size-title">{t('bridgeTool')}</span>
-      <label className="bridge-slider" title={t('bridgeWidth')}>
-        <span>{t('bridgeWidthShort')}</span>
-        <input
-          type="range"
-          min={1}
-          max={16}
-          step={0.5}
-          value={bridges.width}
-          onChange={(e) => patchBridge('width', Number(e.target.value))}
-        />
-        <em>{bridges.width.toFixed(1)}</em>
-      </label>
-      <label className="bridge-slider" title={t('bridgeFloorTip')}>
-        <span>{t('bridgeThicknessShort')}</span>
-        <input
-          type="range"
-          min={0.6}
-          max={4}
-          step={0.2}
-          value={bridges.thickness}
-          onChange={(e) => patchBridge('thickness', Number(e.target.value))}
-        />
-        <em>{bridges.thickness.toFixed(1)}</em>
-      </label>
-      {selectedBridge && (
-        <button
-          type="button"
-          className={enabled ? 'on' : ''}
-          title={t('bridgeUseTip')}
-          onClick={() => useProject.getState().toggleBridge(selectedBridge)}
-        >
-          {enabled ? t('bridgeInModel') : t('bridgeUse')}
-        </button>
-      )}
-      {uiTool === 'bridge' && <span className="bridge-size-hint">{t('bridgePlaceHint')}</span>}
     </div>
   );
 }
@@ -2005,7 +1303,7 @@ type OrbitLike = {
 function frameCamera(
   camera: THREE.Camera,
   controls: OrbitLike | null,
-  view: 'top' | 'front' | 'back' | 'side' | 'iso',
+  view: 'top' | 'bottom' | 'front' | 'back' | 'side' | 'left' | 'iso',
 ) {
   const state = useProject.getState();
   const result = state.result;
@@ -2019,14 +1317,16 @@ function frameCamera(
   const cx = origin.x + size.x / 2;
   const cy = origin.y + size.y / 2;
   const cz = origin.z + size.z / 2;
-  const span = Math.max(size.x, size.y, 40);
+  const span = Math.max(size.x, size.y, size.z, 40);
   const dist = span * 1.35;
   const positions = {
-    top: [cx, cy, dist] as const,
+    top: [cx, cy, cz + dist] as const,
+    bottom: [cx, cy, cz - dist] as const,
     front: [cx, cy - dist, cz] as const,
     back: [cx, cy + dist, cz] as const,
     side: [cx + dist, cy, cz] as const,
-    iso: [cx + dist * 0.8, cy - dist * 0.9, dist * 0.75] as const,
+    left: [cx - dist, cy, cz] as const,
+    iso: [cx + dist * 0.8, cy - dist * 0.9, cz + dist * 0.75] as const,
   };
   const next = positions[view] ?? positions.iso;
 
