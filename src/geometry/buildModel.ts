@@ -581,11 +581,18 @@ function splitSolid(api: ManifoldApi, solid: ManifoldSolid, axis: 'x' | 'y', cut
         negK = negK.add(keyBox(api, axis, coord, cross, input, false));
         posK = posK.subtract(keyBox(api, axis, coord, cross, input, true));
       }
-      if (input.separatorPins) {
-        for (const cross of joinSpots) {
-          negK = negK.add(pinBox(api, axis, coord, cross, false));
-          posK = posK.subtract(pinBox(api, axis, coord, cross, true));
-        }
+      // User-placed pins on this cut; fall back to path crossings only if pins toggle is on and none placed.
+      const manualPins = (input.split.pins ?? [])
+        .filter((p) => p.axis === axis && Math.abs(p.cut - coord) < 0.35)
+        .map((p) => p.along);
+      const pinSpots = manualPins.length
+        ? manualPins
+        : input.separatorPins && !(input.split.pins?.length)
+          ? joinSpots
+          : [];
+      for (const cross of pinSpots) {
+        negK = negK.add(pinBox(api, axis, coord, cross, false));
+        posK = posK.subtract(pinBox(api, axis, coord, cross, true));
       }
       next.push(posK, negK);
     }

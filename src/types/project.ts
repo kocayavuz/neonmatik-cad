@@ -175,6 +175,11 @@ export interface Manufacturing {
     /** Manual cut planes in model mm — never auto-generated from bed size. */
     cutsX: number[];
     cutsY: number[];
+    /**
+     * User-placed join pins on cut faces (SignFlex-style).
+     * `along` is the coordinate across the cut (Y for an X-cut, X for a Y-cut).
+     */
+    pins: { axis: 'x' | 'y'; cut: number; along: number }[];
   };
   filamentDensity: number;
   costing: {
@@ -504,6 +509,7 @@ export function defaultManufacturing(): Manufacturing {
       originY: 0,
       cutsX: [],
       cutsY: [],
+      pins: [],
     },
     filamentDensity: 1.27,
     costing: {

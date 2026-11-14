@@ -65,8 +65,13 @@ interface State extends ProjectData {
   /** Toggle per-letter paint mode. Off → single global NeonFlex color. */
   setPaintByPath: (on: boolean) => void;
   /** Active viewport tool — select disables orbit rotate for reliable picking. */
-  uiTool: 'orbit' | 'select' | 'bridge' | 'hole';
+  uiTool: 'orbit' | 'select' | 'bridge' | 'hole' | 'cut' | 'pin';
   setUiTool: (tool: State['uiTool']) => void;
+  /** Add a cut plane at model mm (rounded). */
+  addCutAt: (axis: 'x' | 'y', value: number) => void;
+  /** Place a join pin on the nearest cut plane. */
+  addPinAt: (x: number, y: number) => void;
+  removePinAt: (index: number) => void;
   projectId: string;
   listProjects: () => ProjectMeta[];
   newProject: (name?: string) => void;
@@ -289,6 +294,7 @@ function hydrateProject(parsed: ProjectData): ProjectData {
           keys: true,
           cutsX: (parsed.manufacturing as Manufacturing)?.split?.cutsX ?? [],
           cutsY: (parsed.manufacturing as Manufacturing)?.split?.cutsY ?? [],
+          pins: (parsed.manufacturing as Manufacturing)?.split?.pins ?? [],
         },
       },
       appearance: {
@@ -460,8 +466,8 @@ function createProjectStore() {
   setUiTool: (tool) => {
     set((state) => ({
       uiTool: tool,
-      selectedBridgeId: tool === 'hole' ? null : state.selectedBridgeId,
-      selectedMountId: tool === 'bridge' ? null : state.selectedMountId,
+      selectedBridgeId: tool === 'hole' || tool === 'cut' || tool === 'pin' ? null : state.selectedBridgeId,
+      selectedMountId: tool === 'bridge' || tool === 'cut' || tool === 'pin' ? null : state.selectedMountId,
       manufacturing: {
         ...state.manufacturing,
         bridges: { ...state.manufacturing.bridges, placing: tool === 'bridge' },
@@ -480,6 +486,68 @@ function createProjectStore() {
         get().patchAppearance({ show: { ...appearance.show, mounts: true } });
       }
     }
+  },
+  addCutAt: (axis, value) => {
+    const v = Math.round(value * 10) / 10;
+    get().patchMfg((mfg) => {
+      const cutsX = axis === 'x'
+        ? (mfg.split.cutsX.includes(v) ? mfg.split.cutsX : [...mfg.split.cutsX, v].sort((a, b) => a - b))
+        : mfg.split.cutsX;
+      const cutsY = axis === 'y'
+        ? (mfg.split.cutsY.includes(v) ? mfg.split.cutsY : [...mfg.split.cutsY, v].sort((a, b) => a - b))
+        : mfg.split.cutsY;
+      return {
+        ...mfg,
+        split: {
+          ...mfg.split,
+          enabled: true,
+          keys: true,
+          cutsX,
+          cutsY,
+          originX: axis === 'x' ? v : mfg.split.originX,
+          originY: axis === 'y' ? v : mfg.split.originY,
+        },
+      };
+    });
+  },
+  addPinAt: (x, y) => {
+    const split = get().manufacturing.split;
+    const cutsX = split.cutsX ?? [];
+    const cutsY = split.cutsY ?? [];
+    if (!cutsX.length && !cutsY.length) return;
+    let best: { axis: 'x' | 'y'; cut: number; along: number; dist: number } | null = null;
+    for (const cut of cutsX) {
+      const dist = Math.abs(x - cut);
+      if (!best || dist < best.dist) best = { axis: 'x', cut, along: y, dist };
+    }
+    for (const cut of cutsY) {
+      const dist = Math.abs(y - cut);
+      if (!best || dist < best.dist) best = { axis: 'y', cut, along: x, dist };
+    }
+    if (!best || best.dist > 40) return;
+    const pin = { axis: best.axis, cut: best.cut, along: Math.round(best.along * 10) / 10 };
+    get().patchMfg((mfg) => {
+      const pins = [...(mfg.split.pins ?? [])];
+      if (pins.some((p) => p.axis === pin.axis && Math.abs(p.cut - pin.cut) < 0.2 && Math.abs(p.along - pin.along) < 3)) {
+        return mfg;
+      }
+      pins.push(pin);
+      return {
+        ...mfg,
+        separatorPins: true,
+        split: { ...mfg.split, enabled: true, pins },
+      };
+    });
+  },
+  removePinAt: (index) => {
+    get().patchMfg((mfg) => {
+      const pins = (mfg.split.pins ?? []).filter((_, i) => i !== index);
+      return {
+        ...mfg,
+        separatorPins: pins.length > 0,
+        split: { ...mfg.split, pins },
+      };
+    });
   },
   listProjects: () => readIndex(),
   newProject: (name) => {

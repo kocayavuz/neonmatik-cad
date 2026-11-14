@@ -32,8 +32,6 @@ export function ExportPanel() {
   const mount = state.manufacturing.mounts.find((item) => item.id === state.selectedMountId);
   const costs = material ? estimateCosts(material, state.manufacturing) : null;
   const currency = state.manufacturing.costing.currency;
-  const fdm = state.manufacturing.fdm ?? { nozzleDiameter: 0.4, layerHeight: 0.2, minWallThickness: 0.8 };
-
   const exportStl = () => {
     if (!printable) return;
     const meshes = (result?.meshes ?? []).filter((mesh) => mesh.export);
@@ -101,12 +99,7 @@ export function ExportPanel() {
         <p key={index} className="warn">{warning}</p>
       ))}
 
-      <Section title={t('fdmSettings')} open>
-        <NumberField label={t('nozzleDiameter')} value={fdm.nozzleDiameter} min={0.2} max={1.2} step={0.05} unit="mm" onChange={(nozzleDiameter) => state.patchMfg((mfg) => ({ ...mfg, fdm: { ...mfg.fdm, nozzleDiameter } }))} />
-        <NumberField label={t('layerHeight')} value={fdm.layerHeight} min={0.08} max={0.6} step={0.02} unit="mm" onChange={(layerHeight) => state.patchMfg((mfg) => ({ ...mfg, fdm: { ...mfg.fdm, layerHeight } }))} />
-        <NumberField label={t('minWallThickness')} value={fdm.minWallThickness} min={0.4} max={3} step={0.1} unit="mm" onChange={(minWallThickness) => state.patchMfg((mfg) => ({ ...mfg, fdm: { ...mfg.fdm, minWallThickness } }))} />
-        <p className="note">{t('fdmNote')}</p>
-      </Section>
+      {/* Nozzle / FDM knobs stay as silent defaults for printability checks — bed size is under Tabla. */}
 
       {mount && (
         <div className="block">

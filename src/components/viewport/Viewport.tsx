@@ -1,4 +1,4 @@
-import { Line, OrbitControls } from '@react-three/drei';
+import { Html, Line, OrbitControls, Text } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
@@ -6,7 +6,7 @@ import { LitLevelKeys } from '../controls/LitLevelKeys';
 import { resolveNeonLook } from '../controls/NeonColors';
 import type { ResultMesh } from '../../geometry/modelTypes';
 import { useT } from '../../i18n/useT';
-import { useProject } from '../../state/store';
+import { activePrinter, useProject } from '../../state/store';
 import { THEMES } from '../../theme/themes';
 import {
   appearanceForPresentation,
@@ -184,7 +184,9 @@ export function Viewport() {
   const screenshotClean = useProject((state) => state.screenshotClean);
   // LMB orbit unless placing bridges/holes (those need LMB clicks on the bed).
   // Select/paint use click, not drag — OrbitControls ignores tiny movements as clicks.
-  const canOrbit = uiTool !== 'bridge' && uiTool !== 'hole' && !placing && !bridgePlacing;
+  const canOrbit =
+    uiTool !== 'bridge' && uiTool !== 'hole' && uiTool !== 'cut' && uiTool !== 'pin' && !placing && !bridgePlacing;
+  const [cutAxis, setCutAxis] = useState<'x' | 'y'>('x');
   // Stable reference — recreating mouseButtons every render hitch OrbitControls mid-damping.
   const mouseButtons = useMemo(
     () => ({
@@ -333,6 +335,22 @@ export function Viewport() {
                 onClick={() => useProject.getState().setUiTool(uiTool === 'bridge' ? 'select' : 'bridge')}
               >
                 {t('bridgeTool')}
+              </button>
+              <button
+                type="button"
+                className={uiTool === 'cut' ? 'on' : ''}
+                title={t('cutToolTip')}
+                onClick={() => useProject.getState().setUiTool(uiTool === 'cut' ? 'select' : 'cut')}
+              >
+                {t('cutTool')}
+              </button>
+              <button
+                type="button"
+                className={uiTool === 'pin' ? 'on' : ''}
+                title={t('pinToolTip')}
+                onClick={() => useProject.getState().setUiTool(uiTool === 'pin' ? 'select' : 'pin')}
+              >
+                {t('pinTool')}
               </button>
               <button
                 type="button"
@@ -553,15 +571,13 @@ export function Viewport() {
               ))}
               <button
                 type="button"
-                className={(appearance.bedMode ?? 'modelo') === 'modelo' ? 'on' : ''}
-                onClick={() => useProject.getState().patchAppearance({ bedMode: 'modelo' })}
-              >
-                {t('bedModelo')}
-              </button>
-              <button
-                type="button"
                 className={(appearance.bedMode ?? 'modelo') === 'bed' ? 'on' : ''}
-                onClick={() => useProject.getState().patchAppearance({ bedMode: 'bed' })}
+                title={t('bedSizeHint')}
+                onClick={() =>
+                  useProject.getState().patchAppearance({
+                    bedMode: (appearance.bedMode ?? 'modelo') === 'bed' ? 'modelo' : 'bed',
+                  })
+                }
               >
                 {t('bedPrinter')}
               </button>
@@ -600,8 +616,9 @@ export function Viewport() {
               </button>
             </ToolGroup>
         </div>
-        <ToolContextBar />
+        <ToolContextBar cutAxis={cutAxis} setCutAxis={setCutAxis} />
         <SelectionDock />
+        {(appearance.bedMode ?? 'modelo') === 'bed' && <BedSizeDock />}
         </div>
         <div className="view-chrome-right">
           <div className="measure">
@@ -666,7 +683,8 @@ export function Viewport() {
         }}
       >
         <ToneExposure value={screenshotClean ? litPreset.exposure * 1.1 : litPreset.exposure} />
-        <ClearColorSync color={screenshotClean ? '#0b0d11' : bg} opaque={screenshotClean} />
+        {/* Always transparent clear — screenshots composite brand logos under the solid. */}
+        <ClearColorSync color={screenshotClean ? '#0b0d11' : bg} opaque={false} />
         <RenderLoopGuard />
         <ambientLight intensity={screenshotClean ? (appearance.ledOn ? 0.14 : 0.42) : appearance.ledOn ? 0.22 : 0.48} />
         <hemisphereLight
@@ -696,6 +714,7 @@ export function Viewport() {
           screenshotClean={screenshotClean}
           bridgeThickness={manufacturing.bridges.thickness}
           uiTool={uiTool}
+          cutAxis={cutAxis}
         />
         <OrbitControls
           makeDefault
@@ -850,8 +869,47 @@ function SelectionDock() {
   );
 }
 
+function BedSizeDock() {
+  const t = useT();
+  const printer = useProject((s) => activePrinter(s));
+  const updatePrinter = useProject((s) => s.updatePrinter);
+  return (
+    <div className="bridge-pick-strip bed-size-dock" role="group" aria-label={t('bedSize')}>
+      <span className="bridge-size-title">{t('bedSize')}</span>
+      <label className="bridge-slider">
+        <span>X</span>
+        <input
+          type="number"
+          min={40}
+          step={1}
+          value={printer.x}
+          onChange={(e) => updatePrinter({ x: Math.max(40, Number(e.target.value) || 40) })}
+        />
+        <em>mm</em>
+      </label>
+      <label className="bridge-slider">
+        <span>Y</span>
+        <input
+          type="number"
+          min={40}
+          step={1}
+          value={printer.y}
+          onChange={(e) => updatePrinter({ y: Math.max(40, Number(e.target.value) || 40) })}
+        />
+        <em>mm</em>
+      </label>
+    </div>
+  );
+}
+
 /** Context controls follow the active tool — bridge size vs hole size, not a sticky bridge bar. */
-function ToolContextBar() {
+function ToolContextBar({
+  cutAxis,
+  setCutAxis,
+}: {
+  cutAxis: 'x' | 'y';
+  setCutAxis: (axis: 'x' | 'y') => void;
+}) {
   const t = useT();
   const uiTool = useProject((s) => s.uiTool);
   const bridges = useProject((s) => s.manufacturing.bridges);
@@ -859,10 +917,43 @@ function ToolContextBar() {
   const mountDefaults = useProject((s) => s.manufacturing.mountDefaults);
   const selectedBridge = useProject((s) => s.selectedBridgeId);
   const selectedMount = useProject((s) => s.selectedMountId);
+  const split = useProject((s) => s.manufacturing.split);
 
   // Active tool wins over leftover selection from the previous tool.
-  const showHole = uiTool === 'hole' || (!!selectedMount && uiTool !== 'bridge');
-  const showBridge = uiTool === 'bridge' || (!!selectedBridge && uiTool !== 'hole' && !showHole);
+  const showHole = uiTool === 'hole' || (!!selectedMount && uiTool !== 'bridge' && uiTool !== 'cut' && uiTool !== 'pin');
+  const showBridge =
+    uiTool === 'bridge' || (!!selectedBridge && uiTool !== 'hole' && uiTool !== 'cut' && uiTool !== 'pin' && !showHole);
+
+  if (uiTool === 'cut') {
+    return (
+      <div className="bridge-size-bar tool-context-bar" role="group" aria-label={t('cutTool')}>
+        <span className="bridge-size-title">{t('cutTool')}</span>
+        <button type="button" className={cutAxis === 'x' ? 'on' : ''} onClick={() => setCutAxis('x')}>
+          {t('cutAxisX')}
+        </button>
+        <button type="button" className={cutAxis === 'y' ? 'on' : ''} onClick={() => setCutAxis('y')}>
+          {t('cutAxisY')}
+        </button>
+        <span className="bridge-size-hint">{t('cutPlaceHint')}</span>
+        {(split.cutsX.length > 0 || split.cutsY.length > 0) && (
+          <em>
+            {split.cutsX.map((c) => `X${c}`).join(' ')} {split.cutsY.map((c) => `Y${c}`).join(' ')}
+          </em>
+        )}
+      </div>
+    );
+  }
+  if (uiTool === 'pin') {
+    const pins = split.pins ?? [];
+    return (
+      <div className="bridge-size-bar tool-context-bar" role="group" aria-label={t('pinTool')}>
+        <span className="bridge-size-title">{t('pinTool')}</span>
+        <span className="bridge-size-hint">{t('pinPlaceHint')}</span>
+        <em>{pins.length ? t('pinCount', { n: pins.length }) : t('pinNone')}</em>
+      </div>
+    );
+  }
+
   if (!showBridge && !showHole) return null;
 
   if (showHole) {
@@ -973,6 +1064,7 @@ function Scene({
   screenshotClean,
   bridgeThickness,
   uiTool,
+  cutAxis,
 }: {
   result: ReturnType<typeof useProject.getState>['result'];
   appearance: ReturnType<typeof useProject.getState>['appearance'];
@@ -984,6 +1076,7 @@ function Scene({
   screenshotClean: boolean;
   bridgeThickness: number;
   uiTool: ReturnType<typeof useProject.getState>['uiTool'];
+  cutAxis: 'x' | 'y';
 }) {
   const litPreset = LIT_LEVEL[litLevelFromAppearance(appearance)];
   const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), []);
@@ -1039,14 +1132,20 @@ function Scene({
 
       {!screenshotClean &&
         (appearance.viewLayout === 'cotas' || appearance.viewLayout === '2d') &&
-        result?.material && (
-          <DimensionOverlay
-            origin={origin}
-            size={size}
-            z={designZ + 1}
-            showLabels={appearance.viewLayout === 'cotas'}
-          />
-        )}
+        result?.material && <DimensionOverlay origin={origin} size={size} z={designZ + 1} />}
+
+      {!screenshotClean && result?.material && (
+        <CutPlanesOverlay origin={origin} size={size} z={designZ + 1.2} />
+      )}
+      {!screenshotClean && result?.material && (
+        <CutPinPickLayer
+          origin={origin}
+          size={size}
+          z={designZ + 1.4}
+          cutAxis={cutAxis}
+          uiTool={uiTool}
+        />
+      )}
 
       {!screenshotClean && show.mounts !== false && (
         <MountHandles
@@ -1178,39 +1277,49 @@ function PathLine({ points, closed, z, color }: { points: { x: number; y: number
   return <Line points={pts} color={color} lineWidth={1.5} />;
 }
 
+/** Print bed footprint only — no nozzle / printer branding, size from user bed settings. */
 function PrinterBedOutline() {
-  const printer = useProject((state) => state.printers.find((p) => p.id === state.activePrinterId) ?? state.printers[0]);
+  const printer = useProject((state) => activePrinter(state));
   const x = printer?.x ?? 220;
   const y = printer?.y ?? 220;
   const pts = useMemo(
     () => [
-      new THREE.Vector3(0, 0, -0.2),
-      new THREE.Vector3(x, 0, -0.2),
-      new THREE.Vector3(x, y, -0.2),
-      new THREE.Vector3(0, y, -0.2),
-      new THREE.Vector3(0, 0, -0.2),
+      new THREE.Vector3(0, 0, -0.15),
+      new THREE.Vector3(x, 0, -0.15),
+      new THREE.Vector3(x, y, -0.15),
+      new THREE.Vector3(0, y, -0.15),
+      new THREE.Vector3(0, 0, -0.15),
     ],
     [x, y],
   );
-  return <Line points={pts} color="#5b8def" lineWidth={2} dashed dashSize={4} gapSize={3} />;
+  return (
+    <group>
+      <mesh position={[x / 2, y / 2, -0.35]} rotation={[0, 0, 0]}>
+        <planeGeometry args={[x, y]} />
+        <meshBasicMaterial color="#4a6fa5" transparent opacity={0.18} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+      <Line points={pts} color="#7eb6ff" lineWidth={2} dashed dashSize={5} gapSize={3} />
+      <Html position={[x / 2, -8, 0]} center style={{ pointerEvents: 'none' }}>
+        <div className="dim-label">{`${x.toFixed(0)} × ${y.toFixed(0)} mm`}</div>
+      </Html>
+    </group>
+  );
 }
 
 function DimensionOverlay({
   origin,
   size,
   z,
-  showLabels,
 }: {
   origin: { x: number; y: number; z: number };
   size: { x: number; y: number; z: number };
   z: number;
-  showLabels: boolean;
 }) {
   const x0 = origin.x;
   const y0 = origin.y;
   const x1 = origin.x + size.x;
   const y1 = origin.y + size.y;
-  const pad = 6;
+  const pad = 8;
   const widthLine = useMemo(
     () => [new THREE.Vector3(x0, y0 - pad, z), new THREE.Vector3(x1, y0 - pad, z)],
     [x0, x1, y0, z, pad],
@@ -1219,23 +1328,118 @@ function DimensionOverlay({
     () => [new THREE.Vector3(x0 - pad, y0, z), new THREE.Vector3(x0 - pad, y1, z)],
     [x0, y0, y1, z, pad],
   );
+  const depthLine = useMemo(
+    () => [
+      new THREE.Vector3(x1 + pad, y1, origin.z),
+      new THREE.Vector3(x1 + pad, y1, origin.z + size.z),
+    ],
+    [x1, y1, origin.z, size.z, pad],
+  );
   return (
     <group>
-      <Line points={widthLine} color="#f0c040" lineWidth={1.2} />
-      <Line points={heightLine} color="#f0c040" lineWidth={1.2} />
-      {showLabels && (
-        <>
-          <mesh position={[(x0 + x1) / 2, y0 - pad - 3, z]}>
-            <boxGeometry args={[Math.max(8, size.x * 0.08), 2.2, 0.2]} />
-            <meshBasicMaterial color="#f0c040" />
-          </mesh>
-          <mesh position={[x0 - pad - 3, (y0 + y1) / 2, z]}>
-            <boxGeometry args={[2.2, Math.max(8, size.y * 0.08), 0.2]} />
-            <meshBasicMaterial color="#f0c040" />
-          </mesh>
-        </>
-      )}
+      <Line points={widthLine} color="#f0c040" lineWidth={1.6} />
+      <Line points={heightLine} color="#f0c040" lineWidth={1.6} />
+      <Line points={depthLine} color="#f0c040" lineWidth={1.6} />
+      <Html position={[(x0 + x1) / 2, y0 - pad - 6, z]} center style={{ pointerEvents: 'none' }}>
+        <div className="dim-label">{`${size.x.toFixed(1)} mm`}</div>
+      </Html>
+      <Html position={[x0 - pad - 6, (y0 + y1) / 2, z]} center style={{ pointerEvents: 'none' }}>
+        <div className="dim-label">{`${size.y.toFixed(1)} mm`}</div>
+      </Html>
+      <Html position={[x1 + pad + 6, y1, origin.z + size.z / 2]} center style={{ pointerEvents: 'none' }}>
+        <div className="dim-label">{`${size.z.toFixed(1)} mm`}</div>
+      </Html>
+      <Text
+        position={[(x0 + x1) / 2, y0 - pad - 2, z + 0.2]}
+        fontSize={3.2}
+        color="#f0c040"
+        anchorX="center"
+        anchorY="middle"
+        outlineWidth={0.15}
+        outlineColor="#1a1020"
+      >
+        {`${size.x.toFixed(1)}`}
+      </Text>
     </group>
+  );
+}
+
+function CutPlanesOverlay({
+  origin,
+  size,
+  z,
+}: {
+  origin: { x: number; y: number; z: number };
+  size: { x: number; y: number; z: number };
+  z: number;
+}) {
+  const cutsX = useProject((s) => s.manufacturing.split.cutsX);
+  const cutsY = useProject((s) => s.manufacturing.split.cutsY);
+  const pins = useProject((s) => s.manufacturing.split.pins ?? []);
+  return (
+    <group>
+      {cutsX.map((cut) => (
+        <Line
+          key={`cx-${cut}`}
+          points={[
+            new THREE.Vector3(cut, origin.y - 4, z),
+            new THREE.Vector3(cut, origin.y + size.y + 4, z),
+          ]}
+          color="#ff7a59"
+          lineWidth={2}
+        />
+      ))}
+      {cutsY.map((cut) => (
+        <Line
+          key={`cy-${cut}`}
+          points={[
+            new THREE.Vector3(origin.x - 4, cut, z),
+            new THREE.Vector3(origin.x + size.x + 4, cut, z),
+          ]}
+          color="#ff7a59"
+          lineWidth={2}
+        />
+      ))}
+      {pins.map((pin, i) => (
+        <mesh
+          key={`pin-${i}`}
+          position={pin.axis === 'x' ? [pin.cut, pin.along, z + 0.8] : [pin.along, pin.cut, z + 0.8]}
+        >
+          <sphereGeometry args={[1.4, 12, 12]} />
+          <meshBasicMaterial color="#7ef0c0" />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function CutPinPickLayer({
+  origin,
+  size,
+  z,
+  cutAxis,
+  uiTool,
+}: {
+  origin: { x: number; y: number; z: number };
+  size: { x: number; y: number; z: number };
+  z: number;
+  cutAxis: 'x' | 'y';
+  uiTool: ReturnType<typeof useProject.getState>['uiTool'];
+}) {
+  if (uiTool !== 'cut' && uiTool !== 'pin') return null;
+  return (
+    <mesh
+      position={[origin.x + size.x / 2, origin.y + size.y / 2, z]}
+      onClick={(event) => {
+        event.stopPropagation();
+        const { x, y } = event.point;
+        if (uiTool === 'cut') useProject.getState().addCutAt(cutAxis, cutAxis === 'x' ? x : y);
+        else useProject.getState().addPinAt(x, y);
+      }}
+    >
+      <planeGeometry args={[Math.max(40, size.x + 48), Math.max(40, size.y + 48)]} />
+      <meshBasicMaterial transparent opacity={0.001} depthWrite={false} side={THREE.DoubleSide} />
+    </mesh>
   );
 }
 
