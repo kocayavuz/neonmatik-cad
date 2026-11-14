@@ -991,20 +991,20 @@ input[type="color"] {
 .viewport.placing { cursor: crosshair; }
 .viewport.tool-select { cursor: default; }
 .viewport.tool-select canvas { cursor: default; }
-/* Watermark only when empty — never behind a solid (looked like a frozen blank app). */
+/*
+ * Brand tile logos as an overlay ABOVE the WebGL canvas.
+ * Behind + opaque clearColor made logos invisible whenever the viewport painted.
+ */
 .viewport-brand-mark {
   position: absolute;
   inset: 0;
-  z-index: 0;
+  z-index: 2;
   pointer-events: none;
-  opacity: 0.08;
+  opacity: 0.12;
   background-image: url('/brand-watermark.webp');
   background-repeat: repeat;
   background-size: 56px auto;
   background-position: 18px 14px;
-}
-.viewport.has-solid .viewport-brand-mark {
-  display: none;
 }
 .viewport canvas {
   position: relative;
@@ -1012,7 +1012,7 @@ input[type="color"] {
   display: block;
   width: 100% !important;
   height: 100% !important;
-  background: var(--chrome-top, #1e1226) !important;
+  background: transparent !important;
 }
 
 .viewport-empty {

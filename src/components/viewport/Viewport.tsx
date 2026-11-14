@@ -52,10 +52,41 @@ function ClearColorSync({ color }: { color: string }) {
     gl.setClearAlpha(1);
     invalidate();
   }, [gl, parsed, invalidate]);
-  // Cheap guard only — never allocate Color here (that froze the page).
-  useFrame(() => {
-    if (gl.getClearAlpha() !== 1) gl.setClearAlpha(1);
-  }, -100);
+  return null;
+}
+
+/**
+ * Keep the R3F root active and painting.
+ * HMR / Canvas remount can leave a stale root with internal.active=false → zero renders
+ * (blank viewport while meshes still exist in Zustand).
+ */
+function RenderLoopGuard() {
+  const get = useThree((s) => s.get);
+  const set = useThree((s) => s.set);
+  const setFrameloop = useThree((s) => s.setFrameloop);
+  const invalidate = useThree((s) => s.invalidate);
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
+
+  useEffect(() => {
+    const wake = () => {
+      setFrameloop('always');
+      set((s) => ({ internal: { ...s.internal, active: true } }));
+      (globalThis as unknown as { __neonmatikR3F?: ReturnType<typeof get> }).__neonmatikR3F = get();
+      gl.setClearAlpha(1);
+      gl.render(scene, camera);
+      invalidate();
+    };
+    wake();
+    const id = window.setInterval(() => {
+      const state = get();
+      if (!state.internal.active || state.gl.info.render.frame === 0) wake();
+      else state.invalidate();
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [get, set, setFrameloop, invalidate, gl, scene, camera]);
+
   return null;
 }
 
@@ -255,11 +286,9 @@ export function Viewport() {
 
   return (
     <div
-      className={`viewport ${placing || bridgePlacing ? 'placing' : ''} ${uiTool === 'select' ? 'tool-select' : ''} ${empty ? '' : 'has-solid'}`}
+      className={`viewport ${placing || bridgePlacing ? 'placing' : ''} ${uiTool === 'select' ? 'tool-select' : ''}`}
       style={{ background: bg }}
     >
-      {/* Full-viewport brand tiles behind the WebGL layer; opaque model pixels cover them. */}
-      <div className="viewport-brand-mark" aria-hidden />
       <div className="view-chrome">
         <div className="view-chrome-left" ref={chromeLeftRef}>
         <div className="tool-box" aria-label={t('toolbar')}>
@@ -590,35 +619,34 @@ export function Viewport() {
         </button>
       </div>
       <Canvas
+        key="viewport-live-v1"
         dpr={dpr}
         camera={{ position: [180, -220, 140], fov: 35, up: [0, 0, 1], near: 0.1, far: 8000 }}
-        gl={(defaults) => {
-          const { alpha: _a, antialias: _aa, ...rest } = defaults as Record<string, unknown>;
-          const renderer = new THREE.WebGLRenderer({
-            ...rest,
-            // Force opaque context — transparent clears showed only the watermark.
-            alpha: false,
-            antialias: false,
-            powerPreference: 'high-performance',
-            preserveDrawingBuffer: true,
-          });
-          renderer.localClippingEnabled = true;
-          renderer.toneMapping = THREE.ACESFilmicToneMapping;
-          renderer.toneMappingExposure = 1.06;
-          renderer.setClearColor(new THREE.Color(bg), 1);
-          renderer.setClearAlpha(1);
-          return renderer;
+        gl={{
+          // Alpha true so brand watermark tiles remain visible through empty pixels.
+          alpha: true,
+          antialias: false,
+          powerPreference: 'high-performance',
+          preserveDrawingBuffer: true,
+          localClippingEnabled: true,
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.06,
         }}
-        // Demand loop: always-on rAF melted weaker devices and froze Chrome.
-        frameloop="demand"
+        frameloop="always"
         onCreated={(state) => {
           state.camera.up.set(0, 0, 1);
+          state.gl.setPixelRatio(Math.min(dpr[1], window.devicePixelRatio || 1));
           state.gl.setClearColor(new THREE.Color(bg), 1);
           state.gl.setClearAlpha(1);
-          // Prime an opaque frame immediately — first demand ticks can otherwise leave RGBA 0.
-          state.gl.clear(true, true, true);
+          // Ensure the render loop is actually running (HMR/demand leftovers could stall frames at 0).
+          state.setFrameloop('always');
           (globalThis as unknown as { __neonmatikR3F?: typeof state }).__neonmatikR3F = state;
           state.invalidate();
+          // Kick a few paints so the first solid is never stuck on a transparent buffer.
+          requestAnimationFrame(() => {
+            state.gl.render(state.scene, state.camera);
+            state.invalidate();
+          });
         }}
         onPointerMissed={() => {
           useProject.getState().selectBridge(null);
@@ -628,6 +656,7 @@ export function Viewport() {
       >
         <ToneExposure value={screenshotClean ? litPreset.exposure * 1.1 : litPreset.exposure} />
         <ClearColorSync color={screenshotClean ? '#0b0d11' : bg} />
+        <RenderLoopGuard />
         <color attach="background" args={[screenshotClean ? '#0b0d11' : bg]} />
         <ambientLight intensity={screenshotClean ? (appearance.ledOn ? 0.14 : 0.42) : appearance.ledOn ? 0.22 : 0.48} />
         <hemisphereLight
@@ -691,6 +720,8 @@ export function Viewport() {
           intensity={appearance.brightness * appearance.glowIntensity * 0.42}
         />
       </Canvas>
+      {/* Overlay ABOVE opaque WebGL clear — behind-canvas watermarks were invisible. */}
+      <div className="viewport-brand-mark" aria-hidden />
       <NeonPaintDock />
     </div>
   );

@@ -56,6 +56,8 @@ export function ScreenshotCapture() {
     invalidate();
   }, [nonce, invalidate, gl]);
 
+  // Priority MUST stay 0. Any useFrame priority > 0 sets R3F internal.priority and
+  // disables automatic gl.render — the live viewport then never paints (blank/frozen).
   useFrame(() => {
     if (waitFrames.current <= 0) return;
     waitFrames.current -= 1;
@@ -76,7 +78,7 @@ export function ScreenshotCapture() {
     gl.setClearAlpha(1);
     useProject.getState().setScreenshotClean(false);
     invalidate();
-  }, 1000);
+  });
 
   return null;
 }
