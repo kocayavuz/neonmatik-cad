@@ -81,54 +81,6 @@ const RAIL: RailItem[] = [
   },
 ];
 
-const LEFT_TOOLS: { id: string; en: string; tr: string; icon: ReactNode }[] = [
-  {
-    id: 'hole',
-    en: 'Hole',
-    tr: 'Delik',
-    icon: (
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7">
-        <circle cx="12" cy="12" r="3.2" />
-        <path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
-      </svg>
-    ),
-  },
-  {
-    id: 'pin',
-    en: 'Pin',
-    tr: 'Pim',
-    icon: (
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7">
-        <circle cx="12" cy="8" r="3" />
-        <path d="M12 11v9" />
-      </svg>
-    ),
-  },
-  {
-    id: 'cut',
-    en: 'Cut',
-    tr: 'Kes',
-    icon: (
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7">
-        <circle cx="7" cy="7" r="2.4" />
-        <circle cx="7" cy="17" r="2.4" />
-        <path d="M9 8.5 19 4M9 15.5 19 20" />
-      </svg>
-    ),
-  },
-  {
-    id: 'joint',
-    en: 'Ball joint',
-    tr: 'Küresel eklem',
-    icon: (
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7">
-        <circle cx="12" cy="12" r="3.5" />
-        <path d="M12 2v4M12 18v4M4.5 6.5l2.8 2.8M16.7 14.7l2.8 2.8" />
-      </svg>
-    ),
-  },
-];
-
 export function LetraEditorShell({
   panel,
   onPanel,
@@ -137,6 +89,7 @@ export function LetraEditorShell({
   stage,
   panels,
   projectName = 'Untitled',
+  leftTools,
 }: {
   panel: LetraPanelId;
   onPanel: (id: LetraPanelId) => void;
@@ -145,6 +98,8 @@ export function LetraEditorShell({
   stage: ReactNode;
   panels: Partial<Record<LetraPanelId, ReactNode>>;
   projectName?: string;
+  /** Floating left tool strip (LetraMaker-style boxes). */
+  leftTools?: ReactNode;
 }) {
   const t = useT();
   const locale = useProject((s) => s.locale);
@@ -205,16 +160,7 @@ export function LetraEditorShell({
 
       <div className="letra-layout">
         <aside className="letra-left-tools" aria-label={tr ? 'Araçlar' : 'Tools'}>
-          {LEFT_TOOLS.map((tool) => (
-            <button
-              key={tool.id}
-              type="button"
-              disabled
-              title={`${tr ? tool.tr : tool.en} — ${tr ? 'SVG yükleyin (yakında)' : 'Load SVG (soon)'}`}
-            >
-              {tool.icon}
-            </button>
-          ))}
+          {leftTools}
         </aside>
 
         <main className="letra-stage">

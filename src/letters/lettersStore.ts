@@ -12,6 +12,24 @@ import type { ParamPhase } from '../state/paramCommit';
 import { isCommit, PARAM_COMMIT_REBUILD_MS } from '../state/paramCommit';
 import { SAMPLE_SIGN_TEXT } from '../types/project';
 
+/** Preview-only look (does not change exported meshes). */
+export type LettersLook = {
+  ledOn: boolean;
+  /** 0–100 light power. */
+  brightness: number;
+  ledColor: string;
+  /** Front cover color. */
+  faceColor: string;
+  /** Back tray / body color. */
+  backColor: string;
+  /** LED mid-plate is always white in preview. */
+  exploded: boolean;
+  /** Gap between parts when exploded (mm). */
+  explodeGap: number;
+};
+
+export const LED_PLATE_COLOR = '#FFFFFF';
+
 type LettersState = LettersParams & {
   sourceMode: 'svg' | 'text';
   text: string;
@@ -19,6 +37,7 @@ type LettersState = LettersParams & {
   letterHeightMm: number;
   letterSpacing: number;
   hiddenRoles: Record<string, boolean>;
+  look: LettersLook;
   result: LettersResult | null;
   status: 'idle' | 'building' | 'ready' | 'error';
   error: string | null;
@@ -33,6 +52,8 @@ type LettersState = LettersParams & {
   setCoverFit: (coverFit: CoverFitId) => void;
   setLighting: (lighting: LightingId) => void;
   toggleRole: (role: string) => void;
+  setLook: (patch: Partial<LettersLook>) => void;
+  setPartColor: (role: 'face' | 'back', hex: string) => void;
   rebuild: () => Promise<void>;
   applyText: () => Promise<void>;
   scheduleRebuild: () => void;
@@ -68,6 +89,15 @@ export const useLetters = create<LettersState>((set, get) => ({
   letterHeightMm: 100,
   letterSpacing: 0.05,
   hiddenRoles: {},
+  look: {
+    ledOn: true,
+    brightness: 55,
+    ledColor: '#FFB86B',
+    faceColor: '#E8F4FF',
+    backColor: '#1A1A1A',
+    exploded: false,
+    explodeGap: 18,
+  },
   result: null,
   status: 'idle',
   error: null,
@@ -102,6 +132,13 @@ export const useLetters = create<LettersState>((set, get) => ({
   },
   toggleRole: (role) => {
     set((s) => ({ hiddenRoles: { ...s.hiddenRoles, [role]: !s.hiddenRoles[role] } }));
+  },
+  setLook: (patch) => {
+    set((s) => ({ look: { ...s.look, ...patch } }));
+  },
+  setPartColor: (role, hex) => {
+    if (role === 'face') set((s) => ({ look: { ...s.look, faceColor: hex } }));
+    else set((s) => ({ look: { ...s.look, backColor: hex } }));
   },
   scheduleRebuild: () => {
     if (rebuildTimer) clearTimeout(rebuildTimer);

@@ -465,7 +465,7 @@ export async function buildLetters(params: LettersParams): Promise<LettersResult
       name: lighting === 'front' ? 'LED plate (front-facing)' : 'LED plate (rear-facing)',
       mesh: solidMesh(ledPlate.translate([0, 0, ledZ])),
       export: true,
-      color: '#3d4a58',
+      color: '#FFFFFF',
       role: 'led',
     },
     {

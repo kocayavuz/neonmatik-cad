@@ -14,6 +14,8 @@ export type ViewPart = {
   emissive?: string;
   emissiveIntensity?: number;
   opacity?: number;
+  /** Exploded offset along Z (mm). */
+  offsetZ?: number;
 };
 
 function PartMesh({ part, lit }: { part: ViewPart; lit: boolean }) {
@@ -31,8 +33,9 @@ function PartMesh({ part, lit }: { part: ViewPart; lit: boolean }) {
   const emissive = part.emissive ?? (lit ? part.color : '#000000');
   const emissiveIntensity = part.emissiveIntensity ?? (lit ? 1.2 : 0);
   const opacity = part.opacity ?? 1;
+  const z = part.offsetZ ?? 0;
   return (
-    <mesh geometry={geo}>
+    <mesh geometry={geo} position={[0, 0, z]}>
       <meshStandardMaterial
         color={part.color}
         emissive={emissive}
@@ -52,7 +55,7 @@ function PartMesh({ part, lit }: { part: ViewPart; lit: boolean }) {
 function fitKey(parts: ViewPart[]): string {
   return parts
     .filter((p) => p.visible !== false)
-    .map((p) => `${p.id}:${p.mesh.positions.length}:${p.mesh.indices.length}`)
+    .map((p) => `${p.id}:${p.mesh.positions.length}:${p.mesh.indices.length}:${p.offsetZ ?? 0}`)
     .join('|');
 }
 
@@ -73,12 +76,13 @@ function FitCamera({ parts }: { parts: ViewPart[] }) {
     let maxZ = -Infinity;
     for (const p of visible) {
       const b = meshBounds(p.mesh);
+      const oz = p.offsetZ ?? 0;
       minX = Math.min(minX, b.min.x);
       minY = Math.min(minY, b.min.y);
-      minZ = Math.min(minZ, b.min.z);
+      minZ = Math.min(minZ, b.min.z + oz);
       maxX = Math.max(maxX, b.max.x);
       maxY = Math.max(maxY, b.max.y);
-      maxZ = Math.max(maxZ, b.max.z);
+      maxZ = Math.max(maxZ, b.max.z + oz);
     }
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
@@ -103,23 +107,31 @@ export function SimpleMeshView({
   parts,
   lit = false,
   lightColor = '#fff2d6',
+  brightness = 55,
 }: {
   parts: ViewPart[];
   lit?: boolean;
   lightColor?: string;
+  /** 0–100 preview light power. */
+  brightness?: number;
 }) {
+  const t = Math.max(0, Math.min(100, brightness)) / 100;
+  const pointI = lit ? 1.2 + t * 3.2 : 0;
+  const bloomI = lit ? 0.25 + t * 0.9 : 0;
+  const exposure = lit ? 0.95 + t * 0.2 : 0.95;
+
   return (
     <div className="simple-mesh-view">
       <Canvas
         camera={{ position: [200, -240, 160], fov: 40, near: 0.1, far: 8000 }}
         style={{ width: '100%', height: '100%' }}
-        gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: lit ? 1.05 : 0.95 }}
+        gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: exposure }}
       >
         <color attach="background" args={['#12161c']} />
-        <ambientLight intensity={lit ? 0.18 : 0.7} />
-        <directionalLight position={[160, -120, 220]} intensity={lit ? 0.35 : 1.1} />
-        <directionalLight position={[-80, 100, 80]} intensity={lit ? 0.12 : 0.35} />
-        {lit && <pointLight position={[0, 0, 50]} intensity={2.8} color={lightColor} distance={520} decay={2} />}
+        <ambientLight intensity={lit ? 0.16 : 0.7} />
+        <directionalLight position={[160, -120, 220]} intensity={lit ? 0.3 : 1.1} />
+        <directionalLight position={[-80, 100, 80]} intensity={lit ? 0.1 : 0.35} />
+        {lit && <pointLight position={[0, 0, 50]} intensity={pointI} color={lightColor} distance={520} decay={2} />}
         <group>
           {parts.map((p) => (
             <PartMesh key={p.id} part={p} lit={lit} />
@@ -128,7 +140,7 @@ export function SimpleMeshView({
         <FitCamera parts={parts} />
         <OrbitControls makeDefault />
         <EffectComposer multisampling={0} enabled={lit}>
-          <Bloom intensity={0.55} luminanceThreshold={0.35} luminanceSmoothing={0.7} mipmapBlur />
+          <Bloom intensity={bloomI} luminanceThreshold={0.35} luminanceSmoothing={0.7} mipmapBlur />
         </EffectComposer>
       </Canvas>
     </div>

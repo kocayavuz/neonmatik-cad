@@ -9,7 +9,7 @@ import {
   type CoverFitId,
   type LightingId,
 } from '../geometry/letters/buildLetters';
-import { SAMPLE_SIGN_TEXT } from '../types/project';
+import { LED_PRESETS, MATERIAL_PRESETS, SAMPLE_SIGN_TEXT } from '../types/project';
 import {
   LetraDropZone,
   LetraEditorShell,
@@ -18,7 +18,7 @@ import {
 } from '../shell/LetraEditorShell';
 import type { ParamPhase } from '../state/paramCommit';
 import { useProject } from '../state/store';
-import { applyLettersPresetData, useLetters } from './lettersStore';
+import { applyLettersPresetData, LED_PLATE_COLOR, useLetters } from './lettersStore';
 
 const PRESETS_KEY = 'neonmatik-letters-presets';
 
@@ -27,7 +27,6 @@ export function LettersPage() {
   const tr = locale === 'tr';
   const [panel, setPanel] = useState<LetraPanelId>('source');
   const [sourceTab, setSourceTab] = useState<'svg' | 'text'>('text');
-  const [ledOn, setLedOn] = useState(true);
   const [presets, setPresets] = useState<{ name: string; data: Record<string, unknown> }[]>(() => {
     try {
       return JSON.parse(localStorage.getItem(PRESETS_KEY) || '[]');
@@ -111,27 +110,82 @@ export function LettersPage() {
     }
   };
 
+  const look = state.look;
   const viewParts = useMemo(() => {
-    const parts = state.result?.parts.filter((p) => !state.hiddenRoles[p.role]) ?? [];
+    const parts = state.result?.parts ?? [];
     const frontLit = state.lighting === 'front';
+    const gap = look.exploded ? look.explodeGap : 0;
     return parts.map((p) => {
-      const glowFace = ledOn && frontLit && p.role === 'face';
-      const glowBack = ledOn && !frontLit && (p.role === 'back' || p.role === 'led');
+      const hidden = !!state.hiddenRoles[p.role];
+      const color =
+        p.role === 'led' ? LED_PLATE_COLOR : p.role === 'face' ? look.faceColor : p.role === 'back' ? look.backColor : p.color;
+      const glowFace = look.ledOn && frontLit && p.role === 'face';
+      const glowBack = look.ledOn && !frontLit && (p.role === 'back' || p.role === 'led');
+      const offsetZ =
+        p.role === 'face' ? gap * 2 : p.role === 'led' ? gap : 0;
       return {
         id: p.id,
         mesh: p.mesh,
-        color: p.color,
-        emissive: glowFace ? '#ffe8c0' : glowBack ? '#FFB86B' : '#000000',
-        emissiveIntensity: glowFace ? 0.55 : glowBack ? 0.35 : 0,
+        color,
+        visible: !hidden,
+        emissive: glowFace ? look.ledColor : glowBack ? look.ledColor : '#000000',
+        emissiveIntensity: glowFace ? 0.35 + (look.brightness / 100) * 0.7 : glowBack ? 0.25 + (look.brightness / 100) * 0.5 : 0,
+        offsetZ,
       };
     });
-  }, [state.result, state.hiddenRoles, state.lighting, ledOn]);
+  }, [state.result, state.hiddenRoles, state.lighting, look]);
 
   return (
     <LetraEditorShell
       panel={panel}
       onPanel={setPanel}
       projectName={state.text?.trim() || (tr ? 'Adsız' : 'Untitled')}
+      leftTools={
+        <>
+          <button
+            type="button"
+            className={look.exploded ? 'on' : ''}
+            title={tr ? 'Katmanları ayır (patlat)' : 'Explode layers'}
+            aria-pressed={look.exploded}
+            onClick={() => state.setLook({ exploded: !look.exploded })}
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7">
+              <path d="M12 3l8 4-8 4-8-4 8-4zM4 11l8 4 8-4M4 15l8 4 8-4" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            title={tr ? 'Katman paneli' : 'Layers panel'}
+            onClick={() => setPanel('layers')}
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7">
+              <path d="M4 7h16M4 12h16M4 17h10" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className={look.ledOn ? 'on' : ''}
+            title={look.ledOn ? (tr ? 'LED kapat' : 'LED off') : tr ? 'LED aç' : 'LED on'}
+            aria-pressed={look.ledOn}
+            onClick={() => state.setLook({ ledOn: !look.ledOn })}
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M17.7 6.3l1.4-1.4M4.9 19.1l1.4-1.4" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            disabled
+            title={tr ? 'Delik (yakında)' : 'Hole (soon)'}
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7">
+              <circle cx="12" cy="12" r="3.2" />
+              <path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
+            </svg>
+          </button>
+        </>
+      }
       actions={
         <button type="button" className="letra-cta" disabled={!state.result} onClick={exportAll}>
           {tr ? 'İndir' : 'Download'}
@@ -150,10 +204,10 @@ export function LettersPage() {
           </span>
           <button
             type="button"
-            className={`letra-led-toggle ${ledOn ? 'on' : ''}`}
-            aria-pressed={ledOn}
-            title={ledOn ? (tr ? 'LED kapat' : 'Turn LED off') : tr ? 'LED aç' : 'Turn LED on'}
-            onClick={() => setLedOn((v) => !v)}
+            className={`letra-led-toggle ${look.ledOn ? 'on' : ''}`}
+            aria-pressed={look.ledOn}
+            title={look.ledOn ? (tr ? 'LED kapat' : 'Turn LED off') : tr ? 'LED aç' : 'Turn LED on'}
+            onClick={() => state.setLook({ ledOn: !look.ledOn })}
           >
             <span className="letra-led-dot" aria-hidden />
             LED
@@ -163,7 +217,12 @@ export function LettersPage() {
       }
       stage={
         state.result ? (
-          <SimpleMeshView lit={ledOn} lightColor="#FFB86B" parts={viewParts} />
+          <SimpleMeshView
+            lit={look.ledOn}
+            lightColor={look.ledColor}
+            brightness={look.brightness}
+            parts={viewParts}
+          />
         ) : (
           <div className="letra-empty-stage">
             <strong>{tr ? 'Metin yazın veya SVG yükleyin' : 'Type text or upload SVG'}</strong>
@@ -464,21 +523,158 @@ export function LettersPage() {
         layers: (
           <>
             <h2>{tr ? 'Katmanlar' : 'Layers'}</h2>
-            <div className="letra-layer-list">
-              {(state.result?.parts ?? []).map((p) => (
-                <label key={p.id}>
-                  <input
-                    type="checkbox"
-                    checked={!state.hiddenRoles[p.role]}
-                    onChange={() => state.toggleRole(p.role)}
-                  />
-                  <span>{p.name}</span>
-                </label>
-              ))}
+            <div className="letra-layer-rows">
+              {(state.result?.parts ?? []).map((p) => {
+                const isLed = p.role === 'led';
+                const swatch =
+                  isLed ? LED_PLATE_COLOR : p.role === 'face' ? look.faceColor : look.backColor;
+                return (
+                  <div key={p.id} className="letra-layer-row">
+                    <button
+                      type="button"
+                      className={`letra-layer-eye ${state.hiddenRoles[p.role] ? '' : 'on'}`}
+                      title={state.hiddenRoles[p.role] ? (tr ? 'Göster' : 'Show') : tr ? 'Gizle' : 'Hide'}
+                      onClick={() => state.toggleRole(p.role)}
+                    >
+                      {state.hiddenRoles[p.role] ? '○' : '●'}
+                    </button>
+                    <span className="letra-layer-name">{p.name}</span>
+                    {isLed ? (
+                      <span
+                        className="letra-layer-swatch locked"
+                        style={{ background: LED_PLATE_COLOR }}
+                        title={tr ? 'Ara kapak sabit beyaz' : 'Mid plate locked white'}
+                      />
+                    ) : (
+                      <label className="letra-layer-swatch" title={tr ? 'Renk' : 'Color'}>
+                        <input
+                          type="color"
+                          value={/^#([0-9a-fA-F]{6})$/i.test(swatch) ? swatch : '#ffffff'}
+                          onChange={(e) => {
+                            if (p.role === 'face' || p.role === 'back') state.setPartColor(p.role, e.target.value);
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
+                );
+              })}
               {!state.result?.parts.length && (
                 <p className="note">{tr ? 'Önce model oluşturun' : 'Generate a model first'}</p>
               )}
             </div>
+
+            <h2>{tr ? 'Patlat' : 'Explode'}</h2>
+            <label className="letra-check">
+              <input
+                type="checkbox"
+                checked={look.exploded}
+                onChange={(e) => state.setLook({ exploded: e.target.checked })}
+              />
+              <span>{tr ? 'Katmanları ayır' : 'Separate layers'}</span>
+            </label>
+            <SliderField
+              label={tr ? 'Ayırma mesafesi' : 'Explode gap'}
+              value={look.explodeGap}
+              min={4}
+              max={60}
+              step={1}
+              onChange={(explodeGap) => state.setLook({ explodeGap })}
+            />
+
+            <h2>{tr ? 'LED ışık' : 'LED light'}</h2>
+            <button
+              type="button"
+              className={`letra-led-toggle ${look.ledOn ? 'on' : ''}`}
+              aria-pressed={look.ledOn}
+              onClick={() => state.setLook({ ledOn: !look.ledOn })}
+            >
+              <span className="letra-led-dot" aria-hidden />
+              {look.ledOn ? (tr ? 'LED açık' : 'LED on') : tr ? 'LED kapalı' : 'LED off'}
+            </button>
+            <SliderField
+              label={tr ? 'Parlaklık' : 'Brightness'}
+              value={look.brightness}
+              min={0}
+              max={100}
+              step={1}
+              unit="%"
+              onChange={(brightness, phase) => {
+                if (phase === 'draft') state.setLook({ brightness });
+                else state.setLook({ brightness, ledOn: brightness > 0 });
+              }}
+            />
+            <p className="note">{tr ? 'LED rengi' : 'LED color'}</p>
+            <div className="letra-swatches" role="listbox" aria-label={tr ? 'LED rengi' : 'LED color'}>
+              {LED_PRESETS.map((c) => (
+                <button
+                  key={c.name}
+                  type="button"
+                  title={c.name}
+                  className={look.ledColor.toLowerCase() === c.hex.toLowerCase() ? 'on' : ''}
+                  style={{
+                    background: c.hex,
+                    boxShadow: look.ledOn ? `0 0 10px ${c.glow ?? c.hex}` : 'none',
+                  }}
+                  onClick={() => state.setLook({ ledColor: c.hex, ledOn: true })}
+                />
+              ))}
+            </div>
+            <label className="field">
+              <span>{tr ? 'Özel LED' : 'Custom LED'}</span>
+              <input
+                type="color"
+                value={/^#([0-9a-fA-F]{6})$/i.test(look.ledColor) ? look.ledColor : '#FFB86B'}
+                onChange={(e) => state.setLook({ ledColor: e.target.value, ledOn: true })}
+              />
+            </label>
+
+            <h2>{tr ? 'Kapak renkleri' : 'Cover colors'}</h2>
+            <p className="note">
+              {tr ? 'Ara kapak (LED plaka) her zaman beyaz.' : 'Mid cover (LED plate) is always white.'}
+            </p>
+            <p className="note">{tr ? 'Ön kapak' : 'Front cover'}</p>
+            <div className="letra-swatches">
+              {MATERIAL_PRESETS.slice(0, 8).map((c) => (
+                <button
+                  key={`face-${c.name}`}
+                  type="button"
+                  title={c.name}
+                  className={look.faceColor.toLowerCase() === c.hex.toLowerCase() ? 'on' : ''}
+                  style={{ background: c.hex }}
+                  onClick={() => state.setPartColor('face', c.hex)}
+                />
+              ))}
+            </div>
+            <label className="field">
+              <span>{tr ? 'Ön kapak HEX' : 'Front HEX'}</span>
+              <input
+                type="color"
+                value={/^#([0-9a-fA-F]{6})$/i.test(look.faceColor) ? look.faceColor : '#E8F4FF'}
+                onChange={(e) => state.setPartColor('face', e.target.value)}
+              />
+            </label>
+            <p className="note">{tr ? 'Arka tabla' : 'Back tray'}</p>
+            <div className="letra-swatches">
+              {MATERIAL_PRESETS.slice(0, 8).map((c) => (
+                <button
+                  key={`back-${c.name}`}
+                  type="button"
+                  title={c.name}
+                  className={look.backColor.toLowerCase() === c.hex.toLowerCase() ? 'on' : ''}
+                  style={{ background: c.hex }}
+                  onClick={() => state.setPartColor('back', c.hex)}
+                />
+              ))}
+            </div>
+            <label className="field">
+              <span>{tr ? 'Arka HEX' : 'Back HEX'}</span>
+              <input
+                type="color"
+                value={/^#([0-9a-fA-F]{6})$/i.test(look.backColor) ? look.backColor : '#1A1A1A'}
+                onChange={(e) => state.setPartColor('back', e.target.value)}
+              />
+            </label>
           </>
         ),
         presets: (
