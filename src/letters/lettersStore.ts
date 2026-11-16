@@ -1,10 +1,12 @@
 import { create } from 'zustand';
 import {
   buildLetters,
+  migrateLegacyStyle,
   SAMPLE_LETTERS_SVG,
-  type LetterStyleId,
+  type CoverFitId,
   type LettersParams,
   type LettersResult,
+  type LightingId,
 } from '../geometry/letters/buildLetters';
 import type { ParamPhase } from '../state/paramCommit';
 import { isCommit, PARAM_COMMIT_REBUILD_MS } from '../state/paramCommit';
@@ -21,11 +23,14 @@ type LettersState = LettersParams & {
   error: string | null;
   /** Draft: store only. Commit: schedule rebuild / text regen. */
   set: (
-    patch: Partial<LettersParams & Pick<LettersState, 'sourceMode' | 'text' | 'fontId' | 'letterHeightMm' | 'letterSpacing'>>,
+    patch: Partial<
+      LettersParams & Pick<LettersState, 'sourceMode' | 'text' | 'fontId' | 'letterHeightMm' | 'letterSpacing'>
+    >,
     phase?: ParamPhase,
   ) => void;
   loadSvg: (svg: string) => void;
-  setStyle: (style: LetterStyleId) => void;
+  setCoverFit: (coverFit: CoverFitId) => void;
+  setLighting: (lighting: LightingId) => void;
   toggleRole: (role: string) => void;
   rebuild: () => Promise<void>;
   applyText: () => Promise<void>;
@@ -36,11 +41,14 @@ const defaults: LettersParams = {
   svgText: SAMPLE_LETTERS_SVG,
   depthMm: 40,
   wallMm: 1.6,
-  style: 'acrylic_printed_back' as const,
+  coverFit: 'outer',
+  lighting: 'front',
   faceMm: 2,
+  ledPlateMm: 1.2,
   fitClearanceMm: 0.25,
   ledHoleMm: 3,
   ledPitchMm: 12,
+  lipMm: 2,
   baseMarginMm: 0,
   baseHeightMm: 0,
   draftDeg: 0,
@@ -66,7 +74,6 @@ export const useLetters = create<LettersState>((set, get) => ({
     set(patch);
     if (!isCommit(phase)) return;
     const next = get();
-    // Text presets must regenerate SVG — rebuild alone keeps stale letter paths.
     if (
       next.sourceMode === 'text' &&
       ('text' in patch || 'fontId' in patch || 'letterHeightMm' in patch || 'letterSpacing' in patch)
@@ -84,8 +91,12 @@ export const useLetters = create<LettersState>((set, get) => ({
     set({ svgText: svg, sourceMode: 'svg' });
     get().scheduleRebuild();
   },
-  setStyle: (style) => {
-    set({ style });
+  setCoverFit: (coverFit) => {
+    set({ coverFit });
+    get().scheduleRebuild();
+  },
+  setLighting: (lighting) => {
+    set({ lighting });
     get().scheduleRebuild();
   },
   toggleRole: (role) => {
@@ -113,8 +124,6 @@ export const useLetters = create<LettersState>((set, get) => ({
         align: 'center',
       });
       if (id !== seq) return;
-      // Lock target width to the SVG’s natural width so letterHeightMm is not
-      // overridden by the uniform scale in buildLetters (targetWidth / bbox.w).
       const widthMatch = /width="([\d.]+)mm"/.exec(svg);
       const naturalW = widthMatch ? Number(widthMatch[1]) : NaN;
       set({
@@ -139,11 +148,14 @@ export const useLetters = create<LettersState>((set, get) => ({
         svgText: state.svgText,
         depthMm: state.depthMm,
         wallMm: state.wallMm,
-        style: state.style,
+        coverFit: state.coverFit,
+        lighting: state.lighting,
         faceMm: state.faceMm,
+        ledPlateMm: state.ledPlateMm,
         fitClearanceMm: state.fitClearanceMm,
         ledHoleMm: state.ledHoleMm,
         ledPitchMm: state.ledPitchMm,
+        lipMm: state.lipMm,
         baseMarginMm: state.baseMarginMm,
         baseHeightMm: state.baseHeightMm,
         draftDeg: state.draftDeg,
@@ -153,7 +165,6 @@ export const useLetters = create<LettersState>((set, get) => ({
       set({ result, status: 'ready' });
     } catch (err) {
       if (id !== seq) return;
-      // Keep previous meshes on screen when a rebuild fails mid-edit.
       const prev = get().result;
       if (prev) {
         set({ status: 'ready', error: err instanceof Error ? err.message : String(err) });
@@ -163,3 +174,17 @@ export const useLetters = create<LettersState>((set, get) => ({
     }
   },
 }));
+
+/** Apply a saved preset that may still use legacy `style`. */
+export function applyLettersPresetData(data: Record<string, unknown>) {
+  const legacy = data.style as string | undefined;
+  const migrated =
+    data.coverFit && data.lighting
+      ? { coverFit: data.coverFit as CoverFitId, lighting: data.lighting as LightingId }
+      : migrateLegacyStyle(legacy);
+  useLetters.setState({
+    ...data,
+    coverFit: migrated.coverFit,
+    lighting: migrated.lighting,
+  } as Partial<LettersState>);
+}

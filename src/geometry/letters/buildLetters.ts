@@ -3,25 +3,41 @@ import { getManifold, type ManifoldApi, type ManifoldSolid } from '../manifold/r
 import type { MeshData, Vec2 } from '../math';
 import { meshBounds } from '../math';
 
-/** LetraMaker-inspired letter constructions. */
+/** How the front cover seats on the tray. */
+export type CoverFitId = 'outer' | 'inner';
+
+/** LED facing direction. */
+export type LightingId = 'front' | 'back';
+
+/** @deprecated Kept for reading old presets — prefer coverFit + lighting. */
 export type LetterStyleId =
   | 'solid'
   | 'shell'
   | 'acrylic_printed_back'
   | 'backlit'
-  | 'led_floor';
+  | 'led_floor'
+  | CoverFitId;
 
 export type LettersParams = {
   svgText: string;
   depthMm: number;
   wallMm: number;
-  /** @deprecated prefer style */
+  /** Cover seating: outer wrap vs inner drop-in. */
+  coverFit: CoverFitId;
+  /** LED direction: face glow vs rear halo. */
+  lighting: LightingId;
+  /** @deprecated mapped via migrateLegacyStyle */
+  style?: LetterStyleId;
+  /** @deprecated prefer coverFit */
   hollow?: boolean;
-  style: LetterStyleId;
   faceMm: number;
+  /** Thin internal plate thickness for LED mounting. */
+  ledPlateMm: number;
   fitClearanceMm: number;
   ledHoleMm: number;
   ledPitchMm: number;
+  /** Depth of the cover seat / lip (mm). */
+  lipMm: number;
   baseMarginMm: number;
   baseHeightMm: number;
   draftDeg: number;
@@ -42,45 +58,79 @@ export type LettersResult = {
   size: { x: number; y: number; z: number };
   letterCount: number;
   warnings: string[];
+  coverFit: CoverFitId;
+  lighting: LightingId;
 };
 
-export const LETTER_STYLES: { id: LetterStyleId; en: string; tr: string; hintEn: string; hintTr: string }[] = [
+export const COVER_FITS: {
+  id: CoverFitId;
+  en: string;
+  tr: string;
+  hintEn: string;
+  hintTr: string;
+}[] = [
   {
-    id: 'acrylic_printed_back',
-    en: 'Acrylic face — printed back',
-    tr: 'Yüz akrilik — baskı taban',
-    hintEn: 'Face plate + body + printed back',
-    hintTr: 'Yüz plaka + gövde + baskı taban',
+    id: 'outer',
+    en: 'Outer wrap',
+    tr: 'Dış saran kapak',
+    hintEn: 'Notch outside the tray — face cups over the wall',
+    hintTr: 'Çentik tablanın dışında — kapak duvarın dışını sarar',
   },
   {
-    id: 'shell',
-    en: 'Acrylic face — hollow back',
-    tr: 'Yüz akrilik — oyuk taban',
-    hintEn: 'Open-back channel shell',
-    hintTr: 'Açık arkalı kanal kabuk',
-  },
-  {
-    id: 'backlit',
-    en: 'Backlit',
-    tr: 'Arka aydınlatmalı',
-    hintEn: 'Shell with LED cable exits',
-    hintTr: 'Kabuk + LED kablo çıkışları',
-  },
-  {
-    id: 'led_floor',
-    en: 'LED floor',
-    tr: 'LED tabanlı',
-    hintEn: 'Shell with floor LED hole grid',
-    hintTr: 'Tabanda LED delik ızgarası',
-  },
-  {
-    id: 'solid',
-    en: 'Solid body',
-    tr: 'Dolu gövde',
-    hintEn: 'Single extruded letter',
-    hintTr: 'Tek parça ekstrüzyon',
+    id: 'inner',
+    en: 'Inner drop-in',
+    tr: 'İçe gömülen kapak',
+    hintEn: 'Notch inside the tray — face drops into the seat',
+    hintTr: 'Çentik tablanın içinde — kapak içeri oturur',
   },
 ];
+
+export const LIGHTING_STYLES: {
+  id: LightingId;
+  en: string;
+  tr: string;
+  hintEn: string;
+  hintTr: string;
+}[] = [
+  {
+    id: 'front',
+    en: 'Front lit',
+    tr: 'Önden aydınlatma',
+    hintEn: 'LEDs face the acrylic — face glow',
+    hintTr: 'LED’ler öne bakar — yüz parlar',
+  },
+  {
+    id: 'back',
+    en: 'Back lit',
+    tr: 'Arkadan aydınlatma',
+    hintEn: 'LEDs face the rear — halo / silhouette glow',
+    hintTr: 'LED’ler arkaya bakar — hale / siluet',
+  },
+];
+
+/** Map old single-style presets onto the new axes. */
+export function migrateLegacyStyle(style?: LetterStyleId | string): {
+  coverFit: CoverFitId;
+  lighting: LightingId;
+} {
+  switch (style) {
+    case 'outer':
+      return { coverFit: 'outer', lighting: 'front' };
+    case 'inner':
+      return { coverFit: 'inner', lighting: 'front' };
+    case 'backlit':
+      return { coverFit: 'inner', lighting: 'back' };
+    case 'led_floor':
+      return { coverFit: 'inner', lighting: 'front' };
+    case 'shell':
+      return { coverFit: 'outer', lighting: 'front' };
+    case 'acrylic_printed_back':
+      return { coverFit: 'inner', lighting: 'front' };
+    case 'solid':
+    default:
+      return { coverFit: 'outer', lighting: 'front' };
+  }
+}
 
 function rings(polys: Vec2[][]): [number, number][][] {
   return polys.filter((p) => p.length >= 3).map((poly) => poly.map((pt) => [pt.x, pt.y] as [number, number]));
@@ -158,32 +208,8 @@ function offsetPoly(poly: Vec2[], delta: number): Vec2[] {
   });
 }
 
-function rect(minX: number, minY: number, maxX: number, maxY: number): Vec2[] {
-  return [
-    { x: minX, y: minY },
-    { x: maxX, y: minY },
-    { x: maxX, y: maxY },
-    { x: minX, y: maxY },
-  ];
-}
-
-function makeShell(
-  api: ManifoldApi,
-  polys: Vec2[][],
-  depth: number,
-  wall: number,
-  openBack: boolean,
-): ManifoldSolid | null {
-  let body = extrudeUnion(api, polys, depth);
-  if (!body) return null;
-  if (wall > 0.4) {
-    const inner = polys.map((poly) => offsetPoly(poly, -wall));
-    const cavityH = openBack ? Math.max(0.5, depth - wall) : Math.max(0.5, depth - wall * 2);
-    const cavityZ = openBack ? wall : wall;
-    const cavity = extrudeUnion(api, inner, cavityH);
-    if (cavity) body = body.subtract(cavity.translate([0, 0, cavityZ]));
-  }
-  return body;
+function offsetPolys(polys: Vec2[][], delta: number): Vec2[][] {
+  return polys.map((poly) => offsetPoly(poly, delta));
 }
 
 function punchLedGrid(
@@ -207,33 +233,130 @@ function punchLedGrid(
   return out;
 }
 
-function endCableHoles(
+/**
+ * Build tray: bottom + walls + cover seat.
+ * Z=0 is the outside of the back face; +Z toward the front cover.
+ */
+function buildTray(
   api: ManifoldApi,
-  body: ManifoldSolid,
   polys: Vec2[][],
-  holeMm: number,
-  height: number,
-): ManifoldSolid {
-  const r = Math.max(0.45, holeMm / 2);
-  let out = body;
-  const seen: { x: number; y: number }[] = [];
-  for (const poly of polys) {
-    if (poly.length < 2) continue;
-    // Approximate “ends” as first/last vertices of each contour ring.
-    for (const end of [poly[0]!, poly[poly.length - 1]!]) {
-      if (seen.some((p) => Math.hypot(p.x - end.x, p.y - end.y) < r * 2)) continue;
-      seen.push(end);
-      out = out.subtract(api.Manifold.cylinder(height, r, r, 14, false).translate([end.x, end.y, -0.2]));
+  depth: number,
+  wall: number,
+  bottom: number,
+  lip: number,
+  coverFit: CoverFitId,
+): ManifoldSolid | null {
+  let tray = extrudeUnion(api, polys, depth);
+  if (!tray) return null;
+
+  // Main cavity (leaves bottom + side walls).
+  const cavityInner = offsetPolys(polys, -wall);
+  const cavityH = Math.max(0.5, depth - bottom);
+  const cavity = extrudeUnion(api, cavityInner, cavityH);
+  if (cavity) tray = tray.subtract(cavity.translate([0, 0, bottom]));
+
+  const seatH = Math.min(lip, Math.max(0.6, depth * 0.2));
+
+  if (coverFit === 'inner') {
+    // Widen cavity at the top so the face drops onto an inner ledge.
+    const seatInner = offsetPolys(polys, -(wall - Math.min(wall * 0.55, lip + 0.2)));
+    const seatCut = extrudeUnion(api, seatInner, seatH + 0.05);
+    if (seatCut) tray = tray.subtract(seatCut.translate([0, 0, depth - seatH]));
+  } else {
+    // Outer wrap: step the outside of the wall at the top so the face can cup over.
+    const outer = extrudeUnion(api, polys, seatH + 0.05);
+    const stepped = extrudeUnion(api, offsetPolys(polys, -Math.min(wall * 0.55, lip + 0.15)), seatH + 0.05);
+    if (outer && stepped) {
+      const ring = outer.subtract(stepped);
+      tray = tray.subtract(ring.translate([0, 0, depth - seatH]));
     }
   }
-  return out;
+
+  return tray;
+}
+
+function buildFace(
+  api: ManifoldApi,
+  polys: Vec2[][],
+  wall: number,
+  faceMm: number,
+  lip: number,
+  fit: number,
+  coverFit: CoverFitId,
+): ManifoldSolid | null {
+  const skirt = Math.max(0.8, lip * 0.85);
+
+  if (coverFit === 'outer') {
+    // Larger plate + downward rim that cups outside the tray.
+    const platePolys = offsetPolys(polys, Math.max(0.3, lip - fit));
+    let face = extrudeUnion(api, platePolys, faceMm);
+    if (!face) return null;
+    const rimOuter = platePolys;
+    const rimInner = offsetPolys(polys, -fit);
+    const rimShell = extrudeUnion(api, rimOuter, skirt);
+    const rimCut = extrudeUnion(api, rimInner, skirt + 0.05);
+    if (rimShell && rimCut) {
+      const rim = rimShell.subtract(rimCut);
+      face = face.add(rim.translate([0, 0, -skirt + 0.02]));
+    }
+    return face;
+  }
+
+  // Inner drop-in: smaller plate + short skirt into the seat.
+  const platePolys = offsetPolys(polys, -(wall * 0.45 + fit));
+  let face = extrudeUnion(api, platePolys, faceMm);
+  if (!face) return null;
+  const rimOuter = platePolys;
+  const rimInner = offsetPolys(polys, -(wall * 0.45 + fit + Math.min(wall * 0.35, 1.2)));
+  const rimShell = extrudeUnion(api, rimOuter, skirt);
+  const rimCut = extrudeUnion(api, rimInner, skirt + 0.05);
+  if (rimShell && rimCut) {
+    const rim = rimShell.subtract(rimCut);
+    face = face.add(rim.translate([0, 0, -skirt + 0.02]));
+  }
+  return face;
+}
+
+function buildLedPlate(
+  api: ManifoldApi,
+  polys: Vec2[][],
+  wall: number,
+  plateMm: number,
+  fit: number,
+  bb: { w: number; h: number },
+  ledHole: number,
+  ledPitch: number,
+  lighting: LightingId,
+): ManifoldSolid | null {
+  // Slightly inside the cavity so it seats without fighting the walls.
+  const platePolys = offsetPolys(polys, -(wall + fit + 0.15));
+  let plate = extrudeUnion(api, platePolys, plateMm);
+  if (!plate) return null;
+  // Hole grid: “facing” is a layout cue — front keeps denser face-side holes;
+  // back adds a clearance ring near the outer path for rear light spill.
+  plate = punchLedGrid(api, plate, bb, ledHole, ledPitch, -0.05, plateMm + 0.2);
+  if (lighting === 'back') {
+    const spill = extrudeUnion(api, offsetPolys(polys, -(wall + fit + 0.8)), plateMm + 0.1);
+    const keep = extrudeUnion(api, offsetPolys(polys, -(wall + fit + 2.2)), plateMm + 0.15);
+    if (spill && keep) {
+      const ring = spill.subtract(keep);
+      plate = plate.subtract(ring.translate([0, 0, -0.02]));
+    }
+  }
+  return plate;
 }
 
 export async function buildLetters(params: LettersParams): Promise<LettersResult> {
   const api = await getManifold();
   const warnings: string[] = [];
-  const style: LetterStyleId =
-    params.style ?? (params.hollow ? 'shell' : 'solid');
+
+  const migrated =
+    params.coverFit && params.lighting
+      ? { coverFit: params.coverFit, lighting: params.lighting }
+      : migrateLegacyStyle(params.style);
+  const coverFit = migrated.coverFit;
+  const lighting = migrated.lighting;
+
   const parsed = parseSvg(params.svgText || '', 0.35, true);
   const closed = parsed.paths.filter((p) => p.closed && p.points.length >= 3);
   const open = parsed.paths.filter((p) => !p.closed && p.points.length >= 2);
@@ -277,116 +400,102 @@ export async function buildLetters(params: LettersParams): Promise<LettersResult
   polys = polys.map((poly) => poly.map((p) => ({ x: p.x - b.minX, y: p.y - b.minY })));
   const bb = boundsOf(polys);
 
-  const depth = Math.max(1, params.depthMm);
-  const wall = Math.max(0.6, params.wallMm);
-  const faceMm = Math.max(0.4, params.faceMm || 2);
+  const depth = Math.max(8, params.depthMm);
+  const wall = Math.max(0.8, params.wallMm);
+  const faceMm = Math.max(0.6, params.faceMm || 2);
+  const ledPlateMm = Math.max(0.6, params.ledPlateMm || 1.2);
   const fit = Math.max(0, params.fitClearanceMm || 0.2);
+  const lip = Math.max(0.8, params.lipMm || Math.max(faceMm, 1.6));
   const ledHole = Math.max(0.8, params.ledHoleMm || 3);
   const ledPitch = Math.max(4, params.ledPitchMm || 12);
-  const parts: LettersPart[] = [];
+  const bottom = Math.max(0.8, Math.min(wall, depth * 0.2));
 
-  if (style === 'solid') {
-    const body = extrudeUnion(api, polys, depth);
-    if (!body) throw new Error('Could not extrude letter shapes.');
-    parts.push({ id: 'body', name: 'Letters body', mesh: solidMesh(body), export: true, color: '#d4c4a8', role: 'body' });
-  } else if (style === 'shell') {
-    const body = makeShell(api, polys, depth, wall, true);
-    if (!body) throw new Error('Could not build shell letters.');
-    parts.push({ id: 'body', name: 'Letter shell', mesh: solidMesh(body), export: true, color: '#c8b89a', role: 'body' });
-  } else if (style === 'acrylic_printed_back') {
-    const bodyDepth = Math.max(2, depth - faceMm);
-    const body = makeShell(api, polys, bodyDepth, wall, false);
-    if (!body) throw new Error('Could not build letter body.');
-    const facePolys = polys.map((poly) => offsetPoly(poly, -fit));
-    const face = extrudeUnion(api, facePolys, faceMm);
-    const backInner = polys.map((poly) => offsetPoly(poly, -(wall + fit)));
-    let back = extrudeUnion(api, polys, Math.max(1, wall));
-    if (back && backInner.length) {
-      const cut = extrudeUnion(api, backInner, Math.max(0.5, wall - 0.4));
-      if (cut) back = back.subtract(cut.translate([0, 0, 0.4]));
-    }
-    parts.push({
-      id: 'body',
-      name: 'Letter body',
-      mesh: solidMesh(body.translate([0, 0, faceMm])),
+  // Leave room for face seat + LED plate + air gap.
+  const minDepth = bottom + ledPlateMm + faceMm + lip + 2;
+  if (depth < minDepth) {
+    warnings.push(`Depth ${depth.toFixed(1)} mm is tight for 3 parts — recommend ≥ ${minDepth.toFixed(0)} mm.`);
+  }
+
+  const tray = buildTray(api, polys, depth, wall, bottom, lip, coverFit);
+  if (!tray) throw new Error('Could not build back tray.');
+
+  // For back-lit halo: open light paths in the tray bottom.
+  let trayFinal = tray;
+  if (lighting === 'back') {
+    trayFinal = punchLedGrid(api, tray, bb, ledHole * 1.15, ledPitch, -0.1, bottom + 0.4);
+  }
+
+  const ledPlate = buildLedPlate(api, polys, wall, ledPlateMm, fit, bb, ledHole, ledPitch, lighting);
+  if (!ledPlate) throw new Error('Could not build LED plate.');
+
+  const face = buildFace(api, polys, wall, faceMm, lip, fit, coverFit);
+  if (!face) throw new Error('Could not build front cover.');
+
+  // Stack: tray at z=0…depth, LED plate inside cavity, face at the front.
+  const ledZ =
+    lighting === 'front'
+      ? bottom + 0.2 // near back — shine toward face
+      : Math.max(bottom + 0.2, depth - faceMm - lip - ledPlateMm - 0.4); // near face — shine toward back
+
+  const faceZ = coverFit === 'outer' ? depth - 0.05 : depth - lip * 0.35;
+
+  const parts: LettersPart[] = [
+    {
+      id: 'back',
+      name: lighting === 'back' ? 'Back tray (halo exits)' : 'Back tray',
+      mesh: solidMesh(trayFinal),
       export: true,
       color: '#1a1a1a',
-      role: 'body',
-    });
-    if (face) {
-      parts.push({ id: 'face', name: 'Acrylic face', mesh: solidMesh(face), export: true, color: '#e8f4ff', role: 'face' });
-    }
-    if (back) {
-      parts.push({
-        id: 'back',
-        name: 'Printed back',
-        mesh: solidMesh(back.translate([0, 0, faceMm + bodyDepth])),
-        export: true,
-        color: '#8ea0ae',
-        role: 'back',
-      });
-    }
-  } else if (style === 'backlit') {
-    let body = makeShell(api, polys, depth, wall, true);
-    if (!body) throw new Error('Could not build backlit shell.');
-    body = endCableHoles(api, body, polys, ledHole, wall + 1.5);
-    parts.push({ id: 'body', name: 'Backlit shell', mesh: solidMesh(body), export: true, color: '#1a1a1a', role: 'body' });
-    const face = extrudeUnion(api, polys.map((p) => offsetPoly(p, -fit)), faceMm);
-    if (face) {
-      parts.push({
-        id: 'face',
-        name: 'Diffuser face',
-        mesh: solidMesh(face.translate([0, 0, depth])),
-        export: true,
-        color: '#fff4e0',
-        role: 'face',
-      });
-    }
-  } else {
-    // led_floor
-    let body = makeShell(api, polys, depth, wall, true);
-    if (!body) throw new Error('Could not build LED-floor shell.');
-    body = punchLedGrid(api, body, bb, ledHole, ledPitch, -0.15, wall + 0.8);
-    parts.push({ id: 'body', name: 'LED-floor shell', mesh: solidMesh(body), export: true, color: '#1a1a1a', role: 'body' });
-  }
-
-  if (params.baseHeightMm > 0.2 && params.baseMarginMm >= 0 && style === 'solid') {
-    const basePoly = [rect(-params.baseMarginMm, -params.baseMarginMm, bb.w + params.baseMarginMm, bb.h + params.baseMarginMm)];
-    let base = extrude(api, basePoly, params.baseHeightMm);
-    if (base) {
-      const cut = extrude(api, polys, params.baseHeightMm + 0.05);
-      if (cut) base = base.subtract(cut);
-      const bodyPart = parts.find((p) => p.id === 'body');
-      if (bodyPart) {
-        const lifted = extrudeUnion(api, polys, depth)?.translate([0, 0, params.baseHeightMm]);
-        if (lifted) {
-          const stacked = lifted.add(base);
-          bodyPart.mesh = solidMesh(stacked);
-          bodyPart.name = 'Letters + base';
-        }
-      }
-      parts.push({ id: 'base', name: 'Base plate', mesh: solidMesh(base), export: true, color: '#8ea0ae', role: 'base' });
-    }
-  }
+      role: 'back',
+    },
+    {
+      id: 'led',
+      name: lighting === 'front' ? 'LED plate (front-facing)' : 'LED plate (rear-facing)',
+      mesh: solidMesh(ledPlate.translate([0, 0, ledZ])),
+      export: true,
+      color: '#3d4a58',
+      role: 'led',
+    },
+    {
+      id: 'face',
+      name: coverFit === 'outer' ? 'Front cover (outer wrap)' : 'Front cover (inner drop-in)',
+      mesh: solidMesh(face.translate([0, 0, faceZ])),
+      export: true,
+      color: lighting === 'front' ? '#e8f4ff' : '#2a2a2a',
+      role: 'face',
+    },
+  ];
 
   if (params.draftDeg > 0.1) {
     warnings.push(`Draft ${params.draftDeg}° preview uses straight walls in this build.`);
   }
 
-  const sizeMesh = parts[0]!.mesh;
-  const bounds = meshBounds(sizeMesh);
+  const bounds = parts.reduce(
+    (acc, p) => {
+      const m = meshBounds(p.mesh);
+      return {
+        minX: Math.min(acc.minX, m.min.x),
+        minY: Math.min(acc.minY, m.min.y),
+        minZ: Math.min(acc.minZ, m.min.z),
+        maxX: Math.max(acc.maxX, m.max.x),
+        maxY: Math.max(acc.maxY, m.max.y),
+        maxZ: Math.max(acc.maxZ, m.max.z),
+      };
+    },
+    { minX: Infinity, minY: Infinity, minZ: Infinity, maxX: -Infinity, maxY: -Infinity, maxZ: -Infinity },
+  );
+
   return {
     parts,
     size: {
-      x: bounds.max.x - bounds.min.x,
-      y: bounds.max.y - bounds.min.y,
-      z: Math.max(...parts.map((p) => {
-        const b = meshBounds(p.mesh);
-        return b.max.z - b.min.z;
-      })),
+      x: bounds.maxX - bounds.minX,
+      y: bounds.maxY - bounds.minY,
+      z: bounds.maxZ - bounds.minZ,
     },
     letterCount: polys.length,
     warnings: [...warnings, ...parsed.warnings.map((w) => w.message)],
+    coverFit,
+    lighting,
   };
 }
 

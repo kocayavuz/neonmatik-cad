@@ -3,7 +3,13 @@ import { SliderField } from '../components/controls/SliderField';
 import { SimpleMeshView } from '../components/viewport/SimpleMeshView';
 import { FONT_CATALOG } from '../design/fontCatalog';
 import { download, meshTo3mf, meshToStl, toOrigin } from '../geometry/export/files';
-import { LETTER_STYLES, SAMPLE_LETTERS_SVG } from '../geometry/letters/buildLetters';
+import {
+  COVER_FITS,
+  LIGHTING_STYLES,
+  SAMPLE_LETTERS_SVG,
+  type CoverFitId,
+  type LightingId,
+} from '../geometry/letters/buildLetters';
 import {
   LetraDropZone,
   LetraEditorShell,
@@ -12,7 +18,7 @@ import {
 } from '../shell/LetraEditorShell';
 import type { ParamPhase } from '../state/paramCommit';
 import { useProject } from '../state/store';
-import { useLetters } from './lettersStore';
+import { applyLettersPresetData, useLetters } from './lettersStore';
 
 const PRESETS_KEY = 'neonmatik-letters-presets';
 
@@ -74,10 +80,13 @@ export function LettersPage() {
     const name = window.prompt(tr ? 'Preset adı' : 'Preset name', state.text || 'Letters');
     if (!name?.trim()) return;
     const data = {
-      style: state.style,
+      coverFit: state.coverFit,
+      lighting: state.lighting,
       depthMm: state.depthMm,
       wallMm: state.wallMm,
       faceMm: state.faceMm,
+      ledPlateMm: state.ledPlateMm,
+      lipMm: state.lipMm,
       fitClearanceMm: state.fitClearanceMm,
       ledHoleMm: state.ledHoleMm,
       ledPitchMm: state.ledPitchMm,
@@ -91,9 +100,11 @@ export function LettersPage() {
   };
 
   const loadPreset = (p: { name: string; data: Record<string, unknown> }) => {
-    const data = p.data as Partial<typeof state> & { text?: string };
-    useLetters.setState({ ...data, sourceMode: data.text != null ? 'text' : state.sourceMode });
-    if (data.text != null || data.fontId != null || data.letterHeightMm != null) {
+    applyLettersPresetData({
+      ...p.data,
+      sourceMode: p.data.text != null ? 'text' : state.sourceMode,
+    });
+    if (p.data.text != null || p.data.fontId != null || p.data.letterHeightMm != null) {
       void useLetters.getState().applyText();
     } else {
       useLetters.getState().scheduleRebuild();
@@ -102,20 +113,19 @@ export function LettersPage() {
 
   const viewParts = useMemo(() => {
     const parts = state.result?.parts.filter((p) => !state.hiddenRoles[p.role]) ?? [];
-    return parts.map((p) => ({
-      id: p.id,
-      mesh: p.mesh,
-      color: p.color,
-      emissive: ledOn && p.role === 'face' ? '#ffe8c0' : '#000000',
-      emissiveIntensity: ledOn && p.role === 'face' ? 0.55 : 0,
-    }));
-  }, [state.result, state.hiddenRoles, ledOn]);
-
-  const styleItems = LETTER_STYLES.map((s) => ({
-    id: s.id,
-    label: tr ? s.tr : s.en,
-    hint: tr ? s.hintTr : s.hintEn,
-  }));
+    const frontLit = state.lighting === 'front';
+    return parts.map((p) => {
+      const glowFace = ledOn && frontLit && p.role === 'face';
+      const glowBack = ledOn && !frontLit && (p.role === 'back' || p.role === 'led');
+      return {
+        id: p.id,
+        mesh: p.mesh,
+        color: p.color,
+        emissive: glowFace ? '#ffe8c0' : glowBack ? '#FFB86B' : '#000000',
+        emissiveIntensity: glowFace ? 0.55 : glowBack ? 0.35 : 0,
+      };
+    });
+  }, [state.result, state.hiddenRoles, state.lighting, ledOn]);
 
   return (
     <LetraEditorShell
@@ -310,11 +320,30 @@ export function LettersPage() {
         ),
         style: (
           <>
-            <h2>{tr ? 'Harf stilleri' : 'Letter styles'}</h2>
+            <h2>{tr ? 'Kapak tasarımı' : 'Cover design'}</h2>
+            <p className="note">
+              {tr
+                ? '3 parça: arka tabla · LED plakası · ön kapak'
+                : '3 parts: back tray · LED plate · front cover'}
+            </p>
             <LetraStyleGrid
-              value={state.style}
-              onChange={(id) => state.setStyle(id as typeof state.style)}
-              items={styleItems}
+              value={state.coverFit}
+              onChange={(id) => state.setCoverFit(id as CoverFitId)}
+              items={COVER_FITS.map((s) => ({
+                id: s.id,
+                label: tr ? s.tr : s.en,
+                hint: tr ? s.hintTr : s.hintEn,
+              }))}
+            />
+            <h2>{tr ? 'Aydınlatma' : 'Lighting'}</h2>
+            <LetraStyleGrid
+              value={state.lighting}
+              onChange={(id) => state.setLighting(id as LightingId)}
+              items={LIGHTING_STYLES.map((s) => ({
+                id: s.id,
+                label: tr ? s.tr : s.en,
+                hint: tr ? s.hintTr : s.hintEn,
+              }))}
             />
           </>
         ),
@@ -355,7 +384,7 @@ export function LettersPage() {
             <SliderField
               label={tr ? 'Derinlik' : 'Depth'}
               value={state.depthMm}
-              min={4}
+              min={12}
               max={120}
               step={0.5}
               onChange={(depthMm, phase) => state.set({ depthMm }, phase)}
@@ -368,48 +397,59 @@ export function LettersPage() {
               step={0.1}
               onChange={(wallMm, phase) => state.set({ wallMm }, phase)}
             />
-            {(state.style === 'acrylic_printed_back' || state.style === 'backlit') && (
-              <>
-                <SliderField
-                  label={tr ? 'Yüz kalınlığı' : 'Face thickness'}
-                  value={state.faceMm}
-                  min={0.6}
-                  max={8}
-                  step={0.1}
-                  onChange={(faceMm, phase) => state.set({ faceMm }, phase)}
-                />
-                <SliderField
-                  label={tr ? 'Fit payı' : 'Fit clearance'}
-                  value={state.fitClearanceMm}
-                  min={0}
-                  max={1.5}
-                  step={0.05}
-                  onChange={(fitClearanceMm, phase) => state.set({ fitClearanceMm }, phase)}
-                />
-              </>
-            )}
-            {(state.style === 'backlit' || state.style === 'led_floor') && (
-              <>
-                <SliderField
-                  label={tr ? 'LED delik' : 'LED hole'}
-                  value={state.ledHoleMm}
-                  min={1}
-                  max={10}
-                  step={0.1}
-                  onChange={(ledHoleMm, phase) => state.set({ ledHoleMm }, phase)}
-                />
-                {state.style === 'led_floor' && (
-                  <SliderField
-                    label={tr ? 'LED aralık' : 'LED pitch'}
-                    value={state.ledPitchMm}
-                    min={4}
-                    max={40}
-                    step={0.5}
-                    onChange={(ledPitchMm, phase) => state.set({ ledPitchMm }, phase)}
-                  />
-                )}
-              </>
-            )}
+            <SliderField
+              label={tr ? 'Ön kapak' : 'Face thickness'}
+              value={state.faceMm}
+              min={0.6}
+              max={8}
+              step={0.1}
+              onChange={(faceMm, phase) => state.set({ faceMm }, phase)}
+            />
+            <SliderField
+              label={tr ? 'LED plaka' : 'LED plate'}
+              value={state.ledPlateMm}
+              min={0.6}
+              max={4}
+              step={0.1}
+              tip={
+                tr
+                  ? 'İnce ara kapak — derinlikte LED döşemeyi kolaylaştırır'
+                  : 'Thin mid plate — makes deep LED mounting practical'
+              }
+              onChange={(ledPlateMm, phase) => state.set({ ledPlateMm }, phase)}
+            />
+            <SliderField
+              label={tr ? 'Çentik / dudak' : 'Lip / seat'}
+              value={state.lipMm}
+              min={0.8}
+              max={6}
+              step={0.1}
+              onChange={(lipMm, phase) => state.set({ lipMm }, phase)}
+            />
+            <SliderField
+              label={tr ? 'Fit payı' : 'Fit clearance'}
+              value={state.fitClearanceMm}
+              min={0}
+              max={1.5}
+              step={0.05}
+              onChange={(fitClearanceMm, phase) => state.set({ fitClearanceMm }, phase)}
+            />
+            <SliderField
+              label={tr ? 'LED delik' : 'LED hole'}
+              value={state.ledHoleMm}
+              min={1}
+              max={10}
+              step={0.1}
+              onChange={(ledHoleMm, phase) => state.set({ ledHoleMm }, phase)}
+            />
+            <SliderField
+              label={tr ? 'LED aralık' : 'LED pitch'}
+              value={state.ledPitchMm}
+              min={4}
+              max={40}
+              step={0.5}
+              onChange={(ledPitchMm, phase) => state.set({ ledPitchMm }, phase)}
+            />
           </>
         ),
         layers: (
