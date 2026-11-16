@@ -2063,7 +2063,22 @@ input[type="color"] {
   }
   .stage-seg .step { display: none; }
   .neon-swatches { grid-template-columns: repeat(6, 1fr); }
-  .app-menu-bar { max-width: 42vw; overflow-x: auto; }
+  .generator-subtop {
+    grid-template-columns: 1fr !important;
+    grid-template-rows: auto auto;
+    height: auto !important;
+    min-height: var(--top);
+    padding: 4px 8px !important;
+  }
+  .generator-subtop .subtop-center {
+    order: -1;
+    grid-column: 1 / -1;
+  }
+  .generator-subtop .subtop-left,
+  .generator-subtop .subtop-right {
+    width: 100%;
+    justify-content: space-between;
+  }
 }
 
 /* —— Sign workshop (taller) —— */
@@ -2517,6 +2532,41 @@ a.button-link:hover {
 .product-app .top.generator-subtop {
   height: var(--top);
   min-height: var(--top);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+}
+.generator-subtop .subtop-left,
+.generator-subtop .subtop-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.generator-subtop .subtop-left {
+  justify-content: flex-start;
+}
+.generator-subtop .subtop-center {
+  display: flex;
+  justify-content: center;
+  justify-self: center;
+  z-index: 6;
+}
+.generator-subtop .subtop-right {
+  justify-content: flex-end;
+}
+.generator-subtop .name {
+  max-width: 160px;
+  min-width: 72px;
+}
+.generator-subtop .app-menu-bar {
+  justify-content: center;
+}
+.generator-subtop .app-menu-dropdown {
+  left: 50%;
+  transform: translateX(-50%);
 }
 .workshop-embedded {
   height: 100%;

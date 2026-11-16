@@ -18,14 +18,15 @@ export function App() {
   const t = useT();
   const locale = useProject((state) => state.locale);
   const name = useProject((state) => state.name);
-  const generation = useProject((state) => state.generation);
   const undo = useProject((state) => state.undo);
   const redo = useProject((state) => state.redo);
   const result = useProject((state) => state.result);
   const status = useProject((state) => state.status);
-  const drawing = useProject((state) => state.drawing);
   const stage = useProject((state) => state.stage);
   const setStage = useProject((state) => state.setStage);
+  const neonMm = useProject(
+    (state) => state.result?.material.neonMm || state.result?.material.centerlineMm || state.drawing?.length || 0,
+  );
   const [fullscreen, setFullscreen] = useState(false);
   const [leftCollapsed, setLeftCollapsed] = useState(() => {
     try {
@@ -57,14 +58,12 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [redo, undo]);
 
-  const genLabel = generation === 1 ? t('gen1') : generation === 2 ? t('gen2') : t('gen3');
   const stageLabels = {
     design: t('stageDesign'),
     build: t('stageProfile'),
     manufacture: t('stageExport'),
   };
   const bad = result?.validation.some((item) => !item.watertight);
-  const neonMm = result?.material.neonMm || result?.material.centerlineMm || drawing?.length || 0;
   const bomM = neonMm / 1000;
 
   const savePreset = () => {
@@ -90,58 +89,49 @@ export function App() {
   return (
     <ProductShell
       route="generator"
-      title={locale === 'tr' ? 'JENERATÖR' : 'GENERATOR'}
-      subtitle={locale === 'tr' ? 'Monoline SVG → neon kanal' : 'Monoline SVG → neon channel'}
       fullscreen={fullscreen}
       onToggleFullscreen={() => setFullscreen((v) => !v)}
-      actions={
-        <>
-          <button type="button" onClick={() => setLeftCollapsed((v) => !v)}>
-            {leftCollapsed ? t('menuShowLeft') : t('menuHideLeft')}
-          </button>
-          <button type="button" onClick={savePreset}>{locale === 'tr' ? 'Preset kaydet' : 'Save preset'}</button>
-          <button type="button" onClick={undo}>{t('undo')}</button>
-          <button type="button" onClick={redo}>{t('redo')}</button>
-        </>
-      }
     >
       <div
         className={`app sf-shell product-app ${fullscreen ? 'product-app-fs' : ''} ${leftCollapsed ? 'left-collapsed' : ''}`}
       >
         <header className="top generator-subtop">
-          <button
-            type="button"
-            className="left-collapse-btn"
-            title={leftCollapsed ? t('menuShowLeft') : t('menuHideLeft')}
-            aria-pressed={leftCollapsed}
-            onClick={() => setLeftCollapsed((v) => !v)}
-          >
-            {leftCollapsed ? '»' : '«'}
-          </button>
-          <AppMenuBar
-            leftCollapsed={leftCollapsed}
-            onToggleLeft={() => setLeftCollapsed((v) => !v)}
-            onSavePreset={savePreset}
-          />
-          <input
-            className="name"
-            value={name}
-            aria-label={t('projectName')}
-            onChange={(event) => useProject.getState().patch({ name: event.target.value })}
-          />
-          <nav className="stage-seg" aria-label="Workflow">
-            {STAGES.map((id, index) => (
-              <button type="button" key={id} className={stage === id ? 'on' : ''} onClick={() => setStage(id)}>
-                <span className="step">{index + 1}</span>
-                {stageLabels[id]}
-              </button>
-            ))}
-          </nav>
-          <div className="top-spacer" />
-          <div className="bom-chip" title={locale === 'tr' ? 'NeonFlex metre' : 'NeonFlex metres'}>
-            {bomM > 0 ? `${bomM.toFixed(3)} m` : '— m'}
+          <div className="subtop-left">
+            <button
+              type="button"
+              className="left-collapse-btn"
+              title={leftCollapsed ? t('menuShowLeft') : t('menuHideLeft')}
+              aria-pressed={leftCollapsed}
+              onClick={() => setLeftCollapsed((v) => !v)}
+            >
+              {leftCollapsed ? '»' : '«'}
+            </button>
+            <input
+              className="name"
+              value={name}
+              aria-label={t('projectName')}
+              onChange={(event) => useProject.getState().patch({ name: event.target.value })}
+            />
           </div>
-          <ProjectsBar />
+
+          <div className="subtop-center">
+            <AppMenuBar
+              leftCollapsed={leftCollapsed}
+              onToggleLeft={() => setLeftCollapsed((v) => !v)}
+              onSavePreset={savePreset}
+            />
+          </div>
+
+          <div className="subtop-right">
+            <nav className="stage-seg" aria-label="Workflow">
+              {STAGES.map((id) => (
+                <button type="button" key={id} className={stage === id ? 'on' : ''} onClick={() => setStage(id)}>
+                  {stageLabels[id]}
+                </button>
+              ))}
+            </nav>
+            <ProjectsBar />
+          </div>
         </header>
 
         <ContextToolBar />
@@ -153,12 +143,14 @@ export function App() {
         </main>
 
         <footer className="status">
-          <span>{result ? `${result.material.size.x.toFixed(1)} × ${result.material.size.y.toFixed(1)} × ${result.material.size.z.toFixed(1)} mm` : '—'}</span>
+          <span>
+            {result
+              ? `${result.material.size.x.toFixed(1)} × ${result.material.size.y.toFixed(1)} × ${result.material.size.z.toFixed(1)} mm`
+              : '—'}
+          </span>
           <span className={bad ? 'warn' : ''}>
             {status === 'building' ? t('building') : bad ? t('checkMesh') : status === 'error' ? t('fault') : t('solid')}
           </span>
-          <span>{stageLabels[stage]}</span>
-          <span>{genLabel}</span>
           <span className="status-spacer" aria-hidden />
           <span className="status-metraj" title={locale === 'tr' ? 'NeonFlex metraj' : 'NeonFlex length'}>
             {bomM > 0 ? `${bomM.toFixed(3)} m` : '— m'}

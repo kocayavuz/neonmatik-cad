@@ -42,13 +42,15 @@ export function ProductShell({
         <a className="product-brand" href="#/generator">
           Neonmatik <em>CAD</em>
         </a>
-        <nav className="product-nav" aria-label="Products">
-          {NAV.map((item) => (
-            <a key={item.id} href={hrefFor(item.id)} className={route === item.id ? 'on' : ''}>
-              {tr ? item.tr : item.en}
-            </a>
-          ))}
-        </nav>
+        {NAV.length > 1 && (
+          <nav className="product-nav" aria-label="Products">
+            {NAV.map((item) => (
+              <a key={item.id} href={hrefFor(item.id)} className={route === item.id ? 'on' : ''}>
+                {tr ? item.tr : item.en}
+              </a>
+            ))}
+          </nav>
+        )}
         <div className="product-top-meta">
           {(title || subtitle) && (
             <div className="product-title">

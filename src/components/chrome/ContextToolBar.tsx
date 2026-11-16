@@ -32,14 +32,7 @@ export function ContextToolBar() {
   const showCut = uiTool === 'cut';
   const showPin = uiTool === 'pin';
   const showBed = bedMode === 'bed';
-  const showSelect =
-    uiTool === 'select' &&
-    !paintByPath &&
-    (bridges.manual.length > 0 ||
-      (useProject.getState().drawing?.bridges.length ?? 0) > 0 ||
-      mounts.length > 0);
-
-  if (!showPaint && !showHole && !showBridge && !showCut && !showPin && !showBed && !showSelect) {
+  if (!showPaint && !showHole && !showBridge && !showCut && !showPin && !showBed) {
     return null;
   }
 
@@ -85,9 +78,7 @@ export function ContextToolBar() {
                 onChange={(event) => useProject.getState().setPathColor(selectedPathId, event.target.value)}
               />
             </>
-          ) : (
-            <span className="context-tool-hint">{t('paintByPathPick')}</span>
-          )}
+          ) : null}
         </div>
       )}
 
@@ -108,7 +99,6 @@ export function ContextToolBar() {
           >
             {t('cutAxisY')}
           </button>
-          <span className="context-tool-hint">{t('cutPlaceHint')}</span>
           {(split.cutsX.length > 0 || split.cutsY.length > 0) && (
             <em>
               {split.cutsX.map((c) => `X${c}`).join(' ')} {split.cutsY.map((c) => `Y${c}`).join(' ')}
@@ -120,7 +110,6 @@ export function ContextToolBar() {
       {showPin && (
         <div className="context-tool-group" role="group" aria-label={t('pinTool')}>
           <span className="context-tool-title">{t('pinTool')}</span>
-          <span className="context-tool-hint">{t('pinPlaceHint')}</span>
           <em>{(split.pins ?? []).length ? t('pinCount', { n: (split.pins ?? []).length }) : t('pinNone')}</em>
         </div>
       )}
@@ -170,7 +159,6 @@ export function ContextToolBar() {
                   />
                   <em>{countersink.toFixed(1)}</em>
                 </label>
-                <span className="context-tool-hint">{t('holePlaceHint')}</span>
               </>
             );
           })()}
@@ -222,14 +210,6 @@ export function ContextToolBar() {
               {bridges.enabledIds.includes(selectedBridge) ? t('bridgeInModel') : t('bridgeUse')}
             </button>
           )}
-          {uiTool === 'bridge' && <span className="context-tool-hint">{t('bridgePlaceHint')}</span>}
-        </div>
-      )}
-
-      {showSelect && (
-        <div className="context-tool-group" role="group" aria-label={t('selectTool')}>
-          <span className="context-tool-title">{t('selectTool')}</span>
-          <span className="context-tool-hint">{t('selectToolTip')}</span>
         </div>
       )}
 
