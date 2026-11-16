@@ -2557,6 +2557,25 @@ a.button-link:hover {
 .generator-subtop .subtop-right {
   justify-content: flex-end;
 }
+.generator-subtop .header-shot-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  background: var(--inset);
+  color: var(--text);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.generator-subtop .header-shot-btn:hover {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line-soft));
+  color: var(--accent);
+}
 .generator-subtop .name {
   max-width: 160px;
   min-width: 72px;

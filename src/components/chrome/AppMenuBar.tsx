@@ -181,17 +181,6 @@ export function AppMenuBar({
         />
         <Sep />
         <Item label={t('menuSavePreset')} onClick={() => run(onSavePreset)} />
-        <Item
-          label={t('screenshot')}
-          tip={t('screenshotTip')}
-          onClick={() =>
-            run(() =>
-              useProject.getState().patchAppearance({
-                screenshotNonce: (useProject.getState().appearance.screenshotNonce ?? 0) + 1,
-              }),
-            )
-          }
-        />
       </Menu>
 
       <Menu id="edit" label={t('menuEdit')} open={open === 'edit'} activeOpen={anyMenuOpen} onOpen={setOpen}>

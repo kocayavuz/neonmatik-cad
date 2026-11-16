@@ -123,6 +123,24 @@ export function App() {
           </div>
 
           <div className="subtop-right">
+            <button
+              type="button"
+              className="header-shot-btn"
+              title={t('screenshotTip')}
+              aria-label={t('screenshot')}
+              onClick={() =>
+                useProject.getState().patchAppearance({
+                  screenshotNonce: (useProject.getState().appearance.screenshotNonce ?? 0) + 1,
+                })
+              }
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path
+                  fill="currentColor"
+                  d="M9 3.5 7.8 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2.8L15 3.5H9Zm3 4.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 1.75a2.75 2.75 0 1 0 0 5.5 2.75 2.75 0 0 0 0-5.5Z"
+                />
+              </svg>
+            </button>
             <nav className="stage-seg" aria-label="Workflow">
               {STAGES.map((id) => (
                 <button type="button" key={id} className={stage === id ? 'on' : ''} onClick={() => setStage(id)}>

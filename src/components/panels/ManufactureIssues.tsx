@@ -1,7 +1,25 @@
 import { useMemo } from 'react';
 import { analyzeManufacture, applyManufactureFix } from '../../geometry/paths/manufactureCheck';
+import { type MessageKey } from '../../i18n/messages';
 import { useT } from '../../i18n/useT';
 import { useProject } from '../../state/store';
+
+const MFG_KEYS = new Set<string>([
+  'mfgSelfOverlap',
+  'mfgSelfOverlapTip',
+  'mfgPathCross',
+  'mfgPathCrossTip',
+  'mfgChannelClearance',
+  'mfgChannelClearanceTip',
+  'mfgChannelClearanceNearTip',
+  'mfgTightBend',
+  'mfgTightBendTip',
+  'mfgProfilePinch',
+  'mfgProfilePinchTip',
+  'mfgFixScale',
+  'mfgFixCorner',
+  'manufactureMore',
+]);
 
 /** Compact manufacture warnings with optional one-click fixes (does not redesign the shell). */
 export function ManufactureIssues() {
@@ -36,6 +54,9 @@ export function ManufactureIssues() {
 
   if (!issues.length) return null;
 
+  const text = (code: string, fallback: string, vars?: Record<string, string | number>) =>
+    MFG_KEYS.has(code) ? t(code as MessageKey, vars) : fallback;
+
   return (
     <section className="sf-block manufacture-issues" aria-label={t('manufactureCheck')}>
       <h2 className="sf-block-title">{t('manufactureCheck')}</h2>
@@ -43,8 +64,8 @@ export function ManufactureIssues() {
       <ul className="issue-list">
         {issues.slice(0, 8).map((issue) => (
           <li key={issue.id} className={issue.level === 'error' ? 'issue-error' : 'issue-warn'}>
-            <p>{issue.message}</p>
-            <p className="note">{issue.suggestion}</p>
+            <p>{text(issue.code, issue.message, issue.vars)}</p>
+            <p className="note">{text(issue.suggestionCode, issue.suggestion, issue.suggestionVars)}</p>
             {issue.fix && (
               <button
                 type="button"
@@ -57,13 +78,15 @@ export function ManufactureIssues() {
                   patchPath(next);
                 }}
               >
-                {issue.fix.label}
+                {text(issue.fix.labelCode, issue.fix.label, issue.fix.labelVars)}
               </button>
             )}
           </li>
         ))}
       </ul>
-      {issues.length > 8 && <p className="note">+{issues.length - 8} more…</p>}
+      {issues.length > 8 && (
+        <p className="note">{t('manufactureMore', { n: issues.length - 8 })}</p>
+      )}
     </section>
   );
 }

@@ -13,6 +13,13 @@ export interface ManufactureIssue {
   id: string;
   kind: ManufactureIssueKind;
   level: 'warn' | 'error';
+  /** i18n key for the primary message. */
+  code: string;
+  vars?: Record<string, string | number>;
+  /** i18n key for the suggestion line. */
+  suggestionCode: string;
+  suggestionVars?: Record<string, string | number>;
+  /** English fallback (tests / logs). */
   message: string;
   suggestion: string;
   /** World-ish markers for UI overlays (drawing space). */
@@ -20,6 +27,10 @@ export interface ManufactureIssue {
   /** Optional auto-fix the user can accept. */
   fix?: {
     id: string;
+    /** i18n key for the fix button. */
+    labelCode: string;
+    labelVars?: Record<string, string | number>;
+    /** English fallback label. */
     label: string;
     /** Increase path corner radius toward min bend. */
     cornerRadius?: number;
@@ -98,11 +109,15 @@ export function analyzeManufacture(
   for (const index of drawing.selfIntersections) {
     const path = paths[index];
     const mid = path?.points[Math.floor((path?.points.length ?? 1) / 2)] ?? { x: 0, y: 0 };
+    const n = index + 1;
     issues.push({
       id: `self-${index}`,
       kind: 'self_overlap',
       level: 'error',
-      message: `Path ${index + 1} crosses itself — the channel would fuse or self-intersect.`,
+      code: 'mfgSelfOverlap',
+      vars: { n },
+      suggestionCode: 'mfgSelfOverlapTip',
+      message: `Path ${n} crosses itself — the channel would fuse or self-intersect.`,
       suggestion: 'Edit the SVG / text so the centerline does not cross, or split the loop.',
       points: [mid],
     });
@@ -110,11 +125,16 @@ export function analyzeManufacture(
 
   for (const [i, j] of drawing.crossingPairs) {
     const hit = pathMinDistance(paths[i].points, paths[i].closed, paths[j].points, paths[j].closed);
+    const a = i + 1;
+    const b = j + 1;
     issues.push({
       id: `cross-${i}-${j}`,
       kind: 'path_cross',
       level: 'error',
-      message: `Paths ${i + 1} and ${j + 1} intersect — channels will union at the crossing.`,
+      code: 'mfgPathCross',
+      vars: { a, b },
+      suggestionCode: 'mfgPathCrossTip',
+      message: `Paths ${a} and ${b} intersect — channels will union at the crossing.`,
       suggestion: 'Separate the strokes or redesign the letter junction before printing.',
       points: [{ x: hit.x, y: hit.y }],
     });
@@ -138,20 +158,29 @@ export function analyzeManufacture(
       if (hit.d < clearance) {
         const needScale = clearance / Math.max(1, hit.d);
         const scaleMul = Math.min(1.35, Math.max(1.05, needScale));
+        const a = i + 1;
+        const b = j + 1;
+        const dist = hit.d.toFixed(1);
+        const need = clearance.toFixed(1);
+        const nearly = hit.d < 1;
         issues.push({
           id: `clr-${i}-${j}`,
           kind: 'channel_clearance',
           level: hit.d < options.outerChannelWidth * 0.55 ? 'error' : 'warn',
-          message: `Paths ${i + 1} and ${j + 1} are ${hit.d.toFixed(1)} mm apart (need ≥ ${clearance.toFixed(1)} mm outer clearance). Walls may fuse.`,
-          suggestion:
-            hit.d < 1
-              ? 'Inspect the SVG/text paths — centerlines nearly coincide. Prefer letter spacing over extreme scaling.'
-              : 'Increase letter spacing, enlarge the design slightly, or accept fused walls only if intentional.',
+          code: 'mfgChannelClearance',
+          vars: { a, b, dist, need },
+          suggestionCode: nearly ? 'mfgChannelClearanceNearTip' : 'mfgChannelClearanceTip',
+          message: `Paths ${a} and ${b} are ${dist} mm apart (need ≥ ${need} mm outer clearance). Walls may fuse.`,
+          suggestion: nearly
+            ? 'Inspect the SVG/text paths — centerlines nearly coincide. Prefer letter spacing over extreme scaling.'
+            : 'Increase letter spacing, enlarge the design slightly, or accept fused walls only if intentional.',
           points: [{ x: hit.x, y: hit.y }],
           fix:
             hit.d >= 1
               ? {
                   id: `scale-${i}-${j}`,
+                  labelCode: 'mfgFixScale',
+                  labelVars: { mul: scaleMul.toFixed(2) },
                   label: `Scale design ×${scaleMul.toFixed(2)}`,
                   scaleMul,
                 }
@@ -169,16 +198,25 @@ export function analyzeManufacture(
     if (!prev || bend.radius < prev.radius) tightestByPath.set(bend.path, bend);
   }
   for (const bend of tightestByPath.values()) {
+    const n = bend.path + 1;
+    const radius = bend.radius.toFixed(1);
+    const min = options.minBendRadius.toFixed(1);
+    const corner = bendTarget.toFixed(1);
     issues.push({
       id: `bend-${bend.path}`,
       kind: 'tight_bend',
       level: bend.radius < options.minBendRadius * 0.5 ? 'error' : 'warn',
-      message: `Bend on path ${bend.path + 1} is ~${bend.radius.toFixed(1)} mm (minimum ${options.minBendRadius.toFixed(1)} mm). NeonFlex / LED strip may kink.`,
+      code: 'mfgTightBend',
+      vars: { n, radius, min },
+      suggestionCode: 'mfgTightBendTip',
+      message: `Bend on path ${n} is ~${radius} mm (minimum ${min} mm). NeonFlex / LED strip may kink.`,
       suggestion: 'Raise corner radius or enlarge the letter so the inner bend clears the product limit.',
       points: [{ x: bend.x, y: bend.y }],
       fix: {
         id: `corner-${bend.path}`,
-        label: `Set corner radius ${bendTarget.toFixed(1)} mm`,
+        labelCode: 'mfgFixCorner',
+        labelVars: { mm: corner },
+        label: `Set corner radius ${corner} mm`,
         cornerRadius: bendTarget,
       },
     });
@@ -206,17 +244,26 @@ export function analyzeManufacture(
     }
   });
   for (const [index, pinch] of pinchByPath) {
+    const n = index + 1;
+    const inner = Math.max(0, pinch.innerR).toFixed(1);
+    const cornerMm = Math.max(bendTarget, halfOuter + options.minBendRadius);
+    const corner = cornerMm.toFixed(1);
     issues.push({
       id: `pinch-${index}`,
       kind: 'profile_pinch',
       level: 'error',
-      message: `Path ${index + 1} inner wall radius collapses (~${Math.max(0, pinch.innerR).toFixed(1)} mm) — channel profile cannot stay constant through this bend.`,
+      code: 'mfgProfilePinch',
+      vars: { n, inner },
+      suggestionCode: 'mfgProfilePinchTip',
+      message: `Path ${n} inner wall radius collapses (~${inner} mm) — channel profile cannot stay constant through this bend.`,
       suggestion: 'Increase bend radius or reduce channel width before printing.',
       points: [{ x: pinch.x, y: pinch.y }],
       fix: {
         id: `pinch-corner-${index}`,
-        label: `Set corner radius ${Math.max(bendTarget, halfOuter + options.minBendRadius).toFixed(1)} mm`,
-        cornerRadius: Math.max(bendTarget, halfOuter + options.minBendRadius),
+        labelCode: 'mfgFixCorner',
+        labelVars: { mm: corner },
+        label: `Set corner radius ${corner} mm`,
+        cornerRadius: cornerMm,
       },
     });
   }
