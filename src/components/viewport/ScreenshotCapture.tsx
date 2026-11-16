@@ -93,7 +93,8 @@ export function ScreenshotCapture() {
   const name = useProject((s) => s.name);
   const { gl, scene, invalidate, size } = useThree();
   const lastNonce = useRef<number | null>(null);
-  const waitFrames = useRef(0);
+  // -1 = idle. Must NOT start at 0 — the after-render capture frame treats 0 as "ready".
+  const waitFrames = useRef(-1);
   const nameRef = useRef(name);
   const busy = useRef(false);
   const restorePr = useRef<number | null>(null);
@@ -105,7 +106,8 @@ export function ScreenshotCapture() {
       return;
     }
     const next = nonce ?? 0;
-    if (!next || next === lastNonce.current) return;
+    // Only fire when the menu button bumps nonce above the last seen value.
+    if (next <= 0 || next === lastNonce.current) return;
     lastNonce.current = next;
 
     // Transparent clear — empty pixels stay clear so we can composite logos underneath.
