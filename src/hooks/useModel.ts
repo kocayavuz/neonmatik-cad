@@ -236,13 +236,15 @@ export function useModel() {
     }, 0);
 
     const watchdog = window.setTimeout(() => {
-      resetWorker();
+      // Soft timeout: abandon this request but keep the warm WASM worker for the next rebuild.
       finish(false, 'Build timed out.');
     }, BUILD_TIMEOUT_MS);
 
     return () => {
       window.clearTimeout(start);
       window.clearTimeout(watchdog);
+      // Soft-cancel in-flight work by bumping seq (next effect / discarded id checks).
+      // Do NOT terminate here — reloading Manifold WASM on every slider rebuild is a major hitch.
     };
   }, [revision]);
 }

@@ -1236,6 +1236,30 @@ if (typeof window !== 'undefined') {
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
   useProject.subscribe((state, prev) => {
     // Skip runtime-only noise (selection, status, result, uiTool, pose, drawing).
+    const appearanceDurable =
+      state.appearance === prev.appearance ||
+      (state.appearance.led === prev.appearance.led &&
+        state.appearance.channel === prev.appearance.channel &&
+        state.appearance.channelFinish === prev.appearance.channelFinish &&
+        state.appearance.channelMaterial === prev.appearance.channelMaterial &&
+        state.appearance.wireframe === prev.appearance.wireframe &&
+        state.appearance.section === prev.appearance.section &&
+        state.appearance.sectionAxis === prev.appearance.sectionAxis &&
+        state.appearance.sectionPos === prev.appearance.sectionPos &&
+        state.appearance.projection === prev.appearance.projection &&
+        state.appearance.view === prev.appearance.view &&
+        state.appearance.background === prev.appearance.background &&
+        state.appearance.presentation === prev.appearance.presentation &&
+        state.appearance.surfaceMode === prev.appearance.surfaceMode &&
+        state.appearance.viewLayout === prev.appearance.viewLayout &&
+        state.appearance.bedMode === prev.appearance.bedMode &&
+        state.appearance.showBendMarkers === prev.appearance.showBendMarkers &&
+        state.appearance.transparentHoles === prev.appearance.transparentHoles &&
+        state.appearance.dotted === prev.appearance.dotted &&
+        state.appearance.exploded === prev.appearance.exploded &&
+        state.appearance.show === prev.appearance.show &&
+        state.appearance.pathColors === prev.appearance.pathColors);
+    // Brightness / glow / ledOn / litLevel / fitNonce / screenshotNonce are ephemeral UI — do not rewrite the project blob every slider tick.
     if (
       state.name === prev.name &&
       state.svgText === prev.svgText &&
@@ -1245,7 +1269,7 @@ if (typeof window !== 'undefined') {
       state.gen2 === prev.gen2 &&
       state.gen3 === prev.gen3 &&
       state.manufacturing === prev.manufacturing &&
-      state.appearance === prev.appearance &&
+      appearanceDurable &&
       state.pathOptions === prev.pathOptions &&
       state.printers === prev.printers &&
       state.activePrinterId === prev.activePrinterId &&

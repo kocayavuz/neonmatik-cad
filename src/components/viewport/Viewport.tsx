@@ -18,6 +18,78 @@ import { ViewCube } from './ViewCube';
 /** Stable no-op so React doesn't thrash mesh.raycast every render. */
 const noopRaycast = () => {};
 
+/** Shared empty clip list — fresh `[]` every render defeats memo(Solid). */
+const EMPTY_CLIP: THREE.Plane[] = [];
+
+type SolidPickMode = 'mount' | 'paint' | null;
+
+function isLitMeshRole(role: ResultMesh['role'] | 'glow'): boolean {
+  return role === 'silicone' || role === 'led' || role === 'chip' || role === 'glow';
+}
+
+/** Compare Solid props without treating fresh onClick closures as changes. */
+function solidPropsEqual(
+  prev: {
+    mesh: ResultMesh;
+    color: string;
+    wireframe: boolean;
+    finish: 'matte' | 'satin' | 'clear';
+    role: ResultMesh['role'] | 'glow';
+    meshId?: string;
+    surfaceMode?: SurfaceMode;
+    led: string;
+    ledOn: boolean;
+    brightness: number;
+    glowIntensity?: number;
+    clipping: THREE.Plane[];
+    position: [number, number, number];
+    pickMode?: SolidPickMode;
+    pathId?: string | null;
+    scale?: number;
+    transparentHoles?: boolean;
+    selected?: boolean;
+    blockPick?: boolean;
+  },
+  next: typeof prev,
+): boolean {
+  if (prev.mesh.id !== next.mesh.id) return false;
+  if (prev.mesh.positions !== next.mesh.positions) return false;
+  if (prev.mesh.indices !== next.mesh.indices) return false;
+  if (prev.color !== next.color) return false;
+  if (prev.wireframe !== next.wireframe) return false;
+  if (prev.finish !== next.finish) return false;
+  if (prev.role !== next.role) return false;
+  if (prev.meshId !== next.meshId) return false;
+  if (prev.surfaceMode !== next.surfaceMode) return false;
+  if (prev.selected !== next.selected) return false;
+  if (prev.blockPick !== next.blockPick) return false;
+  if (prev.transparentHoles !== next.transparentHoles) return false;
+  if ((prev.scale ?? 1) !== (next.scale ?? 1)) return false;
+  if (prev.pickMode !== next.pickMode) return false;
+  if (prev.pathId !== next.pathId) return false;
+  if (
+    prev.position[0] !== next.position[0] ||
+    prev.position[1] !== next.position[1] ||
+    prev.position[2] !== next.position[2]
+  ) {
+    return false;
+  }
+  if (prev.clipping !== next.clipping) {
+    if (prev.clipping.length !== next.clipping.length) return false;
+    for (let i = 0; i < prev.clipping.length; i++) {
+      if (prev.clipping[i] !== next.clipping[i]) return false;
+    }
+  }
+  // Brightness / glow / LED only affect lit roles — skip thrashing channel/part/cover meshes.
+  if (isLitMeshRole(prev.role) || isLitMeshRole(next.role)) {
+    if (prev.led !== next.led) return false;
+    if (prev.ledOn !== next.ledOn) return false;
+    if (prev.brightness !== next.brightness) return false;
+    if ((prev.glowIntensity ?? 1) !== (next.glowIntensity ?? 1)) return false;
+  }
+  return true;
+}
+
 /**
  * Live tool check — Canvas children often miss Zustand re-renders, so Orbit
  * mode must be read from getState() at raycast time, not from a stale prop.
@@ -396,7 +468,7 @@ function Scene({
     else plane.set(new THREE.Vector3(0, -1, 0), origin.y + size.y * pos);
   }, [appearance.sectionAxis, appearance.sectionPos, plane, size.x, size.y, size.z, origin.x, origin.y, origin.z]);
   const show = appearance.show;
-  const clip = appearance.section ? [plane] : [];
+  const clip = appearance.section ? [plane] : EMPTY_CLIP;
   const cx = origin.x + size.x / 2;
   const cy = origin.y + size.y / 2;
   const floorZ = result?.nominal.floorZ ?? result?.nominal.bottomThickness ?? 1;
@@ -512,6 +584,7 @@ function Scene({
           !!mesh.pathId &&
           (mesh.role === 'silicone' || mesh.role === 'chip' || mesh.role === 'led');
         const mountPick = placing && (mesh.role === 'channel' || mesh.role === 'part');
+        const pickMode: SolidPickMode = mountPick ? 'mount' : paintPick ? 'paint' : null;
         // Paint: channel must not cover NeonFlex. Orbit is gated inside cadMeshRaycast.
         const blockPick =
           paintByPath && (mesh.role === 'channel' || mesh.role === 'part' || mesh.role === 'cover');
@@ -534,20 +607,8 @@ function Scene({
               transparentHoles={appearance.transparentHoles}
               selected={pathSelected}
               blockPick={blockPick}
-              onClick={
-                mountPick
-                  ? (point) => {
-                      if (useProject.getState().uiTool === 'orbit') return;
-                      useProject.getState().toggleMountAt(point.x, point.y);
-                    }
-                  : paintPick
-                    ? () => {
-                        const tool = useProject.getState().uiTool;
-                        if (tool === 'orbit' || tool === 'bridge' || tool === 'hole') return;
-                        useProject.getState().selectPath(mesh.pathId!);
-                      }
-                    : undefined
-              }
+              pickMode={pickMode}
+              pathId={mesh.pathId ?? null}
             />
           </group>
         );
@@ -579,7 +640,17 @@ function Scene({
   );
 }
 
-function PathLine({ points, closed, z, color }: { points: { x: number; y: number }[]; closed: boolean; z: number; color: string }) {
+const PathLine = memo(function PathLine({
+  points,
+  closed,
+  z,
+  color,
+}: {
+  points: { x: number; y: number }[];
+  closed: boolean;
+  z: number;
+  color: string;
+}) {
   const pts = useMemo(() => {
     const list = points.map((p) => new THREE.Vector3(p.x, p.y, z));
     if (closed && points.length > 1) list.push(new THREE.Vector3(points[0].x, points[0].y, z));
@@ -587,7 +658,7 @@ function PathLine({ points, closed, z, color }: { points: { x: number; y: number
   }, [points, closed, z]);
   if (pts.length < 2) return null;
   return <Line points={pts} color={color} lineWidth={1.5} />;
-}
+});
 
 /** Print bed footprint only — no nozzle / printer branding, size from user bed settings. */
 function PrinterBedOutline() {
@@ -1095,7 +1166,8 @@ const Solid = memo(function Solid({
   glowIntensity = 1,
   clipping,
   position,
-  onClick,
+  pickMode = null,
+  pathId = null,
   scale = 1,
   transparentHoles = false,
   selected = false,
@@ -1114,13 +1186,15 @@ const Solid = memo(function Solid({
   glowIntensity?: number;
   clipping: THREE.Plane[];
   position: [number, number, number];
-  onClick?: (point: THREE.Vector3) => void;
+  pickMode?: SolidPickMode;
+  pathId?: string | null;
   scale?: number;
   transparentHoles?: boolean;
   selected?: boolean;
   /** Skip raycasts (e.g. channel while painting NeonFlex). */
   blockPick?: boolean;
 }) {
+  // Key on buffer identity — fresh ResultMesh wrappers must not rebuild GPU geometry.
   const geometry = useMemo(() => {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
@@ -1135,7 +1209,7 @@ const Solid = memo(function Solid({
     }
     geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     return geo;
-  }, [mesh]);
+  }, [mesh.id, mesh.positions, mesh.indices]);
   useEffect(() => () => geometry.dispose(), [geometry]);
 
   const center = useMemo(() => {
@@ -1156,7 +1230,7 @@ const Solid = memo(function Solid({
       maxZ = Math.max(maxZ, pos[i + 2]);
     }
     return new THREE.Vector3((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2);
-  }, [mesh]);
+  }, [mesh.positions]);
 
   const look = resolveNeonLook(led);
   const isSilicone = role === 'silicone';
@@ -1262,11 +1336,21 @@ const Solid = memo(function Solid({
   );
 
   // Use click (not pointerdown) so a drag can still reach OrbitControls when raycast isn't blocked.
-  const pickHandlers = onClick
+  // Stable pickMode/pathId props — Scene must not pass fresh closures (defeats memo).
+  const pickHandlers = pickMode
     ? {
         onClick: (event: { stopPropagation: () => void; point: THREE.Vector3 }) => {
           event.stopPropagation();
-          onClick(event.point);
+          const tool = useProject.getState().uiTool;
+          if (tool === 'orbit') return;
+          if (pickMode === 'mount') {
+            useProject.getState().toggleMountAt(event.point.x, event.point.y);
+            return;
+          }
+          if (pickMode === 'paint' && pathId) {
+            if (tool === 'bridge' || tool === 'hole') return;
+            useProject.getState().selectPath(pathId);
+          }
         },
       }
     : {};
@@ -1300,7 +1384,7 @@ const Solid = memo(function Solid({
       {material}
     </mesh>
   );
-});
+}, solidPropsEqual);
 
 type OrbitLike = {
   target: THREE.Vector3;
