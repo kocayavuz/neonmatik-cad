@@ -284,7 +284,8 @@ function buildFace(
   fit: number,
   coverFit: CoverFitId,
 ): ManifoldSolid | null {
-  const skirt = Math.max(0.8, lip * 0.85);
+  // Skirt uses the 40% cover wall budget (lip), not just a short bevel.
+  const skirt = Math.max(0.8, lip);
 
   if (coverFit === 'outer') {
     // Larger plate + downward rim that cups outside the tray.
@@ -402,21 +403,29 @@ export async function buildLetters(params: LettersParams): Promise<LettersResult
 
   const depth = Math.max(8, params.depthMm);
   const wall = Math.max(0.8, params.wallMm);
-  const faceMm = Math.max(0.6, params.faceMm || 2);
+  // Fixed split: tray walls 60% · cover walls 40% (front or back cover).
+  const trayH = Math.round(depth * 0.6 * 100) / 100;
+  const coverH = Math.round(depth * 0.4 * 100) / 100;
+  const faceMm = Math.min(Math.max(0.6, params.faceMm || 2), Math.max(0.8, coverH * 0.35));
   const ledPlateMm = Math.max(0.6, params.ledPlateMm || 1.2);
   const fit = Math.max(0, params.fitClearanceMm || 0.2);
-  const lip = Math.max(0.8, params.lipMm || Math.max(faceMm, 1.6));
+  // Cover seat / skirt follows the 40% cover budget (lipMm is a soft override clamp).
+  const lip = Math.min(
+    coverH,
+    Math.max(0.8, params.lipMm > 0 ? Math.min(params.lipMm, coverH) : coverH - faceMm),
+  );
   const ledHole = Math.max(0.8, params.ledHoleMm || 3);
   const ledPitch = Math.max(4, params.ledPitchMm || 12);
-  const bottom = Math.max(0.8, Math.min(wall, depth * 0.2));
+  const bottom = Math.max(0.8, Math.min(wall, trayH * 0.2));
 
-  // Leave room for face seat + LED plate + air gap.
-  const minDepth = bottom + ledPlateMm + faceMm + lip + 2;
-  if (depth < minDepth) {
-    warnings.push(`Depth ${depth.toFixed(1)} mm is tight for 3 parts — recommend ≥ ${minDepth.toFixed(0)} mm.`);
+  if (ledPlateMm + bottom + 1 > trayH) {
+    warnings.push(
+      `LED plate + bottom need room inside the ${trayH.toFixed(1)} mm tray (60% of depth).`,
+    );
   }
+  warnings.push(`Depth split 60/40 — tray ${trayH.toFixed(1)} mm · cover ${coverH.toFixed(1)} mm.`);
 
-  const tray = buildTray(api, polys, depth, wall, bottom, lip, coverFit);
+  const tray = buildTray(api, polys, trayH, wall, bottom, lip, coverFit);
   if (!tray) throw new Error('Could not build back tray.');
 
   // For back-lit halo: open light paths in the tray bottom.
@@ -428,16 +437,19 @@ export async function buildLetters(params: LettersParams): Promise<LettersResult
   const ledPlate = buildLedPlate(api, polys, wall, ledPlateMm, fit, bb, ledHole, ledPitch, lighting);
   if (!ledPlate) throw new Error('Could not build LED plate.');
 
+  // Cover wall height = coverH (40%); plate thickness stays faceMm.
   const face = buildFace(api, polys, wall, faceMm, lip, fit, coverFit);
   if (!face) throw new Error('Could not build front cover.');
 
-  // Stack: tray at z=0…depth, LED plate inside cavity, face at the front.
+  // Stack along total depth: tray occupies [0, trayH], cover sits on the open end.
+  // Front-lit: cover at +Z (front). Back-lit: same 60/40 walls; LEDs face rear.
   const ledZ =
     lighting === 'front'
-      ? bottom + 0.2 // near back — shine toward face
-      : Math.max(bottom + 0.2, depth - faceMm - lip - ledPlateMm - 0.4); // near face — shine toward back
+      ? bottom + 0.2 // near tray floor — shine toward cover
+      : Math.max(bottom + 0.2, trayH - lip - ledPlateMm - 0.3); // near cover seat — shine toward back
 
-  const faceZ = coverFit === 'outer' ? depth - 0.05 : depth - lip * 0.35;
+  const faceZ =
+    coverFit === 'outer' ? trayH - 0.05 : trayH - Math.min(lip, coverH) * 0.35;
 
   const parts: LettersPart[] = [
     {

@@ -52,7 +52,7 @@ export function emptyDoc(): WorkshopDoc {
     bgOpacity: 0.45,
     polygonSides: 6,
     ledRunMm: 500,
-    textValue: 'NEON',
+    textValue: 'VIYOLED', // SAMPLE_SIGN_TEXT
     textFontId: 'mono-rounded',
     textSizeMm: 36,
   };

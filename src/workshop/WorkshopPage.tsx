@@ -472,7 +472,7 @@ export function WorkshopPage() {
                     type="text"
                     value={doc.textValue}
                     onChange={(e) => setDoc({ ...doc, textValue: e.target.value })}
-                    placeholder={tr ? 'NEON' : 'NEON'}
+                    placeholder="VIYOLED"
                   />
                 </label>
                 <label className="workshop-thick">

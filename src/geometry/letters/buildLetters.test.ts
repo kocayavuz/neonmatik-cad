@@ -29,6 +29,7 @@ describe('buildLetters', () => {
     expect(result.coverFit).toBe('outer');
     expect(result.lighting).toBe('front');
     expect(result.size.z).toBeGreaterThan(20);
+    expect(result.warnings.some((w) => w.includes('60/40'))).toBe(true);
   }, 30000);
 
   it('builds inner + back-lit with three parts', async () => {

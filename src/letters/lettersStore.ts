@@ -10,6 +10,7 @@ import {
 } from '../geometry/letters/buildLetters';
 import type { ParamPhase } from '../state/paramCommit';
 import { isCommit, PARAM_COMMIT_REBUILD_MS } from '../state/paramCommit';
+import { SAMPLE_SIGN_TEXT } from '../types/project';
 
 type LettersState = LettersParams & {
   sourceMode: 'svg' | 'text';
@@ -62,7 +63,7 @@ let textTimer: ReturnType<typeof setTimeout> | null = null;
 export const useLetters = create<LettersState>((set, get) => ({
   ...defaults,
   sourceMode: 'svg',
-  text: 'LETRA',
+  text: SAMPLE_SIGN_TEXT,
   fontId: 'bebas-neue',
   letterHeightMm: 100,
   letterSpacing: 0.05,
@@ -117,7 +118,7 @@ export const useLetters = create<LettersState>((set, get) => ({
       const { textToFilledLetterSvg } = await import('../design/fontEngine');
       const { svg } = await textToFilledLetterSvg({
         fontId: state.fontId,
-        text: state.text || 'NEON',
+        text: state.text || SAMPLE_SIGN_TEXT,
         sizeMm: state.letterHeightMm,
         letterSpacing: state.letterSpacing,
         lineHeight: 1.15,

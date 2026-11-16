@@ -1,3 +1,5 @@
+import { textToMonolineSvg } from '../design/textToSvg';
+
 export type GenerationId = 1 | 2 | 3;
 export type FitName = 'tight' | 'standard' | 'loose' | 'custom';
 export type CoverMode = 'none' | 'internal' | 'external' | 'walled' | 'rear';
@@ -374,13 +376,16 @@ export const MATERIAL_PRESETS: { name: string; hex: string; finish: ChannelFinis
   { name: 'Transparent-like', hex: '#D5DDE2', finish: 'clear', material: 'petg' },
 ];
 
-export const SAMPLE_SVG = `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="170mm" height="70mm" viewBox="0 0 170 70">
-  <path fill="none" stroke="#111" stroke-width="0.4" d="M14 56 L14 14 L46 56 L46 14"/>
-  <path fill="none" stroke="#111" stroke-width="0.4" d="M62 46 C62 18 100 18 100 42 C100 60 74 60 74 40"/>
-  <path fill="none" stroke="#111" stroke-width="0.4" d="M116 14 L116 56 L156 56"/>
-</svg>
-`;
+/** Default demo copy for neon / letters / workshop samples. */
+export const SAMPLE_SIGN_TEXT = 'VIYOLED';
+
+/** Built-in monoline sample — always spells SAMPLE_SIGN_TEXT. */
+export const SAMPLE_SVG = textToMonolineSvg(SAMPLE_SIGN_TEXT, {
+  sizeMm: 48,
+  style: 'block',
+  letterSpacing: 0.08,
+  gapMm: 4,
+});
 
 export function defaultGen1(): Gen1Params {
   return {

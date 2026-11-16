@@ -609,7 +609,7 @@ const en = {
   assemblyNote: 'Toggle layers and explode to inspect the stack. The channel/cover export is the Manifold solid; NeonFlex / LED / diffuser inserts are visual sweeps sized to the cavity (not separate STL parts).',
 
   untitled: 'Untitled sign',
-  sampleName: 'Sample monoline.svg',
+  sampleName: 'VIYOLED monoline.svg',
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -1223,7 +1223,7 @@ const tr: Record<MessageKey, string> = {
   assemblyNote: 'Katmanları ve patlatmayı kullanarak yığını inceleyin. Kanal/kapak dışa aktarımı Manifold katıdır; NeonFlex / LED / difüzör ekleri boşluğa göre boyutlandırılmış görsel süpürmelerdir (ayrı STL parçası değildir).',
 
   untitled: 'İsimsiz tabela',
-  sampleName: 'Örnek monoline.svg',
+  sampleName: 'VIYOLED monoline.svg',
 };
 
 const catalogs: Record<Locale, Record<MessageKey, string>> = { en, tr };

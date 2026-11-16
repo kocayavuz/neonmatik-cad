@@ -6,10 +6,10 @@ import { download, meshTo3mf, meshToStl, toOrigin } from '../geometry/export/fil
 import {
   COVER_FITS,
   LIGHTING_STYLES,
-  SAMPLE_LETTERS_SVG,
   type CoverFitId,
   type LightingId,
 } from '../geometry/letters/buildLetters';
+import { SAMPLE_SIGN_TEXT } from '../types/project';
 import {
   LetraDropZone,
   LetraEditorShell,
@@ -224,8 +224,15 @@ export function LettersPage() {
                     {tr ? 'Draw’ı aç' : 'Open Draw'}
                   </a>
                 </div>
-                <button type="button" onClick={() => state.loadSvg(SAMPLE_LETTERS_SVG)}>
-                  {tr ? 'Örnek harf' : 'Sample letters'}
+                <button
+                  type="button"
+                  onClick={() => {
+                    state.set({ text: SAMPLE_SIGN_TEXT, sourceMode: 'text' }, 'draft');
+                    setSourceTab('text');
+                    void state.applyText();
+                  }}
+                >
+                  {tr ? `Örnek: ${SAMPLE_SIGN_TEXT}` : `Sample: ${SAMPLE_SIGN_TEXT}`}
                 </button>
               </>
             ) : (
@@ -254,7 +261,7 @@ export function LettersPage() {
                       letterSpacing: `${state.letterSpacing}em`,
                     }}
                   >
-                    {state.text.trim() || 'LETRA'}
+                    {state.text.trim() || SAMPLE_SIGN_TEXT}
                   </div>
                   <div className="letra-text-preview-dims">
                     <span>W {previewW.toFixed(1)} mm</span>
@@ -387,8 +394,18 @@ export function LettersPage() {
               min={12}
               max={120}
               step={0.5}
+              tip={
+                tr
+                  ? 'Sabit oran: taban duvarı %60 · kapak duvarı %40 (ön/arka fark etmez)'
+                  : 'Fixed split: tray walls 60% · cover walls 40% (front or back)'
+              }
               onChange={(depthMm, phase) => state.set({ depthMm }, phase)}
             />
+            <p className="note">
+              {tr ? 'Taban' : 'Tray'} {(state.depthMm * 0.6).toFixed(1)} mm (60%)
+              {' · '}
+              {tr ? 'Kapak' : 'Cover'} {(state.depthMm * 0.4).toFixed(1)} mm (40%)
+            </p>
             <SliderField
               label={tr ? 'Duvar' : 'Wall'}
               value={state.wallMm}
@@ -417,14 +434,6 @@ export function LettersPage() {
                   : 'Thin mid plate — makes deep LED mounting practical'
               }
               onChange={(ledPlateMm, phase) => state.set({ ledPlateMm }, phase)}
-            />
-            <SliderField
-              label={tr ? 'Çentik / dudak' : 'Lip / seat'}
-              value={state.lipMm}
-              min={0.8}
-              max={6}
-              step={0.1}
-              onChange={(lipMm, phase) => state.set({ lipMm }, phase)}
             />
             <SliderField
               label={tr ? 'Fit payı' : 'Fit clearance'}
