@@ -6,6 +6,7 @@ import {
   type SurfaceMode,
 } from '../../types/project';
 import { useT } from '../../i18n/useT';
+import { deleteGlobalPreset, type GlobalPreset } from '../../state/globalPresets';
 import { useProject } from '../../state/store';
 
 type MenuId = 'file' | 'edit' | 'tools' | 'view' | null;
@@ -89,10 +90,16 @@ export function AppMenuBar({
   leftCollapsed,
   onToggleLeft,
   onSavePreset,
+  presets,
+  onLoadPreset,
+  onPresetsChanged,
 }: {
   leftCollapsed: boolean;
   onToggleLeft: () => void;
   onSavePreset: () => void;
+  presets: GlobalPreset[];
+  onLoadPreset: (preset: GlobalPreset) => void;
+  onPresetsChanged: () => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState<MenuId>(null);
@@ -180,7 +187,38 @@ export function AppMenuBar({
           }
         />
         <Sep />
-        <Item label={t('menuSavePreset')} onClick={() => run(onSavePreset)} />
+        <Item label={t('menuSavePreset')} tip={t('menuSavePresetTip')} onClick={() => run(onSavePreset)} />
+        {presets.length === 0 ? (
+          <Item label={t('presetNone')} disabled onClick={() => undefined} />
+        ) : (
+          presets.map((preset) => (
+            <div key={preset.name} className="app-menu-preset-row">
+              <button
+                type="button"
+                role="menuitem"
+                className="app-menu-preset-load"
+                title={t('menuLoadPresetTip')}
+                onClick={() => run(() => onLoadPreset(preset))}
+              >
+                {t('loadPreset')}: {preset.name}
+              </button>
+              <button
+                type="button"
+                className="app-menu-preset-del"
+                title={t('deletePreset')}
+                aria-label={`${t('deletePreset')} ${preset.name}`}
+                onClick={() =>
+                  run(() => {
+                    deleteGlobalPreset(preset.name);
+                    onPresetsChanged();
+                  })
+                }
+              >
+                ×
+              </button>
+            </div>
+          ))
+        )}
       </Menu>
 
       <Menu id="edit" label={t('menuEdit')} open={open === 'edit'} activeOpen={anyMenuOpen} onOpen={setOpen}>

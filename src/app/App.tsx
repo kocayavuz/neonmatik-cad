@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AppMenuBar } from '../components/chrome/AppMenuBar';
 import { ContextToolBar } from '../components/chrome/ContextToolBar';
 import { LeftPanel } from '../components/panels/LeftPanel';
@@ -7,10 +7,10 @@ import { Viewport } from '../components/viewport/Viewport';
 import { useModel } from '../hooks/useModel';
 import { useT } from '../i18n/useT';
 import { ProductShell } from '../shell/ProductShell';
+import { applyGlobalPreset, readGlobalPresets, saveGlobalPreset, type GlobalPreset } from '../state/globalPresets';
 import { useProject, type AppStage } from '../state/store';
 
 const STAGES: AppStage[] = ['design', 'build', 'manufacture'];
-const PRESETS_KEY = 'neonmatik-generator-presets';
 const LEFT_COLLAPSE_KEY = 'neonmatik-left-collapsed';
 
 export function App() {
@@ -66,24 +66,18 @@ export function App() {
   const bad = result?.validation.some((item) => !item.watertight);
   const bomM = neonMm / 1000;
 
+  const [presetTick, setPresetTick] = useState(0);
+  const globalPresets = useMemo(() => readGlobalPresets(), [presetTick]);
+
   const savePreset = () => {
-    const label = window.prompt(locale === 'tr' ? 'Preset adı' : 'Preset name', name || 'Preset');
-    if (!label) return;
-    const snap = {
-      name: label,
-      generation: useProject.getState().generation,
-      gen1: useProject.getState().gen1,
-      gen2: useProject.getState().gen2,
-      pathOptions: useProject.getState().pathOptions,
-      manufacturing: useProject.getState().manufacturing,
-    };
-    try {
-      const prev = JSON.parse(localStorage.getItem(PRESETS_KEY) || '[]') as unknown[];
-      const next = [...prev.filter((p: any) => p?.name !== label), snap];
-      localStorage.setItem(PRESETS_KEY, JSON.stringify(next));
-    } catch {
-      /* ignore */
-    }
+    const label = window.prompt(t('presetPrompt'), name || t('presetFallback'));
+    if (!label?.trim()) return;
+    if (saveGlobalPreset(label)) setPresetTick((n) => n + 1);
+  };
+
+  const loadPreset = (preset: GlobalPreset) => {
+    applyGlobalPreset(preset);
+    setPresetTick((n) => n + 1);
   };
 
   return (
@@ -119,6 +113,9 @@ export function App() {
               leftCollapsed={leftCollapsed}
               onToggleLeft={() => setLeftCollapsed((v) => !v)}
               onSavePreset={savePreset}
+              presets={globalPresets}
+              onLoadPreset={loadPreset}
+              onPresetsChanged={() => setPresetTick((n) => n + 1)}
             />
           </div>
 

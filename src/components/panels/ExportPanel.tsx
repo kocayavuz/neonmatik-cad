@@ -1,6 +1,13 @@
+import { useMemo, useState } from 'react';
 import { NeonColors } from '../controls/NeonColors';
 import { Check, NumberField, Section, Select } from '../controls/Fields';
 import { useT } from '../../i18n/useT';
+import {
+  applyGlobalPreset,
+  deleteGlobalPreset,
+  readGlobalPresets,
+  saveGlobalPreset,
+} from '../../state/globalPresets';
 import { activePrinter, toProject, useProject } from '../../state/store';
 import { MATERIAL_PRESETS, type Appearance } from '../../types/project';
 import { combineStl, download, meshTo3mf, meshToStl, mountsToSvg, outlineToSvg, toOrigin } from '../../geometry/export/files';
@@ -23,6 +30,8 @@ const LAYER_KEYS: Record<keyof Appearance['show'], MessageKey> = {
 export function ExportPanel() {
   const t = useT();
   const state = useProject();
+  const [presetTick, setPresetTick] = useState(0);
+  const globalPresets = useMemo(() => readGlobalPresets(), [presetTick]);
   const result = state.result;
   const material = result?.material;
   const nominal = result?.nominal;
@@ -227,27 +236,45 @@ export function ExportPanel() {
             onChange={(event) => state.patch({ name: event.target.value || 'Sign' })}
           />
         </label>
+        <p className="note">{t('menuSavePresetTip')}</p>
         <div className="row">
           <button
             type="button"
             onClick={() => {
               const name = window.prompt(t('savePreset'), state.name) || '';
-              if (name.trim()) state.savePreset(name.trim());
+              if (name.trim() && saveGlobalPreset(name.trim())) setPresetTick((n) => n + 1);
             }}
           >
             {t('savePreset')}
           </button>
         </div>
-        {state.presets.map((preset) => (
-          <div key={preset.id} className="row">
-            <button type="button" onClick={() => state.loadPreset(preset.id)}>
-              {t('loadPreset')}: {preset.name}
-            </button>
-            <button type="button" onClick={() => state.deletePreset(preset.id)}>
-              {t('deletePreset')}
-            </button>
-          </div>
-        ))}
+        {globalPresets.length === 0 ? (
+          <p className="note">{t('presetNone')}</p>
+        ) : (
+          globalPresets.map((preset) => (
+            <div key={preset.name} className="row">
+              <button
+                type="button"
+                title={t('menuLoadPresetTip')}
+                onClick={() => {
+                  applyGlobalPreset(preset);
+                  setPresetTick((n) => n + 1);
+                }}
+              >
+                {t('loadPreset')}: {preset.name}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteGlobalPreset(preset.name);
+                  setPresetTick((n) => n + 1);
+                }}
+              >
+                {t('deletePreset')}
+              </button>
+            </div>
+          ))
+        )}
       </Section>
 
       {costs && (
