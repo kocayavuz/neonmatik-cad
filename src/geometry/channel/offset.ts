@@ -1,5 +1,18 @@
 import ClipperLib from 'clipper-lib';
-import { add2, cross2, dist2, dot2, ensureWinding, mul2, norm2, right2, sub2, type Vec2 } from '../math';
+import {
+  add2,
+  cross2,
+  dist2,
+  dot2,
+  ensureWinding,
+  mul2,
+  norm2,
+  pointInPoly,
+  polygonArea,
+  right2,
+  sub2,
+  type Vec2,
+} from '../math';
 
 const SCALE = 1000;
 
@@ -145,39 +158,84 @@ export function polygonOrientation(points: Vec2[]): number {
 }
 
 /**
+ * True when `inner` lies inside `outer` (edge midpoints), not centroid-in-poly.
+ * Centroid fails for O/A/B: the outer ring's center sits in the counter hole.
+ */
+function ringContainedIn(inner: Vec2[], outer: Vec2[]): boolean {
+  const n = inner.length;
+  if (n < 3 || outer.length < 3) return false;
+  const step = Math.max(1, Math.floor(n / 12));
+  let hits = 0;
+  let total = 0;
+  for (let i = 0; i < n; i += step) {
+    const a = inner[i]!;
+    const b = inner[(i + 1) % n]!;
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    total += 1;
+    if (pointInPoly(mid, outer)) hits += 1;
+  }
+  return total > 0 && hits === total;
+}
+
+/**
+ * Nest-aware winding for filled glyphs / SVGs with holes:
+ * even depth (outer, island) → CCW (+area); odd depth (hole) → CW (−area).
+ * Required so ClipperOffset and Manifold NonZero keep counters as holes.
+ */
+export function normalizeFilledContours(polys: Vec2[][]): Vec2[][] {
+  const cleaned = polys
+    .map((poly) => cleanupPolyline(poly, true, 0.02))
+    .filter((poly) => poly.length >= 3 && Math.abs(polygonArea(poly)) > 1e-4);
+  if (cleaned.length <= 1) {
+    return cleaned.map((poly) => ensureWinding(poly, true));
+  }
+  const absArea = cleaned.map((poly) => Math.abs(polygonArea(poly)));
+  return cleaned.map((poly, index) => {
+    let depth = 0;
+    for (let j = 0; j < cleaned.length; j++) {
+      if (j === index || absArea[j]! <= absArea[index]!) continue;
+      if (ringContainedIn(poly, cleaned[j]!)) depth += 1;
+    }
+    // Outer/island = even → CCW; hole = odd → CW.
+    return ensureWinding(poly, depth % 2 === 0);
+  });
+}
+
+/**
  * Inset/outset a closed filled polygon (positive = expand, negative = shrink).
  * Used by 3D letters for wall seats — same Clipper path LetraMaker-class tools use.
  */
 export function offsetClosedPolygon(points: Vec2[], deltaMm: number, join: OffsetJoin = 'round'): Vec2[][] {
-  if (points.length < 3 || Math.abs(deltaMm) < 0.01) return [points.map((p) => ({ ...p }))];
-  const cleaned = cleanupPolyline(points, true, 0.02);
-  if (cleaned.length < 3) return [points.map((p) => ({ ...p }))];
-  const path = cleaned.map((point) => ({ X: Math.round(point.x * SCALE), Y: Math.round(point.y * SCALE) }));
+  return offsetClosedPolygons([points], deltaMm, join);
+}
+
+/**
+ * Compound inset/outset for outer rings + holes together.
+ * Offsetting rings one-by-one shrinks holes the wrong way; Clipper must see the whole subject.
+ */
+export function offsetClosedPolygons(polys: Vec2[][], deltaMm: number, join: OffsetJoin = 'round'): Vec2[][] {
+  const normalized = normalizeFilledContours(polys);
+  if (!normalized.length) return [];
+  if (Math.abs(deltaMm) < 0.01) return normalized.map((poly) => poly.map((pt) => ({ ...pt })));
+
   const arcTol = (join === 'round' ? 0.02 : 0.08) * SCALE;
   const miterLimit = join === 'miter' ? 2.5 : 2;
   const offset = new ClipperLib.ClipperOffset(miterLimit, arcTol);
   const joinType = join === 'miter' ? ClipperLib.JoinType.jtMiter : ClipperLib.JoinType.jtRound;
-  offset.AddPath(path, joinType, ClipperLib.EndType.etClosedPolygon);
+  for (const poly of normalized) {
+    const path = poly.map((point) => ({ X: Math.round(point.x * SCALE), Y: Math.round(point.y * SCALE) }));
+    if (path.length >= 3) offset.AddPath(path, joinType, ClipperLib.EndType.etClosedPolygon);
+  }
   const solution: { X: number; Y: number }[][] = [];
   offset.Execute(solution, deltaMm * SCALE);
-  return solution
+  const out = solution
     .map((poly) => {
       const pts = poly.map((point) => ({ x: point.X / SCALE, y: point.Y / SCALE }));
       return join === 'round' ? cleanupPolyline(pts, true, 0.012) : simplifyPolyline(pts, true, 0.04);
     })
-    .filter((poly) => poly.length >= 3);
-}
-
-/** Offset every closed ring; empty results fall back to the source ring. */
-export function offsetClosedPolygons(polys: Vec2[][], deltaMm: number): Vec2[][] {
-  if (Math.abs(deltaMm) < 0.01) return polys.map((p) => p.map((pt) => ({ ...pt })));
-  const out: Vec2[][] = [];
-  for (const poly of polys) {
-    const next = offsetClosedPolygon(poly, deltaMm);
-    if (next.length) out.push(...next);
-    else out.push(poly.map((pt) => ({ ...pt })));
-  }
-  return out;
+    .filter((poly) => poly.length >= 3 && Math.abs(polygonArea(poly)) > 1e-4);
+  // Re-normalize so Manifold / next offsets keep hole orientation.
+  return normalizeFilledContours(out.length ? out : normalized);
 }
 
 export function segmentsCross(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {

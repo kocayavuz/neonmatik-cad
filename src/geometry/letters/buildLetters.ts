@@ -1,8 +1,8 @@
-import { offsetClosedPolygons } from '../channel/offset';
+import { normalizeFilledContours, offsetClosedPolygons } from '../channel/offset';
 import { parseSvg } from '../svg/parseSvg';
 import { getManifold, type ManifoldApi, type ManifoldSolid } from '../manifold/runtime';
 import type { MeshData, Vec2 } from '../math';
-import { meshBounds } from '../math';
+import { meshBounds, pointInPoly, polygonArea } from '../math';
 
 /** How the front cover seats on the tray. */
 export type CoverFitId = 'outer' | 'inner';
@@ -137,20 +137,48 @@ function rings(polys: Vec2[][]): [number, number][][] {
   return polys.filter((p) => p.length >= 3).map((poly) => poly.map((pt) => [pt.x, pt.y] as [number, number]));
 }
 
-function extrude(api: ManifoldApi, polys: Vec2[][], height: number): ManifoldSolid | null {
+function extrude(api: ManifoldApi, polys: Vec2[][], height: number, fillRule: 'NonZero' | 'EvenOdd' = 'NonZero'): ManifoldSolid | null {
   if (height <= 0.05 || !polys.length) return null;
-  const section = new api.CrossSection(rings(polys), 'EvenOdd');
+  const section = new api.CrossSection(rings(polys), fillRule);
   if (section.isEmpty() || Math.abs(section.area()) < 0.05) return null;
   return section.extrude(height);
 }
 
+/**
+ * Extrude a filled subject that may contain holes.
+ * Never union each ring as its own solid — that would fill counters (O/A/B holes).
+ */
 function extrudeUnion(api: ManifoldApi, polys: Vec2[][], height: number): ManifoldSolid | null {
   if (!polys.length) return null;
-  const joined = extrude(api, polys, height);
+  const normalized = normalizeFilledContours(polys);
+  // NonZero + nest windings is the font/SVG hole path; EvenOdd as fallback for messy imports.
+  const joined = extrude(api, normalized, height, 'NonZero') ?? extrude(api, normalized, height, 'EvenOdd');
   if (joined) return joined;
+
+  // Last resort: each outer with nested holes as one CrossSection, then union solids.
+  const areas = normalized.map((poly) => ({ poly, area: Math.abs(polygonArea(poly)) }));
+  const ordered = [...areas].sort((a, b) => b.area - a.area);
+  const used = new Set<Vec2[]>();
   let body: ManifoldSolid | null = null;
-  for (const poly of polys) {
-    const part = extrude(api, [poly], height);
+  for (const outer of ordered) {
+    if (used.has(outer.poly)) continue;
+    const group = [outer.poly];
+    used.add(outer.poly);
+    for (const other of ordered) {
+      if (used.has(other.poly) || other.area >= outer.area) continue;
+      let sx = 0;
+      let sy = 0;
+      for (const p of other.poly) {
+        sx += p.x;
+        sy += p.y;
+      }
+      const pt = { x: sx / other.poly.length, y: sy / other.poly.length };
+      if (!pointInPoly(pt, outer.poly)) continue;
+      group.push(other.poly);
+      used.add(other.poly);
+    }
+    const part =
+      extrude(api, normalizeFilledContours(group), height, 'NonZero') ?? extrude(api, group, height, 'EvenOdd');
     if (!part) continue;
     body = body ? body.add(part) : part;
   }
@@ -377,34 +405,53 @@ export async function buildLetters(params: LettersParams): Promise<LettersResult
     warnings.push('No filled SVG — showing sample letter.');
   }
 
+  // parseSvg already flips SVG Y-down → CAD Y-up. Do not flip again (that mirrored signs upside-down).
+  polys = normalizeFilledContours(polys);
   const b0 = boundsOf(polys);
   const scale = params.targetWidthMm > 0 ? params.targetWidthMm / b0.w : 1;
   polys = scalePolys(polys, scale, scale);
-  // SVG Y grows down — flip so glyphs read upright in the 3D viewport (front = +Z).
-  {
-    const bf = boundsOf(polys);
-    polys = polys.map((poly) => poly.map((p) => ({ x: p.x, y: bf.maxY - (p.y - bf.minY) })));
-  }
   const b = boundsOf(polys);
   polys = polys.map((poly) => poly.map((p) => ({ x: p.x - b.minX, y: p.y - b.minY })));
+  polys = normalizeFilledContours(polys);
   const bb = boundsOf(polys);
 
-  const depth = Math.max(8, params.depthMm);
-  const wall = Math.max(0.8, params.wallMm);
+  // FDM print/assembly floors — thin walls and tight fits fail on real printers.
+  const PRINT_WALL_MIN = 1.2;
+  const PRINT_FACE_MIN = 1.2;
+  const PRINT_LIP_MIN = 1.6;
+  const PRINT_BOTTOM_MIN = 1.2;
+  const PRINT_FIT_MIN = 0.15;
+  const PRINT_FIT_MAX = 0.45;
+
+  const depth = Math.max(12, params.depthMm);
+  const wall = Math.max(PRINT_WALL_MIN, params.wallMm);
+  if (params.wallMm < PRINT_WALL_MIN) {
+    warnings.push(`Wall raised to ${PRINT_WALL_MIN} mm for printable perimeter strength.`);
+  }
   // Fixed split: tray walls 60% · cover walls 40% (front or back cover).
   const trayH = Math.round(depth * 0.6 * 100) / 100;
   const coverH = Math.round(depth * 0.4 * 100) / 100;
-  const faceMm = Math.min(Math.max(0.6, params.faceMm || 2), Math.max(0.8, coverH * 0.35));
-  const ledPlateMm = Math.max(0.6, params.ledPlateMm || 1.2);
-  const fit = Math.max(0, params.fitClearanceMm || 0.2);
-  // Cover seat / skirt follows the 40% cover budget (lipMm is a soft override clamp).
+  const faceMm = Math.min(
+    Math.max(PRINT_FACE_MIN, params.faceMm || 2),
+    Math.max(PRINT_FACE_MIN, coverH * 0.4),
+  );
+  const ledPlateMm = Math.max(PRINT_FACE_MIN, params.ledPlateMm || 1.2);
+  const fitRaw = params.fitClearanceMm ?? 0.25;
+  const fit = Math.min(PRINT_FIT_MAX, Math.max(PRINT_FIT_MIN, fitRaw));
+  if (fit !== fitRaw) {
+    warnings.push(`Fit clearance clamped to ${fit.toFixed(2)} mm for assemblable FDM joins.`);
+  }
+  // Cover seat / skirt — must engage tray deep enough to register without glue jigs.
   const lip = Math.min(
     coverH,
-    Math.max(0.8, params.lipMm > 0 ? Math.min(params.lipMm, coverH) : coverH - faceMm),
+    Math.max(
+      PRINT_LIP_MIN,
+      params.lipMm > 0 ? Math.min(params.lipMm, coverH) : Math.max(PRINT_LIP_MIN, coverH - faceMm),
+    ),
   );
   const ledHole = Math.max(0.8, params.ledHoleMm || 3);
   const ledPitch = Math.max(4, params.ledPitchMm || 12);
-  const bottom = Math.max(0.8, Math.min(wall, trayH * 0.2));
+  const bottom = Math.max(PRINT_BOTTOM_MIN, Math.min(wall, trayH * 0.22));
 
   if (ledPlateMm + bottom + 1 > trayH) {
     warnings.push(
@@ -412,6 +459,9 @@ export async function buildLetters(params: LettersParams): Promise<LettersResult
     );
   }
   warnings.push(`Depth split 60/40 — tray ${trayH.toFixed(1)} mm · cover ${coverH.toFixed(1)} mm.`);
+  warnings.push(
+    `Print joins: wall ${wall.toFixed(1)} · lip ${lip.toFixed(1)} · fit ${fit.toFixed(2)} mm — print tray flat on back, cover flat on face.`,
+  );
 
   const tray = buildTray(api, polys, trayH, wall, bottom, lip, coverFit);
   if (!tray) throw new Error('Could not build back tray.');
