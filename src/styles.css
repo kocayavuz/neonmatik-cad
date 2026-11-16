@@ -3007,6 +3007,28 @@ a.button-link:hover {
     radial-gradient(ellipse at 50% 0%, #1a2030 0%, transparent 55%),
     linear-gradient(#12151c, #0b0d12);
 }
+.letra-view-toggle {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: #1a1f29;
+  border: 1px solid var(--letra-line);
+  gap: 0;
+}
+.letra-view-toggle button {
+  border: 0;
+  background: transparent;
+  color: var(--letra-muted);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.letra-view-toggle button.on {
+  background: var(--letra-blue);
+  color: #fff;
+}
 .letra-stage-bar {
   display: flex;
   flex-wrap: wrap;

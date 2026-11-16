@@ -9,6 +9,7 @@ import {
   type CoverFitId,
   type LightingId,
 } from '../geometry/letters/buildLetters';
+import { packPartsOnBed } from '../geometry/letters/packOnBed';
 import { LED_PRESETS, MATERIAL_PRESETS, SAMPLE_SIGN_TEXT } from '../types/project';
 import {
   LetraDropZone,
@@ -112,16 +113,17 @@ export function LettersPage() {
   };
 
   const look = state.look;
+  const slicer = look.viewMode === 'slicer';
   const viewParts = useMemo(() => {
     const parts = state.result?.parts ?? [];
     const frontLit = state.lighting === 'front';
-    const gap = look.exploded ? look.explodeGap : 0;
+    const gap = !slicer && look.exploded ? look.explodeGap : 0;
     return parts.map((p) => {
       const hidden = !!state.hiddenRoles[p.role];
       const color =
         p.role === 'led' ? LED_PLATE_COLOR : p.role === 'face' ? look.faceColor : p.role === 'back' ? look.backColor : p.color;
-      const glowFace = look.ledOn && frontLit && p.role === 'face';
-      const glowBack = look.ledOn && !frontLit && (p.role === 'back' || p.role === 'led');
+      const glowFace = !slicer && look.ledOn && frontLit && p.role === 'face';
+      const glowBack = !slicer && look.ledOn && !frontLit && (p.role === 'back' || p.role === 'led');
       const offsetZ =
         p.role === 'face' ? gap * 2 : p.role === 'led' ? gap : 0;
       return {
@@ -134,7 +136,30 @@ export function LettersPage() {
         offsetZ,
       };
     });
-  }, [state.result, state.hiddenRoles, state.lighting, look]);
+  }, [state.result, state.hiddenRoles, state.lighting, look, slicer]);
+
+  const bedPack = useMemo(() => {
+    if (!slicer) return null;
+    return packPartsOnBed(
+      viewParts.map((p) => ({ id: p.id, mesh: p.mesh, color: p.color, visible: p.visible })),
+      { x: look.bedX, y: look.bedY, z: look.bedZ },
+      look.bedGap,
+    );
+  }, [slicer, viewParts, look.bedX, look.bedY, look.bedZ, look.bedGap]);
+
+  const stageParts = useMemo(() => {
+    if (!bedPack) return viewParts;
+    return bedPack.parts.map((p) => ({
+      id: p.id,
+      mesh: p.mesh,
+      color: p.color,
+      visible: p.visible,
+      position: p.position,
+      offsetZ: 0,
+      emissive: '#000000',
+      emissiveIntensity: 0,
+    }));
+  }, [bedPack, viewParts]);
 
   return (
     <LetraEditorShell
@@ -180,12 +205,14 @@ export function LettersPage() {
           </button>
           <button
             type="button"
-            disabled
-            title={tr ? 'Delik (yakında)' : 'Hole (soon)'}
+            className={slicer ? 'on' : ''}
+            title={tr ? 'Slicer tabla önizleme' : 'Slicer bed preview'}
+            aria-pressed={slicer}
+            onClick={() => state.setLook({ viewMode: slicer ? 'assembly' : 'slicer' })}
           >
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7">
-              <circle cx="12" cy="12" r="3.2" />
-              <path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
+              <rect x="3" y="5" width="18" height="14" rx="1.5" />
+              <path d="M3 15h18M8 5v10M14 5v10" />
             </svg>
           </button>
         </>
@@ -197,35 +224,81 @@ export function LettersPage() {
       }
       stageBar={
         <>
+          <div className="letra-view-toggle" role="radiogroup" aria-label={tr ? 'Görünüm' : 'View'}>
+            <button
+              type="button"
+              className={!slicer ? 'on' : ''}
+              aria-pressed={!slicer}
+              onClick={() => state.setLook({ viewMode: 'assembly' })}
+            >
+              {tr ? 'Montaj' : 'Assembly'}
+            </button>
+            <button
+              type="button"
+              className={slicer ? 'on' : ''}
+              aria-pressed={slicer}
+              onClick={() => state.setLook({ viewMode: 'slicer' })}
+            >
+              {tr ? 'Slicer' : 'Slicer'}
+            </button>
+          </div>
           <span className="note">
             {state.status === 'building'
               ? tr
                 ? 'Oluşturuluyor…'
                 : 'Building…'
-              : state.result
-                ? `${state.result.size.x.toFixed(0)}×${state.result.size.y.toFixed(0)}×${state.result.size.z.toFixed(0)} mm`
-                : '—'}
+              : slicer && bedPack
+                ? `${look.bedX.toFixed(0)}×${look.bedY.toFixed(0)}×${look.bedZ.toFixed(0)} mm · ${
+                    bedPack.fits
+                      ? tr
+                        ? 'sığdı'
+                        : 'fits'
+                      : tr
+                        ? 'taştı'
+                        : 'overflow'
+                  }`
+                : state.result
+                  ? `${state.result.size.x.toFixed(0)}×${state.result.size.y.toFixed(0)}×${state.result.size.z.toFixed(0)} mm`
+                  : '—'}
           </span>
-          <button
-            type="button"
-            className={`letra-led-toggle ${look.ledOn ? 'on' : ''}`}
-            aria-pressed={look.ledOn}
-            title={look.ledOn ? (tr ? 'LED kapat' : 'Turn LED off') : tr ? 'LED aç' : 'Turn LED on'}
-            onClick={() => state.setLook({ ledOn: !look.ledOn })}
-          >
-            <span className="letra-led-dot" aria-hidden />
-            LED
-          </button>
+          {!slicer && (
+            <button
+              type="button"
+              className={`letra-led-toggle ${look.ledOn ? 'on' : ''}`}
+              aria-pressed={look.ledOn}
+              title={look.ledOn ? (tr ? 'LED kapat' : 'Turn LED off') : tr ? 'LED aç' : 'Turn LED on'}
+              onClick={() => state.setLook({ ledOn: !look.ledOn })}
+            >
+              <span className="letra-led-dot" aria-hidden />
+              LED
+            </button>
+          )}
+          {slicer && bedPack && !bedPack.fits ? (
+            <span className="warn">
+              {tr ? 'Parçalar tablaya sığmıyor — boyutu büyütün' : 'Parts overflow the bed — increase size'}
+            </span>
+          ) : null}
           {state.error && <span className="warn">{state.error}</span>}
         </>
       }
       stage={
         state.result ? (
           <SimpleMeshView
-            lit={look.ledOn}
+            lit={!slicer && look.ledOn}
             lightColor={look.ledColor}
             brightness={look.brightness}
-            parts={viewParts}
+            parts={stageParts}
+            mode={slicer ? 'slicer' : 'assembly'}
+            bed={
+              slicer
+                ? {
+                    x: look.bedX,
+                    y: look.bedY,
+                    z: look.bedZ,
+                    overflow: bedPack ? !bedPack.fits : false,
+                  }
+                : null
+            }
           />
         ) : (
           <div className="letra-empty-stage">
@@ -522,6 +595,52 @@ export function LettersPage() {
               step={0.5}
               onChange={(ledPitchMm, phase) => state.set({ ledPitchMm }, phase)}
             />
+            <h2>{tr ? 'Yazıcı tablası' : 'Print bed'}</h2>
+            <p className="note">
+              {tr
+                ? 'Slicer önizlemesi — yazıcı modeli yok; sadece tabla boyutu. Parçalar düz basılacak gibi yan yana dizilir.'
+                : 'Slicer preview — no printer assets; bed size only. Parts are laid flat side-by-side as for print.'}
+            </p>
+            <SliderField
+              label={tr ? 'Tabla X' : 'Bed X'}
+              value={look.bedX}
+              min={80}
+              max={600}
+              step={1}
+              onChange={(bedX) => state.setLook({ bedX })}
+            />
+            <SliderField
+              label={tr ? 'Tabla Y' : 'Bed Y'}
+              value={look.bedY}
+              min={80}
+              max={600}
+              step={1}
+              onChange={(bedY) => state.setLook({ bedY })}
+            />
+            <SliderField
+              label={tr ? 'Tabla Z (hacim)' : 'Bed Z (volume)'}
+              value={look.bedZ}
+              min={40}
+              max={600}
+              step={1}
+              tip={tr ? 'Baskı yüksekliği sınırı (hayalet kutu)' : 'Build height limit (ghost box)'}
+              onChange={(bedZ) => state.setLook({ bedZ })}
+            />
+            <SliderField
+              label={tr ? 'Parça aralığı' : 'Part gap'}
+              value={look.bedGap}
+              min={2}
+              max={30}
+              step={1}
+              onChange={(bedGap) => state.setLook({ bedGap })}
+            />
+            <button
+              type="button"
+              className="letra-cta secondary"
+              onClick={() => state.setLook({ viewMode: 'slicer' })}
+            >
+              {tr ? 'Slicer görünümüne geç' : 'Open slicer view'}
+            </button>
           </>
         ),
         layers: (

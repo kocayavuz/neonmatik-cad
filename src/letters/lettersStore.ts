@@ -26,6 +26,14 @@ export type LettersLook = {
   exploded: boolean;
   /** Gap between parts when exploded (mm). */
   explodeGap: number;
+  /** Assembled sign vs slicer plate packing. */
+  viewMode: 'assembly' | 'slicer';
+  /** Print bed size (mm) — editable, no printer preset assets. */
+  bedX: number;
+  bedY: number;
+  bedZ: number;
+  /** Gap between packed parts on the plate (mm). */
+  bedGap: number;
 };
 
 export const LED_PLATE_COLOR = '#FFFFFF';
@@ -77,6 +85,37 @@ const defaults: LettersParams = {
   targetWidthMm: 200,
 };
 
+const BED_KEY = 'neonmatik-letters-bed';
+
+function readSavedBed(): Pick<LettersLook, 'bedX' | 'bedY' | 'bedZ' | 'bedGap'> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BED_KEY) || '{}') as Record<string, unknown>;
+    const num = (v: unknown, fallback: number) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0 ? n : fallback;
+    };
+    return {
+      bedX: num(raw.bedX, 220),
+      bedY: num(raw.bedY, 220),
+      bedZ: num(raw.bedZ, 250),
+      bedGap: num(raw.bedGap, 8),
+    };
+  } catch {
+    return { bedX: 220, bedY: 220, bedZ: 250, bedGap: 8 };
+  }
+}
+
+function persistBed(look: LettersLook) {
+  try {
+    localStorage.setItem(
+      BED_KEY,
+      JSON.stringify({ bedX: look.bedX, bedY: look.bedY, bedZ: look.bedZ, bedGap: look.bedGap }),
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
 let seq = 0;
 let rebuildTimer: ReturnType<typeof setTimeout> | null = null;
 let textTimer: ReturnType<typeof setTimeout> | null = null;
@@ -97,6 +136,8 @@ export const useLetters = create<LettersState>((set, get) => ({
     backColor: '#1A1A1A',
     exploded: false,
     explodeGap: 18,
+    viewMode: 'assembly',
+    ...readSavedBed(),
   },
   result: null,
   status: 'idle',
@@ -134,7 +175,18 @@ export const useLetters = create<LettersState>((set, get) => ({
     set((s) => ({ hiddenRoles: { ...s.hiddenRoles, [role]: !s.hiddenRoles[role] } }));
   },
   setLook: (patch) => {
-    set((s) => ({ look: { ...s.look, ...patch } }));
+    set((s) => {
+      const look = { ...s.look, ...patch };
+      if (
+        patch.bedX != null ||
+        patch.bedY != null ||
+        patch.bedZ != null ||
+        patch.bedGap != null
+      ) {
+        persistBed(look);
+      }
+      return { look };
+    });
   },
   setPartColor: (role, hex) => {
     if (role === 'face') set((s) => ({ look: { ...s.look, faceColor: hex } }));
