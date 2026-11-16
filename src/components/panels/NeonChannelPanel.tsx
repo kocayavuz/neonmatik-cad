@@ -41,9 +41,9 @@ export function NeonChannelPanel() {
   const endCap = (generation === 2 ? gen2.endCap : gen1.endCap) ?? 'round';
   const wallProfile = (generation === 2 ? gen2.wallProfile : gen1.wallProfile) ?? 'straight';
 
-  const setCavityWidth = (width: number) => {
-    if (generation === 2) patchGen2({ channelWidth: width, internalMode: 'manual' });
-    else patchGen1({ internalChannelWidth: width, internalMode: 'manual' });
+  const setCavityWidth = (width: number, phase?: 'draft' | 'commit') => {
+    if (generation === 2) patchGen2({ channelWidth: width, internalMode: 'manual' }, phase);
+    else patchGen1({ internalChannelWidth: width, internalMode: 'manual' }, phase);
   };
 
   return (
@@ -67,15 +67,52 @@ export function NeonChannelPanel() {
           max={40}
           step={0.1}
           tip={t('channelDepthTip')}
-          onChange={(channelDepth) => (generation === 2 ? patchGen2({ channelDepth }) : patchGen1({ channelDepth }))}
+          onChange={(channelDepth, phase) =>
+            generation === 2 ? patchGen2({ channelDepth }, phase) : patchGen1({ channelDepth }, phase)
+          }
         />
         <p className="note">
           {t('outerHeightNote', { height: (baseHeight + floor + depth).toFixed(1) })}
         </p>
-        <SliderField label={t('wallThickness')} value={wall} min={0.6} max={5} step={0.1} tip={t('wallThicknessTip')} onChange={(wallThickness) => (generation === 2 ? patchGen2({ wallThickness }) : patchGen1({ wallThickness }))} />
-        <SliderField label={t('bottomThickness')} value={floor} min={0.4} max={5} step={0.1} onChange={(bottomThickness) => (generation === 2 ? patchGen2({ bottomThickness }) : patchGen1({ bottomThickness }))} />
-        <SliderField label={t('smoothInnerCorners')} value={pathOptions.cornerRadius} min={0} max={8} step={0.1} tip={t('cornerRadiusTip')} onChange={(cornerRadius) => patchPath({ cornerRadius })} />
-        <SliderField label={t('minimumBend')} value={pathOptions.minBendRadius} min={0} max={40} step={0.5} tip={t('minimumBendTip')} onChange={(minBendRadius) => patchPath({ minBendRadius })} />
+        <SliderField
+          label={t('wallThickness')}
+          value={wall}
+          min={0.6}
+          max={5}
+          step={0.1}
+          tip={t('wallThicknessTip')}
+          onChange={(wallThickness, phase) =>
+            generation === 2 ? patchGen2({ wallThickness }, phase) : patchGen1({ wallThickness }, phase)
+          }
+        />
+        <SliderField
+          label={t('bottomThickness')}
+          value={floor}
+          min={0.4}
+          max={5}
+          step={0.1}
+          onChange={(bottomThickness, phase) =>
+            generation === 2 ? patchGen2({ bottomThickness }, phase) : patchGen1({ bottomThickness }, phase)
+          }
+        />
+        <SliderField
+          label={t('smoothInnerCorners')}
+          value={pathOptions.cornerRadius}
+          min={0}
+          max={8}
+          step={0.1}
+          tip={t('cornerRadiusTip')}
+          onChange={(cornerRadius, phase) => patchPath({ cornerRadius }, phase)}
+        />
+        <SliderField
+          label={t('minimumBend')}
+          value={pathOptions.minBendRadius}
+          min={0}
+          max={40}
+          step={0.5}
+          tip={t('minimumBendTip')}
+          onChange={(minBendRadius, phase) => patchPath({ minBendRadius }, phase)}
+        />
         <div className="panel-perfil" aria-label={t('crossSection')}>
           <ProfileSketch compact />
         </div>
@@ -158,8 +195,28 @@ export function NeonChannelPanel() {
 
       <section className="sf-block">
         <h2 className="sf-block-title">{t('base')}</h2>
-        <SliderField label={t('baseMargin')} value={baseMargin} min={0} max={30} step={0.5} tip={t('baseMarginTip')} onChange={(value) => (generation === 2 ? patchGen2({ baseMargin: value }) : patchGen1({ baseMargin: value }))} />
-        <SliderField label={t('baseHeight')} value={baseHeight} min={0} max={12} step={0.5} tip={t('baseHeightTip')} onChange={(value) => (generation === 2 ? patchGen2({ baseHeight: value }) : patchGen1({ baseHeight: value }))} />
+        <SliderField
+          label={t('baseMargin')}
+          value={baseMargin}
+          min={0}
+          max={30}
+          step={0.5}
+          tip={t('baseMarginTip')}
+          onChange={(value, phase) =>
+            generation === 2 ? patchGen2({ baseMargin: value }, phase) : patchGen1({ baseMargin: value }, phase)
+          }
+        />
+        <SliderField
+          label={t('baseHeight')}
+          value={baseHeight}
+          min={0}
+          max={12}
+          step={0.5}
+          tip={t('baseHeightTip')}
+          onChange={(value, phase) =>
+            generation === 2 ? patchGen2({ baseHeight: value }, phase) : patchGen1({ baseHeight: value }, phase)
+          }
+        />
       </section>
 
       <section className="sf-block">
@@ -214,15 +271,60 @@ export function NeonChannelPanel() {
         <h2 className="sf-block-title">{t('neonTube')}</h2>
         {generation === 1 ? (
           <>
-            <SliderField label={t('neonWidth')} value={gen1.neonWidth} min={2} max={16} step={0.1} tip={t('neonWidthTip')} onChange={(neonWidth) => patchGen1({ neonWidth, internalMode: 'auto' })} />
-            <SliderField label={t('neonHeight')} value={gen1.neonHeight} min={2} max={20} step={0.1} tip={t('neonHeightTip')} onChange={(neonHeight) => patchGen1({ neonHeight })} />
+            <SliderField
+              label={t('neonWidth')}
+              value={gen1.neonWidth}
+              min={2}
+              max={16}
+              step={0.1}
+              tip={t('neonWidthTip')}
+              onChange={(neonWidth, phase) => patchGen1({ neonWidth, internalMode: 'auto' }, phase)}
+            />
+            <SliderField
+              label={t('neonHeight')}
+              value={gen1.neonHeight}
+              min={2}
+              max={20}
+              step={0.1}
+              tip={t('neonHeightTip')}
+              onChange={(neonHeight, phase) => patchGen1({ neonHeight }, phase)}
+            />
           </>
         ) : (
           <>
-            <SliderField label={t('diffuserWidth')} value={gen2.diffuserWidth} min={2} max={16} step={0.1} onChange={(diffuserWidth) => patchGen2({ diffuserWidth, internalMode: 'auto' })} />
-            <SliderField label={t('diffuserHeight')} value={gen2.diffuserHeight} min={1} max={16} step={0.1} onChange={(diffuserHeight) => patchGen2({ diffuserHeight })} />
-            <SliderField label={t('ledWidth')} value={gen2.ledWidth} min={2} max={16} step={0.1} onChange={(ledWidth) => patchGen2({ ledWidth })} />
-            <SliderField label={t('ledPitch')} value={gen2.ledPitch} min={4} max={40} step={0.5} tip={t('ledPitchTip')} onChange={(ledPitch) => patchGen2({ ledPitch })} />
+            <SliderField
+              label={t('diffuserWidth')}
+              value={gen2.diffuserWidth}
+              min={2}
+              max={16}
+              step={0.1}
+              onChange={(diffuserWidth, phase) => patchGen2({ diffuserWidth, internalMode: 'auto' }, phase)}
+            />
+            <SliderField
+              label={t('diffuserHeight')}
+              value={gen2.diffuserHeight}
+              min={1}
+              max={16}
+              step={0.1}
+              onChange={(diffuserHeight, phase) => patchGen2({ diffuserHeight }, phase)}
+            />
+            <SliderField
+              label={t('ledWidth')}
+              value={gen2.ledWidth}
+              min={2}
+              max={16}
+              step={0.1}
+              onChange={(ledWidth, phase) => patchGen2({ ledWidth }, phase)}
+            />
+            <SliderField
+              label={t('ledPitch')}
+              value={gen2.ledPitch}
+              min={4}
+              max={40}
+              step={0.5}
+              tip={t('ledPitchTip')}
+              onChange={(ledPitch, phase) => patchGen2({ ledPitch }, phase)}
+            />
             <Check label={t('dottedLeds')} tip={t('dottedLedsTip')} checked={appearance.dotted} onChange={(dotted) => patchAppearance({ dotted })} />
           </>
         )}

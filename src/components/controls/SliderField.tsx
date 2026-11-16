@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ParamPhase } from '../../state/paramCommit';
 import { DraftNumberInput } from './Fields';
 
 /**
  * SignFlex-style slider + mm box.
- * Local value while dragging/typing; parent onChange is debounced and flushed on release
- * so CAD rebuilds don't freeze the control mid-gesture.
+ * Draft while dragging (UI / soft store only); commit on pointer release or number-box Enter/blur.
  */
 export function SliderField({
   label,
@@ -18,7 +18,7 @@ export function SliderField({
 }: {
   label: string;
   value: number;
-  onChange: (value: number) => void;
+  onChange: (value: number, phase: ParamPhase) => void;
   min: number;
   max: number;
   step?: number;
@@ -28,7 +28,6 @@ export function SliderField({
   const safe = Number.isFinite(value) ? value : min;
   const [local, setLocal] = useState(safe);
   const dragging = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(local);
   const onChangeRef = useRef(onChange);
   latest.current = local;
@@ -40,30 +39,17 @@ export function SliderField({
     setLocal(Number.isFinite(value) ? value : min);
   }, [value, min]);
 
-  const flush = (next: number) => {
-    if (timer.current) {
-      clearTimeout(timer.current);
-      timer.current = null;
-    }
+  const emit = (next: number, phase: ParamPhase) => {
     const clamped = Math.min(max, Math.max(min, next));
-    onChangeRef.current(clamped);
+    onChangeRef.current(clamped, phase);
   };
 
-  const schedule = () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      timer.current = null;
-      onChangeRef.current(Math.min(max, Math.max(min, latest.current)));
-    }, 450);
-  };
-
-  // Flush pending debounce on unmount (Strict Mode / remount must not drop sizes).
+  // Commit pending draft on unmount so Strict Mode / remount does not drop sizes.
   useEffect(
     () => () => {
-      if (!timer.current) return;
-      clearTimeout(timer.current);
-      timer.current = null;
-      onChangeRef.current(Math.min(max, Math.max(min, latest.current)));
+      if (!dragging.current) return;
+      dragging.current = false;
+      onChangeRef.current(Math.min(max, Math.max(min, latest.current)), 'commit');
     },
     [min, max],
   );
@@ -95,20 +81,20 @@ export function SliderField({
             if (event.currentTarget.hasPointerCapture(event.pointerId)) {
               event.currentTarget.releasePointerCapture(event.pointerId);
             }
-            flush(latest.current);
+            emit(latest.current, 'commit');
           }}
           onPointerCancel={(event) => {
             dragging.current = false;
             if (event.currentTarget.hasPointerCapture(event.pointerId)) {
               event.currentTarget.releasePointerCapture(event.pointerId);
             }
-            flush(latest.current);
+            emit(latest.current, 'commit');
           }}
           onChange={(event) => {
             const next = Number(event.target.value);
             setLocal(next);
             latest.current = next;
-            schedule();
+            emit(next, 'draft');
           }}
         />
         <span className="field-input slider-field-num">
@@ -121,7 +107,7 @@ export function SliderField({
             onChange={(next) => {
               setLocal(next);
               latest.current = next;
-              flush(next);
+              emit(next, 'commit');
             }}
           />
           <i>{unit}</i>

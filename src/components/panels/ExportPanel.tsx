@@ -105,9 +105,36 @@ export function ExportPanel() {
         <div className="block">
           <p className="kicker">{t('selectedMount')}</p>
           <p>{mount.kind} @ {mount.x.toFixed(1)}, {mount.y.toFixed(1)} mm</p>
-          <NumberField label="X" value={mount.x} step={0.5} unit="mm" onChange={(x) => state.updateMount(mount.id, { x })} />
-          <NumberField label="Y" value={mount.y} step={0.5} unit="mm" onChange={(y) => state.updateMount(mount.id, { y })} />
-          <NumberField label={t('diameter')} value={mount.diameter} step={0.1} min={0.5} onChange={(diameter) => state.updateMount(mount.id, { diameter })} />
+          <NumberField
+            label="X"
+            value={mount.x}
+            step={0.5}
+            unit="mm"
+            onChange={(x) => {
+              state.updateMount(mount.id, { x });
+              state.requestRebuild();
+            }}
+          />
+          <NumberField
+            label="Y"
+            value={mount.y}
+            step={0.5}
+            unit="mm"
+            onChange={(y) => {
+              state.updateMount(mount.id, { y });
+              state.requestRebuild();
+            }}
+          />
+          <NumberField
+            label={t('diameter')}
+            value={mount.diameter}
+            step={0.1}
+            min={0.5}
+            onChange={(diameter) => {
+              state.updateMount(mount.id, { diameter });
+              state.requestRebuild();
+            }}
+          />
           <button type="button" onClick={() => state.removeMount()}>{t('removeMount')}</button>
         </div>
       )}
@@ -225,19 +252,19 @@ export function ExportPanel() {
 
       {costs && (
         <Section title={t('costing')} open>
-          <NumberField label={t('neonPrice')} value={state.manufacturing.costing.neonPerMeter} min={0} step={0.1} unit={currency} onChange={(neonPerMeter) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, neonPerMeter } }))} />
-          <NumberField label={t('ledPrice')} value={state.manufacturing.costing.ledPerMeter} min={0} step={0.1} unit={currency} onChange={(ledPerMeter) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, ledPerMeter } }))} />
-          <NumberField label={t('filamentPrice')} value={state.manufacturing.costing.filamentPerGram} min={0} step={0.001} unit={currency} onChange={(filamentPerGram) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, filamentPerGram } }))} />
-          <NumberField label={t('screwPrice')} value={state.manufacturing.costing.screwUnit} min={0} step={0.01} unit={currency} onChange={(screwUnit) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, screwUnit } }))} />
-          <NumberField label={t('coverCost')} value={state.manufacturing.costing.coverPerPart} min={0} step={0.1} unit={currency} onChange={(coverPerPart) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, coverPerPart } }))} />
-          <NumberField label={t('wattsPerMeter')} value={state.manufacturing.costing.wattsPerMeter} min={0} step={0.5} unit="W" onChange={(wattsPerMeter) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, wattsPerMeter } }))} />
-          <NumberField label={t('laborHours')} value={state.manufacturing.costing.laborHours} min={0} step={0.1} unit="h" onChange={(laborHours) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, laborHours } }))} />
-          <NumberField label={t('laborRate')} value={state.manufacturing.costing.laborRate} min={0} step={1} unit={currency} onChange={(laborRate) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, laborRate } }))} />
-          <NumberField label={t('marginPercent')} value={Math.round((state.manufacturing.costing.marginPercent ?? 0) * 100)} min={0} max={200} step={1} unit="%" onChange={(pct) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, marginPercent: pct / 100 } }))} />
-          <NumberField label={t('shippingCost')} value={state.manufacturing.costing.shipping} min={0} step={0.5} unit={currency} onChange={(shipping) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, shipping } }))} />
+          <NumberField label={t('neonPrice')} value={state.manufacturing.costing.neonPerMeter} min={0} step={0.1} unit={currency} onChange={(neonPerMeter) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, neonPerMeter } }), { rebuild: false })} />
+          <NumberField label={t('ledPrice')} value={state.manufacturing.costing.ledPerMeter} min={0} step={0.1} unit={currency} onChange={(ledPerMeter) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, ledPerMeter } }), { rebuild: false })} />
+          <NumberField label={t('filamentPrice')} value={state.manufacturing.costing.filamentPerGram} min={0} step={0.001} unit={currency} onChange={(filamentPerGram) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, filamentPerGram } }), { rebuild: false })} />
+          <NumberField label={t('screwPrice')} value={state.manufacturing.costing.screwUnit} min={0} step={0.01} unit={currency} onChange={(screwUnit) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, screwUnit } }), { rebuild: false })} />
+          <NumberField label={t('coverCost')} value={state.manufacturing.costing.coverPerPart} min={0} step={0.1} unit={currency} onChange={(coverPerPart) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, coverPerPart } }), { rebuild: false })} />
+          <NumberField label={t('wattsPerMeter')} value={state.manufacturing.costing.wattsPerMeter} min={0} step={0.5} unit="W" onChange={(wattsPerMeter) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, wattsPerMeter } }), { rebuild: false })} />
+          <NumberField label={t('laborHours')} value={state.manufacturing.costing.laborHours} min={0} step={0.1} unit="h" onChange={(laborHours) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, laborHours } }), { rebuild: false })} />
+          <NumberField label={t('laborRate')} value={state.manufacturing.costing.laborRate} min={0} step={1} unit={currency} onChange={(laborRate) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, laborRate } }), { rebuild: false })} />
+          <NumberField label={t('marginPercent')} value={Math.round((state.manufacturing.costing.marginPercent ?? 0) * 100)} min={0} max={200} step={1} unit="%" onChange={(pct) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, marginPercent: pct / 100 } }), { rebuild: false })} />
+          <NumberField label={t('shippingCost')} value={state.manufacturing.costing.shipping} min={0} step={0.5} unit={currency} onChange={(shipping) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, shipping } }), { rebuild: false })} />
           <label className="field">
             <span>{t('currency')}</span>
-            <input value={currency} onChange={(event) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, currency: event.target.value || 'USD' } }))} />
+            <input value={currency} onChange={(event) => state.patchMfg((mfg) => ({ ...mfg, costing: { ...mfg.costing, currency: event.target.value || 'USD' } }), { rebuild: false })} />
           </label>
           <dl className="stats compact">
             <div><dt>{t('costNeon')}</dt><dd>{costs.neon.toFixed(2)} {currency}</dd></div>

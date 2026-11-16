@@ -39,6 +39,9 @@ import {
   type ProjectMeta,
 } from './projects';
 import { applyTheme, readStoredTheme, type ThemeId } from '../theme/themes';
+import { isCommit, PARAM_COMMIT_REBUILD_MS, type ParamPhase } from './paramCommit';
+
+export type { ParamPhase } from './paramCommit';
 
 const LOCALE_KEY = 'neonmatik-cad-locale';
 const THEME_KEY = 'neonmatik-cad-theme';
@@ -100,20 +103,25 @@ interface State extends ProjectData {
   undo: () => void;
   redo: () => void;
   setGeneration: (generation: GenerationId) => void;
-  patchGen1: (patch: Partial<Gen1Params>) => void;
-  patchGen2: (patch: Partial<Gen2Params>) => void;
-  patchGen3: (patch: Partial<Gen3Params>) => void;
+  /** Draft: UI/store only. Commit: history + CAD rebuild. Default commit for toggles / NumberField. */
+  patchGen1: (patch: Partial<Gen1Params>, phase?: ParamPhase) => void;
+  patchGen2: (patch: Partial<Gen2Params>, phase?: ParamPhase) => void;
+  patchGen3: (patch: Partial<Gen3Params>, phase?: ParamPhase) => void;
   setFit: (generation: 1 | 2, fit: FitName) => void;
-  patchPath: (patch: Partial<PathOptions>) => void;
+  patchPath: (patch: Partial<PathOptions>, phase?: ParamPhase) => void;
   /** Path tweak without history/revision — pair with requestRebuild. */
   softPatchPath: (patch: Partial<PathOptions>) => void;
-  patchMfg: (recipe: (mfg: Manufacturing) => Manufacturing) => void;
+  /**
+   * Manufacturing update. Default commits a CAD rebuild.
+   * Pass `{ rebuild: false }` for costing / UI-only fields.
+   */
+  patchMfg: (recipe: (mfg: Manufacturing) => Manufacturing, opts?: { rebuild?: boolean }) => void;
   /** Manufacturing tweak without history / revision (pair with requestRebuild). */
   softPatchMfg: (recipe: (mfg: Manufacturing) => Manufacturing) => void;
   /** Live bridge size/placement tweaks without history/rebuild spam. */
   patchBridgesLive: (patch: Partial<Manufacturing['bridges']>) => void;
-  /** Queue a CAD rebuild (debounced callers should use this). */
-  requestRebuild: () => void;
+  /** Queue a CAD rebuild. Prefer after ParamPhase `'commit'` — not on every draft tick. */
+  requestRebuild: (opts?: { delay?: number }) => void;
   patchAppearance: (patch: Partial<Appearance>) => void;
   /** Per-path NeonFlex color (letter/path). Empty hex clears the override. */
   setPathColor: (pathId: string, hex: string | null) => void;
@@ -672,27 +680,30 @@ function createProjectStore() {
       return { ...next, future: state.future.slice(1), past: [...state.past, toProject(state)].slice(-40), revision: state.revision + 1, transient: null };
     }),
   setGeneration: (generation) => get().patch({ generation }),
-  patchGen1: (patch) => {
+  patchGen1: (patch, phase = 'commit') => {
     set((state) => ({
       gen1: { ...state.gen1, ...patch },
       transient: state.transient ?? toProject(state),
     }));
+    if (!isCommit(phase)) return;
     scheduleLiveHistory();
     get().requestRebuild();
   },
-  patchGen2: (patch) => {
+  patchGen2: (patch, phase = 'commit') => {
     set((state) => ({
       gen2: { ...state.gen2, ...patch },
       transient: state.transient ?? toProject(state),
     }));
+    if (!isCommit(phase)) return;
     scheduleLiveHistory();
     get().requestRebuild();
   },
-  patchGen3: (patch) => {
+  patchGen3: (patch, phase = 'commit') => {
     set((state) => ({
       gen3: { ...state.gen3, ...patch },
       transient: state.transient ?? toProject(state),
     }));
+    if (!isCommit(phase)) return;
     scheduleLiveHistory();
     get().requestRebuild();
   },
@@ -701,16 +712,25 @@ function createProjectStore() {
     if (generation === 1) get().patchGen1({ fit, ...(clearance != null ? { insertionClearance: clearance, internalMode: 'auto' as const } : {}) });
     else get().patchGen2({ fit, ...(clearance != null ? { insertionClearance: clearance, internalMode: 'auto' as const } : {}) });
   },
-  patchPath: (patch) => {
+  patchPath: (patch, phase = 'commit') => {
     set((state) => ({
       pathOptions: { ...state.pathOptions, ...patch },
       transient: state.transient ?? toProject(state),
     }));
+    if (!isCommit(phase)) return;
     scheduleLiveHistory();
     get().requestRebuild();
   },
   softPatchPath: (patch) => set((state) => ({ pathOptions: { ...state.pathOptions, ...patch } })),
-  patchMfg: (recipe) => set((state) => apply(state, { manufacturing: recipe(state.manufacturing) }, true)),
+  patchMfg: (recipe, opts) => {
+    const rebuild = opts?.rebuild !== false;
+    set((state) => ({
+      manufacturing: recipe(state.manufacturing),
+      transient: state.transient ?? toProject(state),
+    }));
+    scheduleLiveHistory();
+    if (rebuild) get().requestRebuild();
+  },
   softPatchMfg: (recipe) => set((state) => ({ manufacturing: recipe(state.manufacturing) })),
   patchBridgesLive: (patch) =>
     set((state) => ({
@@ -721,17 +741,23 @@ function createProjectStore() {
     })),
   requestRebuild: (() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
-    return () => {
+    return (opts?: { delay?: number }) => {
       if (timer) clearTimeout(timer);
-      // Keep previous meshes on screen; only bump revision after the gesture settles.
-      timer = setTimeout(() => {
+      const delay = opts?.delay ?? PARAM_COMMIT_REBUILD_MS;
+      // Keep previous meshes on screen; only bump revision after the commit settles.
+      const bump = () => {
         timer = null;
         set((state) => ({
           revision: state.revision + 1,
           status: 'building' as const,
           error: null,
         }));
-      }, 520);
+      };
+      if (delay <= 0) {
+        bump();
+        return;
+      }
+      timer = setTimeout(bump, delay);
     };
   })(),
   patchAppearance: (patch) => set((state) => ({ appearance: { ...state.appearance, ...patch } })),

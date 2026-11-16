@@ -1,5 +1,6 @@
 import { useRef, type RefObject } from 'react';
 import { Check, NumberField, Section, Select } from '../controls/Fields';
+import { LiveRange } from '../controls/LiveRange';
 import { useT } from '../../i18n/useT';
 import { EMPTY_STRINGS } from '../../state/emptyRefs';
 import { activePrinter, useProject } from '../../state/store';
@@ -316,52 +317,97 @@ function ManufacturingFields() {
       )}
       <div className="field">
         <span>{t('bridgeSize')}</span>
-        <label className="bridge-slider panel-bridge-slider">
-          <span>{t('bridgeWidthShort')}</span>
-          <input
-            type="range"
+        <div className="panel-bridge-slider">
+          <LiveRange
+            label={t('bridgeWidthShort')}
+            value={state.manufacturing.bridges.width}
             min={1}
             max={16}
             step={0.5}
-            value={state.manufacturing.bridges.width}
-            onChange={(e) => {
-              state.patchBridgesLive({ width: Number(e.target.value) });
-              state.requestRebuild();
+            unit="mm"
+            onChange={(width, phase) => {
+              state.patchBridgesLive({ width });
+              if (phase === 'commit') state.requestRebuild();
             }}
           />
-          <em>{state.manufacturing.bridges.width.toFixed(1)} mm</em>
-        </label>
-        <label className="bridge-slider panel-bridge-slider" title={t('bridgeFloorTip')}>
-          <span>{t('bridgeThicknessShort')}</span>
-          <input
-            type="range"
+        </div>
+        <div className="panel-bridge-slider">
+          <LiveRange
+            label={t('bridgeThicknessShort')}
+            title={t('bridgeFloorTip')}
+            value={state.manufacturing.bridges.thickness}
             min={0.6}
             max={4}
             step={0.2}
-            value={state.manufacturing.bridges.thickness}
-            onChange={(e) => {
-              state.patchBridgesLive({ thickness: Number(e.target.value), elevation: 0 });
-              state.requestRebuild();
+            unit="mm"
+            onChange={(thickness, phase) => {
+              state.patchBridgesLive({ thickness, elevation: 0 });
+              if (phase === 'commit') state.requestRebuild();
             }}
           />
-          <em>{state.manufacturing.bridges.thickness.toFixed(1)} mm</em>
-        </label>
+        </div>
       </div>
       <NumberField label={t('suggestionGap')} value={state.manufacturing.bridges.maxGap} min={1} tip={t('suggestionGapTip')} onChange={(maxGap) => state.patchMfg((mfg) => ({ ...mfg, bridges: { ...mfg.bridges, maxGap } }))} />
       <Bridges />
       <p className="note">{t('mountsNote')}</p>
-      <Select label={t('mountType')} value={state.manufacturing.mountDefaults.kind} onChange={(kind) => state.patchMfg((mfg) => ({ ...mfg, mountDefaults: { ...mfg.mountDefaults, kind: kind as typeof mfg.mountDefaults.kind } }))} options={[
-        { id: 'hole', label: t('mountHole') },
-        { id: 'countersink', label: t('mountCountersink') },
-        { id: 'keyhole', label: t('mountKeyhole') },
-        { id: 'tab', label: t('mountTab') },
-        { id: 'hanging', label: t('mountHanging') },
-      ]} />
-      <NumberField label={t('holeDiameter')} value={state.manufacturing.mountDefaults.diameter} min={1} onChange={(diameter) => state.patchMfg((mfg) => ({ ...mfg, mountDefaults: { ...mfg.mountDefaults, diameter } }))} />
-      <NumberField label={t('countersinkDiameter')} value={state.manufacturing.mountDefaults.countersinkDiameter} min={2} onChange={(countersinkDiameter) => state.patchMfg((mfg) => ({ ...mfg, mountDefaults: { ...mfg.mountDefaults, countersinkDiameter } }))} />
-      <NumberField label={t('tabWidth')} value={state.manufacturing.mountDefaults.tabWidth} min={2} onChange={(tabWidth) => state.patchMfg((mfg) => ({ ...mfg, mountDefaults: { ...mfg.mountDefaults, tabWidth } }))} />
-      <NumberField label={t('tabLength')} value={state.manufacturing.mountDefaults.tabLength} min={2} onChange={(tabLength) => state.patchMfg((mfg) => ({ ...mfg, mountDefaults: { ...mfg.mountDefaults, tabLength } }))} />
-      <Check label={t('placeMount')} checked={state.manufacturing.mountDefaults.placing} onChange={(placing) => state.patchMfg((mfg) => ({ ...mfg, mountDefaults: { ...mfg.mountDefaults, placing } }))} />
+      <Select
+        label={t('mountType')}
+        value={state.manufacturing.mountDefaults.kind}
+        onChange={(kind) =>
+          state.patchMfg(
+            (mfg) => ({ ...mfg, mountDefaults: { ...mfg.mountDefaults, kind: kind as typeof mfg.mountDefaults.kind } }),
+            { rebuild: false },
+          )
+        }
+        options={[
+          { id: 'hole', label: t('mountHole') },
+          { id: 'countersink', label: t('mountCountersink') },
+          { id: 'keyhole', label: t('mountKeyhole') },
+          { id: 'tab', label: t('mountTab') },
+          { id: 'hanging', label: t('mountHanging') },
+        ]}
+      />
+      <NumberField
+        label={t('holeDiameter')}
+        value={state.manufacturing.mountDefaults.diameter}
+        min={1}
+        onChange={(diameter) =>
+          state.patchMfg((mfg) => ({ ...mfg, mountDefaults: { ...mfg.mountDefaults, diameter } }), { rebuild: false })
+        }
+      />
+      <NumberField
+        label={t('countersinkDiameter')}
+        value={state.manufacturing.mountDefaults.countersinkDiameter}
+        min={2}
+        onChange={(countersinkDiameter) =>
+          state.patchMfg((mfg) => ({ ...mfg, mountDefaults: { ...mfg.mountDefaults, countersinkDiameter } }), {
+            rebuild: false,
+          })
+        }
+      />
+      <NumberField
+        label={t('tabWidth')}
+        value={state.manufacturing.mountDefaults.tabWidth}
+        min={2}
+        onChange={(tabWidth) =>
+          state.patchMfg((mfg) => ({ ...mfg, mountDefaults: { ...mfg.mountDefaults, tabWidth } }), { rebuild: false })
+        }
+      />
+      <NumberField
+        label={t('tabLength')}
+        value={state.manufacturing.mountDefaults.tabLength}
+        min={2}
+        onChange={(tabLength) =>
+          state.patchMfg((mfg) => ({ ...mfg, mountDefaults: { ...mfg.mountDefaults, tabLength } }), { rebuild: false })
+        }
+      />
+      <Check
+        label={t('placeMount')}
+        checked={state.manufacturing.mountDefaults.placing}
+        onChange={(placing) =>
+          state.patchMfg((mfg) => ({ ...mfg, mountDefaults: { ...mfg.mountDefaults, placing } }), { rebuild: false })
+        }
+      />
     </>
   );
 }

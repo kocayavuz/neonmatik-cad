@@ -74,7 +74,7 @@ export function LeftPanel() {
               max={2000}
               step={1}
               tip={t('designWidthTip')}
-              onChange={(width) => {
+              onChange={(width, phase) => {
                 const state = useProject.getState();
                 const d = state.drawing;
                 if (!d || d.width < 0.01) return;
@@ -82,9 +82,9 @@ export function LeftPanel() {
                 const nextScale = cur * (width / d.width);
                 if (!Number.isFinite(nextScale) || nextScale <= 0) return;
                 setPendingWidth(Math.round(width * 10) / 10);
-                // Soft path update + debounced rebuild — avoids history thrash while dragging.
+                // Draft: soft scale only. Commit: rebuild CAD once the gesture ends.
                 state.softPatchPath({ scale: nextScale });
-                state.requestRebuild();
+                if (phase === 'commit') state.requestRebuild();
               }}
             />
           ) : (

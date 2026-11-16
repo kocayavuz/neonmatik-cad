@@ -1,5 +1,6 @@
 import { LED_PRESETS } from '../../types/project';
 import { useT } from '../../i18n/useT';
+import { LiveRange } from '../controls/LiveRange';
 import { EMPTY_ARRAY } from '../../state/emptyRefs';
 import { useProject } from '../../state/store';
 
@@ -121,11 +122,11 @@ export function ContextToolBar() {
             const selected = mounts.find((m) => m.id === selectedMount);
             const diameter = selected?.diameter ?? mountDefaults.diameter;
             const countersink = selected?.countersinkDiameter ?? mountDefaults.countersinkDiameter;
-            const patchHole = (key: 'diameter' | 'countersinkDiameter', value: number) => {
+            const patchHole = (key: 'diameter' | 'countersinkDiameter', value: number, phase: 'draft' | 'commit') => {
               const state = useProject.getState();
               if (selectedMount) {
                 state.updateMount(selectedMount, { [key]: value });
-                state.requestRebuild();
+                if (phase === 'commit') state.requestRebuild();
                 return;
               }
               state.softPatchMfg((mfg) => ({
@@ -135,30 +136,24 @@ export function ContextToolBar() {
             };
             return (
               <>
-                <label className="bridge-slider" title={t('holeDiameter')}>
-                  <span>{t('holeDiameterShort')}</span>
-                  <input
-                    type="range"
-                    min={1}
-                    max={12}
-                    step={0.5}
-                    value={diameter}
-                    onChange={(e) => patchHole('diameter', Number(e.target.value))}
-                  />
-                  <em>{diameter.toFixed(1)}</em>
-                </label>
-                <label className="bridge-slider" title={t('countersinkDiameter')}>
-                  <span>{t('countersinkShort')}</span>
-                  <input
-                    type="range"
-                    min={2}
-                    max={16}
-                    step={0.5}
-                    value={countersink}
-                    onChange={(e) => patchHole('countersinkDiameter', Number(e.target.value))}
-                  />
-                  <em>{countersink.toFixed(1)}</em>
-                </label>
+                <LiveRange
+                  label={t('holeDiameterShort')}
+                  title={t('holeDiameter')}
+                  value={diameter}
+                  min={1}
+                  max={12}
+                  step={0.5}
+                  onChange={(v, phase) => patchHole('diameter', v, phase)}
+                />
+                <LiveRange
+                  label={t('countersinkShort')}
+                  title={t('countersinkDiameter')}
+                  value={countersink}
+                  min={2}
+                  max={16}
+                  step={0.5}
+                  onChange={(v, phase) => patchHole('countersinkDiameter', v, phase)}
+                />
               </>
             );
           })()}
@@ -168,38 +163,32 @@ export function ContextToolBar() {
       {showBridge && !showCut && !showPin && !showHole && (
         <div className="context-tool-group" role="group" aria-label={t('bridgeSize')}>
           <span className="context-tool-title">{t('bridgeTool')}</span>
-          <label className="bridge-slider" title={t('bridgeWidth')}>
-            <span>{t('bridgeWidthShort')}</span>
-            <input
-              type="range"
-              min={1}
-              max={16}
-              step={0.5}
-              value={bridges.width}
-              onChange={(e) => {
-                const state = useProject.getState();
-                state.patchBridgesLive({ width: Number(e.target.value), elevation: 0 });
-                if (bridges.enabledIds.length) state.requestRebuild();
-              }}
-            />
-            <em>{bridges.width.toFixed(1)}</em>
-          </label>
-          <label className="bridge-slider" title={t('bridgeFloorTip')}>
-            <span>{t('bridgeThicknessShort')}</span>
-            <input
-              type="range"
-              min={0.6}
-              max={4}
-              step={0.2}
-              value={bridges.thickness}
-              onChange={(e) => {
-                const state = useProject.getState();
-                state.patchBridgesLive({ thickness: Number(e.target.value), elevation: 0 });
-                if (bridges.enabledIds.length) state.requestRebuild();
-              }}
-            />
-            <em>{bridges.thickness.toFixed(1)}</em>
-          </label>
+          <LiveRange
+            label={t('bridgeWidthShort')}
+            title={t('bridgeWidth')}
+            value={bridges.width}
+            min={1}
+            max={16}
+            step={0.5}
+            onChange={(width, phase) => {
+              const state = useProject.getState();
+              state.patchBridgesLive({ width, elevation: 0 });
+              if (phase === 'commit' && state.manufacturing.bridges.enabledIds.length) state.requestRebuild();
+            }}
+          />
+          <LiveRange
+            label={t('bridgeThicknessShort')}
+            title={t('bridgeFloorTip')}
+            value={bridges.thickness}
+            min={0.6}
+            max={4}
+            step={0.2}
+            onChange={(thickness, phase) => {
+              const state = useProject.getState();
+              state.patchBridgesLive({ thickness, elevation: 0 });
+              if (phase === 'commit' && state.manufacturing.bridges.enabledIds.length) state.requestRebuild();
+            }}
+          />
           {selectedBridge && (
             <button
               type="button"
