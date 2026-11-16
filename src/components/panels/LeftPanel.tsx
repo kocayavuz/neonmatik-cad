@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../../i18n/useT';
 import { useProject } from '../../state/store';
 import { SliderField } from '../controls/SliderField';
@@ -27,6 +27,8 @@ export function LeftPanel() {
   });
   // Optimistic width until drawing.width catches up after scale patch (avoids snap-back).
   const [pendingWidth, setPendingWidth] = useState<number | null>(null);
+  // Freeze scale/width at gesture start so draft ticks don't compound against a stale drawing.width.
+  const widthGesture = useRef<{ scale: number; width: number } | null>(null);
 
   useEffect(() => {
     try {
@@ -78,13 +80,15 @@ export function LeftPanel() {
                 const state = useProject.getState();
                 const d = state.drawing;
                 if (!d || d.width < 0.01) return;
-                const cur = state.pathOptions.scale || 1;
-                const nextScale = cur * (width / d.width);
+                if (!widthGesture.current) {
+                  widthGesture.current = { scale: state.pathOptions.scale || 1, width: d.width };
+                }
+                const base = widthGesture.current;
+                const nextScale = base.scale * (width / base.width);
                 if (!Number.isFinite(nextScale) || nextScale <= 0) return;
                 setPendingWidth(Math.round(width * 10) / 10);
-                // Draft: soft scale only. Commit: rebuild CAD once the gesture ends.
-                state.softPatchPath({ scale: nextScale });
-                if (phase === 'commit') state.requestRebuild();
+                state.patchPath({ scale: nextScale }, phase);
+                if (phase === 'commit') widthGesture.current = null;
               }}
             />
           ) : (

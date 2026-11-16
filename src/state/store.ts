@@ -1,6 +1,7 @@
 import { create } from 'zustand';
-import { minCenterlineGapMm } from '../design/spacing';
-import { prepareDrawing, type PreparedDrawing } from '../geometry/paths/process';
+import type { PreparedDrawing } from '../geometry/paths/process';
+import { prepareDrawing } from '../geometry/paths/process';
+import { prepInputFromProject } from '../geometry/prepInput';
 import type { BuildResult } from '../geometry/modelTypes';
 import { detectLocale, type Locale } from '../i18n/messages';
 import { defaultPrinters } from '../presets/printers';
@@ -429,6 +430,47 @@ function scheduleLiveHistory() {
   }, 450);
 }
 
+/** Coalesce draft gen/path patches to one Zustand write per animation frame. */
+type DraftBucket = {
+  gen1?: Partial<Gen1Params>;
+  gen2?: Partial<Gen2Params>;
+  gen3?: Partial<Gen3Params>;
+  path?: Partial<PathOptions>;
+};
+let draftBucket: DraftBucket = {};
+let draftRaf: number | null = null;
+function flushDraftBucket() {
+  draftRaf = null;
+  const bucket = draftBucket;
+  draftBucket = {};
+  if (!bucket.gen1 && !bucket.gen2 && !bucket.gen3 && !bucket.path) return;
+  useProject.setState((state) => {
+    const next: Partial<State> = {
+      transient: state.transient ?? toProject(state),
+    };
+    if (bucket.gen1) next.gen1 = { ...state.gen1, ...bucket.gen1 };
+    if (bucket.gen2) next.gen2 = { ...state.gen2, ...bucket.gen2 };
+    if (bucket.gen3) next.gen3 = { ...state.gen3, ...bucket.gen3 };
+    if (bucket.path) next.pathOptions = { ...state.pathOptions, ...bucket.path };
+    return next;
+  });
+}
+function scheduleDraftPatch(partial: DraftBucket) {
+  if (partial.gen1) draftBucket.gen1 = { ...draftBucket.gen1, ...partial.gen1 };
+  if (partial.gen2) draftBucket.gen2 = { ...draftBucket.gen2, ...partial.gen2 };
+  if (partial.gen3) draftBucket.gen3 = { ...draftBucket.gen3, ...partial.gen3 };
+  if (partial.path) draftBucket.path = { ...draftBucket.path, ...partial.path };
+  if (draftRaf != null) return;
+  draftRaf = requestAnimationFrame(flushDraftBucket);
+}
+function flushDraftBeforeCommit() {
+  if (draftRaf != null) {
+    cancelAnimationFrame(draftRaf);
+    draftRaf = null;
+  }
+  flushDraftBucket();
+}
+
 function initialStage(): AppStage {
   if (typeof localStorage === 'undefined') return 'design';
   const stored = localStorage.getItem('neonmatik-cad-stage');
@@ -681,29 +723,41 @@ function createProjectStore() {
     }),
   setGeneration: (generation) => get().patch({ generation }),
   patchGen1: (patch, phase = 'commit') => {
+    if (!isCommit(phase)) {
+      scheduleDraftPatch({ gen1: patch });
+      return;
+    }
+    flushDraftBeforeCommit();
     set((state) => ({
       gen1: { ...state.gen1, ...patch },
       transient: state.transient ?? toProject(state),
     }));
-    if (!isCommit(phase)) return;
     scheduleLiveHistory();
     get().requestRebuild();
   },
   patchGen2: (patch, phase = 'commit') => {
+    if (!isCommit(phase)) {
+      scheduleDraftPatch({ gen2: patch });
+      return;
+    }
+    flushDraftBeforeCommit();
     set((state) => ({
       gen2: { ...state.gen2, ...patch },
       transient: state.transient ?? toProject(state),
     }));
-    if (!isCommit(phase)) return;
     scheduleLiveHistory();
     get().requestRebuild();
   },
   patchGen3: (patch, phase = 'commit') => {
+    if (!isCommit(phase)) {
+      scheduleDraftPatch({ gen3: patch });
+      return;
+    }
+    flushDraftBeforeCommit();
     set((state) => ({
       gen3: { ...state.gen3, ...patch },
       transient: state.transient ?? toProject(state),
     }));
-    if (!isCommit(phase)) return;
     scheduleLiveHistory();
     get().requestRebuild();
   },
@@ -713,11 +767,15 @@ function createProjectStore() {
     else get().patchGen2({ fit, ...(clearance != null ? { insertionClearance: clearance, internalMode: 'auto' as const } : {}) });
   },
   patchPath: (patch, phase = 'commit') => {
+    if (!isCommit(phase)) {
+      scheduleDraftPatch({ path: patch });
+      return;
+    }
+    flushDraftBeforeCommit();
     set((state) => ({
       pathOptions: { ...state.pathOptions, ...patch },
       transient: state.transient ?? toProject(state),
     }));
-    if (!isCommit(phase)) return;
     scheduleLiveHistory();
     get().requestRebuild();
   },
@@ -1233,26 +1291,8 @@ export function activePrinter(state: ProjectData): PrinterPreset {
 }
 
 export function refreshDrawing(state: ProjectData): PreparedDrawing {
-  const gen = state.generation === 2 ? state.gen2 : state.gen1;
-  const inner =
-    state.generation === 2
-      ? state.gen2.internalMode === 'auto'
-        ? state.gen2.diffuserWidth + state.gen2.insertionClearance + state.gen2.printingTolerance
-        : state.gen2.channelWidth
-      : state.gen1.internalMode === 'auto'
-        ? state.gen1.neonWidth + state.gen1.insertionClearance + state.gen1.printingTolerance
-        : state.gen1.internalChannelWidth;
-  const outer = Math.max(1, inner) + Math.max(0.4, gen.wallThickness) * 2;
-  // Parallel centerlines: outer width + letter air gap so channels don't collide.
-  const parallelSpacing = minCenterlineGapMm(outer);
-  return prepareDrawing(state.svgText, {
-    ...state.pathOptions,
-    maxGap: state.manufacturing.bridges.maxGap,
-    minChannelClearance: outer + 1.5,
-    parallelInner: state.pathOptions.parallelInner ?? 0,
-    parallelOuter: state.pathOptions.parallelOuter ?? 0,
-    parallelSpacing,
-  });
+  const prep = prepInputFromProject(state);
+  return prepareDrawing(prep.svgText, prep);
 }
 
 if (typeof window !== 'undefined') {
@@ -1285,8 +1325,29 @@ if (typeof window !== 'undefined') {
         state.appearance.exploded === prev.appearance.exploded &&
         state.appearance.show === prev.appearance.show &&
         state.appearance.pathColors === prev.appearance.pathColors);
+    // Draft slider ticks change gen/path without bumping revision — skip JSON.stringify until commit.
+    const geometryDraftOnly =
+      state.revision === prev.revision &&
+      state.manufacturing === prev.manufacturing &&
+      state.name === prev.name &&
+      state.svgText === prev.svgText &&
+      state.svgName === prev.svgName &&
+      state.generation === prev.generation &&
+      appearanceDurable &&
+      state.printers === prev.printers &&
+      state.activePrinterId === prev.activePrinterId &&
+      state.presets === prev.presets &&
+      state.profiles === prev.profiles &&
+      state.projectId === prev.projectId &&
+      (state.gen1 !== prev.gen1 ||
+        state.gen2 !== prev.gen2 ||
+        state.gen3 !== prev.gen3 ||
+        state.pathOptions !== prev.pathOptions);
+    if (geometryDraftOnly) return;
+
     // Brightness / glow / ledOn / litLevel / fitNonce / screenshotNonce are ephemeral UI — do not rewrite the project blob every slider tick.
     if (
+      state.revision === prev.revision &&
       state.name === prev.name &&
       state.svgText === prev.svgText &&
       state.svgName === prev.svgName &&

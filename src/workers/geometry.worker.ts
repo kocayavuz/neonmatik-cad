@@ -1,22 +1,50 @@
 /// <reference lib="webworker" />
+import { assembleBuildInput } from '../geometry/assembleBuildInput';
 import { buildModel } from '../geometry/buildModel';
-import type { BuildInput } from '../geometry/modelTypes';
+import { prepareDrawing } from '../geometry/paths/process';
+import type { GeometryWorkerRequest, GeometryWorkerResponse } from '../geometry/workerProtocol';
 
-/** Newest accepted build id — older completions are dropped to soft-cancel superseded work. */
+/** Newest accepted job id — older completions are dropped (soft-cancel). */
 let latestId = 0;
 
-self.onmessage = (event: MessageEvent<{ id: number; input: BuildInput }>) => {
-  const { id, input } = event.data;
+function post(response: GeometryWorkerResponse, transfer: Transferable[] = []) {
+  self.postMessage(response, transfer);
+}
+
+function transferMeshes(result: NonNullable<GeometryWorkerResponse['result']>): Transferable[] {
+  const transfer: Transferable[] = [];
+  for (const mesh of result.meshes) transfer.push(mesh.positions.buffer, mesh.indices.buffer);
+  return transfer;
+}
+
+self.onmessage = (event: MessageEvent<GeometryWorkerRequest>) => {
+  const msg = event.data;
+  const { id } = msg;
   latestId = id;
-  buildModel(input)
-    .then((result) => {
+
+  const run = async () => {
+    if (msg.kind === 'prepAndBuild') {
+      const drawing = prepareDrawing(msg.prep.svgText, msg.prep);
       if (id !== latestId) return;
-      const transfer: Transferable[] = [];
-      for (const mesh of result.meshes) transfer.push(mesh.positions.buffer, mesh.indices.buffer);
-      self.postMessage({ id, result }, transfer);
-    })
-    .catch((error: unknown) => {
+      if (!drawing.paths.length) {
+        post({ id, drawing, error: 'No paths found in the SVG.' });
+        return;
+      }
+      const input = assembleBuildInput(drawing, msg.project);
+      const result = await buildModel(input);
       if (id !== latestId) return;
-      self.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
-    });
+      post({ id, drawing, result }, transferMeshes(result));
+      return;
+    }
+
+    // kind === 'build'
+    const result = await buildModel(msg.input);
+    if (id !== latestId) return;
+    post({ id, result }, transferMeshes(result));
+  };
+
+  run().catch((error: unknown) => {
+    if (id !== latestId) return;
+    post({ id, error: error instanceof Error ? error.message : String(error) });
+  });
 };

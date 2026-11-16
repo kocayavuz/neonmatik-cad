@@ -1,3 +1,4 @@
+import { useDeferredValue, useMemo } from 'react';
 import { buildSection } from '../../geometry/profiles/section';
 import { useT } from '../../i18n/useT';
 import { useProject } from '../../state/store';
@@ -56,7 +57,14 @@ export function ProfileSketch({ compact = false }: { compact?: boolean }) {
   const gen1 = useProject((state) => state.gen1);
   const gen2 = useProject((state) => state.gen2);
   const gen3 = useProject((state) => state.gen3);
-  const section = buildSection(generation, gen1, gen2, gen3);
+  // Keep the sketch responsive while gen params draft-update every slider tick.
+  const deferredGen = useDeferredValue(
+    useMemo(() => ({ generation, gen1, gen2, gen3 }), [generation, gen1, gen2, gen3]),
+  );
+  const section = useMemo(
+    () => buildSection(deferredGen.generation, deferredGen.gen1, deferredGen.gen2, deferredGen.gen3),
+    [deferredGen],
+  );
   const points = section.loops.flat();
   let minY = Infinity;
   let maxY = -Infinity;

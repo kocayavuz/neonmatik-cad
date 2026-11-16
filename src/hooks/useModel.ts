@@ -1,11 +1,26 @@
 import { useEffect, useRef } from 'react';
+import { assembleBuildInput, projectSliceFromState } from '../geometry/assembleBuildInput';
 import type { BuildInput, BuildResult } from '../geometry/modelTypes';
 import type { PreparedDrawing } from '../geometry/paths/process';
-import { activePrinter, refreshDrawing, useProject } from '../state/store';
+import { prepInputFromProject } from '../geometry/prepInput';
+import type { GeometryWorkerRequest, GeometryWorkerResponse } from '../geometry/workerProtocol';
+import { refreshDrawing, useProject } from '../state/store';
 import { drawingPrepKey } from './drawingCache';
 
 function buildOnMain(input: BuildInput): Promise<BuildResult> {
   return import('../geometry/buildModel').then(({ buildModel }) => buildModel(input));
+}
+
+async function prepAndBuildOnMain(
+  live: ReturnType<typeof useProject.getState>,
+): Promise<{ drawing: PreparedDrawing; result: BuildResult }> {
+  const drawing = refreshDrawing(live);
+  if (!drawing.paths.length) {
+    return Promise.reject(new Error('No paths found in the SVG.'));
+  }
+  const input = assembleBuildInput(drawing, projectSliceFromState(live));
+  const result = await buildOnMain(input);
+  return { drawing, result };
 }
 
 let worker: Worker | null = null;
@@ -50,49 +65,73 @@ function getWorker(): Worker | null {
   return worker;
 }
 
-function runBuild(
-  input: BuildInput,
-  id: number,
+function runWorkerJob(
+  request: GeometryWorkerRequest,
   attempt: number,
   finish: (ok: boolean, error?: string) => void,
+  onDrawing?: (drawing: PreparedDrawing) => void,
 ) {
-  const applyResult = (result: BuildResult) => {
+  const id = request.id;
+
+  const applyResult = (result: BuildResult, drawing?: PreparedDrawing) => {
     if (id !== seq) return;
-    useProject.getState().setResult(result);
-    useProject.getState().setPosePreview(null);
-    const r3f = (globalThis as unknown as { __neonmatikR3F?: { invalidate: () => void } }).__neonmatikR3F;
-    r3f?.invalidate();
-    finish(true);
+    // Apply centerlines first, then meshes on the next frame so a long Solid upload
+    // doesn't block the same turn as setDrawing (keeps orbit/sliders alive).
+    if (drawing) onDrawing?.(drawing);
+    const publish = () => {
+      if (id !== seq) return;
+      useProject.getState().setResult(result);
+      useProject.getState().setPosePreview(null);
+      const r3f = (globalThis as unknown as { __neonmatikR3F?: { invalidate: () => void } }).__neonmatikR3F;
+      r3f?.invalidate();
+      finish(true);
+    };
+    if (drawing) requestAnimationFrame(publish);
+    else publish();
   };
 
   const failOrRetry = (_reason: string) => {
     resetWorker();
     if (attempt < 1) {
-      runBuild(input, id, attempt + 1, finish);
+      runWorkerJob(request, attempt + 1, finish, onDrawing);
       return;
     }
-    buildOnMain(input)
-      .then(applyResult)
+    // Last resort: main-thread prep+build (keeps app usable if workers are blocked).
+    const live = useProject.getState();
+    if (request.kind === 'prepAndBuild') {
+      prepAndBuildOnMain(live)
+        .then(({ drawing, result }) => applyResult(result, drawing))
+        .catch((error: unknown) => finish(false, error instanceof Error ? error.message : String(error)));
+      return;
+    }
+    buildOnMain(request.input)
+      .then((result) => applyResult(result))
       .catch((error: unknown) => finish(false, error instanceof Error ? error.message : String(error)));
   };
 
   const current = getWorker();
   if (!current) {
-    buildOnMain(input)
-      .then(applyResult)
-      .catch((error: unknown) => finish(false, error instanceof Error ? error.message : String(error)));
+    failOrRetry('No worker');
     return;
   }
 
-  const onMessage = (event: MessageEvent<{ id: number; result?: BuildResult; error?: string }>) => {
+  const onMessage = (event: MessageEvent<GeometryWorkerResponse>) => {
     if (event.data.id !== id) return;
     cleanup();
-    if (event.data.error) {
+    if (event.data.error && !event.data.result) {
+      if (event.data.drawing) {
+        onDrawing?.(event.data.drawing);
+        if (!event.data.drawing.paths.length) {
+          useProject.getState().setResult(null, event.data.error);
+          finish(true);
+          return;
+        }
+      }
       failOrRetry(event.data.error);
       return;
     }
     if (event.data.result) {
-      applyResult(event.data.result);
+      applyResult(event.data.result, event.data.drawing);
       return;
     }
     finish(false, 'Worker returned no build result.');
@@ -113,12 +152,12 @@ function runBuild(
   current.addEventListener('error', onFail);
   current.addEventListener('messageerror', onFail);
   try {
-    current.postMessage({ id, input });
+    current.postMessage(request);
   } catch (error) {
     cleanup();
     if (attempt < 1) {
       resetWorker();
-      runBuild(input, id, attempt + 1, finish);
+      runWorkerJob(request, attempt + 1, finish, onDrawing);
       return;
     }
     finish(false, error instanceof Error ? error.message : String(error));
@@ -139,7 +178,7 @@ export function useModel() {
     }
 
     const id = ++seq;
-    // Paint "building" first — don't block the click/orbit frame with sync prepareDrawing.
+    // Paint "building" first — never run prepareDrawing on this frame.
     useProject.setState({ status: 'building', error: null });
 
     let settled = false;
@@ -156,95 +195,36 @@ export function useModel() {
       }
     };
 
-    // Yield so React can commit status + keep orbit responsive, then prep + worker build.
+    // Yield so React can commit status + keep orbit/slider responsive.
     const start = window.setTimeout(() => {
       if (id !== seq) return;
       const live = useProject.getState();
       const key = drawingPrepKey(live);
-      let drawing: PreparedDrawing;
-      try {
-        if (key === prepKeyRef.current && live.drawing?.paths.length) {
-          drawing = live.drawing;
-        } else {
-          drawing = refreshDrawing(live);
-          prepKeyRef.current = key;
-          useProject.getState().setDrawing(drawing);
-        }
-      } catch (err) {
-        useProject.getState().setResult(null, err instanceof Error ? err.message : String(err));
-        return;
-      }
-      if (!drawing.paths.length) {
-        useProject.getState().setResult(null);
+      const cacheHit = key === prepKeyRef.current && !!live.drawing?.paths.length;
+
+      if (cacheHit) {
+        const input = assembleBuildInput(live.drawing!, projectSliceFromState(live));
+        runWorkerJob({ id, kind: 'build', input }, 0, finish);
         return;
       }
 
-      const enabled = new Set(live.manufacturing.bridges.enabledIds);
-      const placements = live.manufacturing.bridges.placements ?? {};
-      const placed = (bridgeId: string, x1: number, y1: number, x2: number, y2: number) =>
-        placements[bridgeId] ?? { x1, y1, x2, y2 };
-      const bridgeSegments = [
-        ...drawing.bridges
-          .filter((bridge) => enabled.has(bridge.id))
-          .map((bridge) => placed(bridge.id, bridge.x1, bridge.y1, bridge.x2, bridge.y2)),
-        ...live.manufacturing.bridges.manual.map((bridge) =>
-          placed(bridge.id, bridge.x1, bridge.y1, bridge.x2, bridge.y2),
-        ),
-      ];
-      const linked = new Set(live.manufacturing.wiring.linkIds);
-      const linkSegments = [
-        ...drawing.bridges
-          .filter((bridge) => linked.has(bridge.id) && enabled.has(bridge.id))
-          .map((bridge) => placed(bridge.id, bridge.x1, bridge.y1, bridge.x2, bridge.y2)),
-        ...live.manufacturing.bridges.manual
-          .filter((bridge) => linked.has(bridge.id) && enabled.has(bridge.id))
-          .map((bridge) => placed(bridge.id, bridge.x1, bridge.y1, bridge.x2, bridge.y2)),
-      ];
-      const printer = activePrinter(live);
-      const input: BuildInput = {
-        generation: live.generation,
-        paths: drawing.paths,
-        gen1: live.gen1,
-        gen2: live.gen2,
-        gen3: live.gen3,
-        pathLength: drawing.length,
-        warnings: [
-          ...drawing.warnings.map((warning) => warning.message),
-          ...([...linked].some((linkId) => !enabled.has(linkId))
-            ? ['A cable link was ignored because its bridge is not confirmed.']
-            : []),
-        ],
-        cover: live.manufacturing.cover,
-        wiring: live.manufacturing.wiring,
-        bridgeSegments,
-        linkSegments,
-        bridgeWidth: live.manufacturing.bridges.width,
-        bridgeThickness: live.manufacturing.bridges.thickness,
-        bridgeElevation: live.manufacturing.bridges.elevation,
-        mounts: live.manufacturing.mounts,
-        split: live.manufacturing.split,
-        printer: { name: printer.name, x: printer.x, y: printer.y, z: printer.z },
-        density: live.manufacturing.filamentDensity,
-        fdm: live.manufacturing.fdm ?? { nozzleDiameter: 0.4, layerHeight: 0.2, minWallThickness: 0.8 },
-        separatorPins: live.manufacturing.separatorPins,
-        paintByPath: live.manufacturing.paintByPath,
-        pathColors: live.appearance.pathColors,
-        partNamePrefix: live.name,
-        offsetZ: live.pathOptions.offsetZ ?? 0,
-      };
-      runBuild(input, id, 0, finish);
+      // Prep + build entirely in the worker — this was the main-thread freeze.
+      const prep = prepInputFromProject(live);
+      const project = projectSliceFromState(live);
+      runWorkerJob({ id, kind: 'prepAndBuild', prep, project }, 0, finish, (drawing) => {
+        if (id !== seq) return;
+        prepKeyRef.current = key;
+        useProject.getState().setDrawing(drawing);
+      });
     }, 0);
 
     const watchdog = window.setTimeout(() => {
-      // Soft timeout: abandon this request but keep the warm WASM worker for the next rebuild.
       finish(false, 'Build timed out.');
     }, BUILD_TIMEOUT_MS);
 
     return () => {
       window.clearTimeout(start);
       window.clearTimeout(watchdog);
-      // Soft-cancel in-flight work by bumping seq (next effect / discarded id checks).
-      // Do NOT terminate here — reloading Manifold WASM on every slider rebuild is a major hitch.
     };
   }, [revision]);
 }
