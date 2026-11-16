@@ -8,9 +8,8 @@ import { useModel } from '../hooks/useModel';
 import { useT } from '../i18n/useT';
 import { ProductShell } from '../shell/ProductShell';
 import { applyGlobalPreset, readGlobalPresets, saveGlobalPreset, type GlobalPreset } from '../state/globalPresets';
-import { useProject, type AppStage } from '../state/store';
+import { useProject } from '../state/store';
 
-const STAGES: AppStage[] = ['design', 'build', 'manufacture'];
 const LEFT_COLLAPSE_KEY = 'neonmatik-left-collapsed';
 
 export function App() {
@@ -22,8 +21,6 @@ export function App() {
   const redo = useProject((state) => state.redo);
   const result = useProject((state) => state.result);
   const status = useProject((state) => state.status);
-  const stage = useProject((state) => state.stage);
-  const setStage = useProject((state) => state.setStage);
   const neonMm = useProject(
     (state) => state.result?.material.neonMm || state.result?.material.centerlineMm || state.drawing?.length || 0,
   );
@@ -58,11 +55,6 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [redo, undo]);
 
-  const stageLabels = {
-    design: t('stageDesign'),
-    build: t('stageProfile'),
-    manufacture: t('stageExport'),
-  };
   const bad = result?.validation.some((item) => !item.watertight);
   const bomM = neonMm / 1000;
 
@@ -138,13 +130,6 @@ export function App() {
                 />
               </svg>
             </button>
-            <nav className="stage-seg" aria-label="Workflow">
-              {STAGES.map((id) => (
-                <button type="button" key={id} className={stage === id ? 'on' : ''} onClick={() => setStage(id)}>
-                  {stageLabels[id]}
-                </button>
-              ))}
-            </nav>
             <ProjectsBar />
           </div>
         </header>

@@ -1,11 +1,14 @@
-import { StrictMode, Suspense, lazy, useEffect } from 'react';
+import { StrictMode, Suspense, lazy, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { routeFromHash, type AppRoute } from './shell/routes';
 import { applyTheme, readStoredTheme } from './theme/themes';
 import './styles.css';
 
 applyTheme(readStoredTheme());
 
 const App = lazy(() => import('./app/App').then((m) => ({ default: m.App })));
+const LettersPage = lazy(() => import('./letters/LettersPage').then((m) => ({ default: m.LettersPage })));
+const WorkshopPage = lazy(() => import('./workshop/WorkshopPage').then((m) => ({ default: m.WorkshopPage })));
 
 function BootFallback() {
   return (
@@ -26,27 +29,33 @@ function BootFallback() {
 }
 
 function Root() {
-  // Old bookmarks (#/workshop, #/letters, #/lightbox) all land on the generator.
+  const [route, setRoute] = useState<AppRoute>(() => routeFromHash());
+
   useEffect(() => {
+    // Legacy lightbox bookmarks land on generator (product removed in v1).
     const hash = window.location.hash.replace(/^#/, '') || '/';
-    if (
-      hash.startsWith('/workshop') ||
-      hash.startsWith('/taller') ||
-      hash.startsWith('/letters') ||
-      hash.startsWith('/corporea') ||
-      hash.startsWith('/lightbox') ||
-      hash.startsWith('/luminosos') ||
-      hash.includes('modo=corporea')
-    ) {
+    if (hash.startsWith('/lightbox') || hash.startsWith('/luminosos')) {
       window.location.hash = '#/generator';
+      return;
     }
+    const onHash = () => setRoute(routeFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  return (
-    <Suspense fallback={<BootFallback />}>
-      <App />
-    </Suspense>
-  );
+  let page;
+  switch (route) {
+    case 'workshop':
+      page = <WorkshopPage />;
+      break;
+    case 'letters':
+      page = <LettersPage />;
+      break;
+    default:
+      page = <App />;
+  }
+
+  return <Suspense fallback={<BootFallback />}>{page}</Suspense>;
 }
 
 createRoot(document.getElementById('root')!).render(

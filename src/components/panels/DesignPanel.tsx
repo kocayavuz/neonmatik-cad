@@ -62,6 +62,7 @@ export function DesignPanel({ mode = 'full' }: { mode?: 'simple' | 'full' }) {
       )}
 
       <div className="action-stack svg-drop">
+        <a className="primary button-link" href="#/workshop">{t('openWorkshop')}</a>
         <button type="button" className="primary" onClick={() => fileRef.current?.click()}>{t('uploadSvg')}</button>
         <button
           type="button"
