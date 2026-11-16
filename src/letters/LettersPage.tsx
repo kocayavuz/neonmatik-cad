@@ -19,9 +19,9 @@ const PRESETS_KEY = 'neonmatik-letters-presets';
 export function LettersPage() {
   const locale = useProject((s) => s.locale);
   const tr = locale === 'tr';
-  const [fullscreen, setFullscreen] = useState(false);
   const [panel, setPanel] = useState<LetraPanelId>('source');
   const [sourceTab, setSourceTab] = useState<'svg' | 'text'>('text');
+  const [ledOn, setLedOn] = useState(true);
   const [presets, setPresets] = useState<{ name: string; data: Record<string, unknown> }[]>(() => {
     try {
       return JSON.parse(localStorage.getItem(PRESETS_KEY) || '[]');
@@ -38,16 +38,20 @@ export function LettersPage() {
       sessionStorage.removeItem('neonmatik-letters-svg');
       state.loadSvg(incoming);
       setSourceTab('svg');
-    } else {
+      setPanel('style');
+    } else if (!state.result) {
       void state.applyText();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const outlineFonts = useMemo(
-    () => FONT_CATALOG.filter((f) => !f.monoline),
-    [],
-  );
+  const outlineFonts = useMemo(() => FONT_CATALOG.filter((f) => !f.monoline), []);
+  const activeFont = outlineFonts.find((f) => f.id === state.fontId) ?? outlineFonts[0];
+
+  const previewW =
+    state.result?.size.x ??
+    Math.max(40, Math.round(state.letterHeightMm * Math.max(1, state.text.trim().length * 0.62) * 10) / 10);
+  const previewH = state.result?.size.y ?? state.letterHeightMm;
 
   const exportAll = () => {
     const parts = state.result?.parts.filter((p) => p.export) ?? [];
@@ -102,32 +106,24 @@ export function LettersPage() {
       id: p.id,
       mesh: p.mesh,
       color: p.color,
-      emissive: p.role === 'face' ? '#ffe8c0' : '#000000',
-      emissiveIntensity: p.role === 'face' ? 0.55 : 0,
+      emissive: ledOn && p.role === 'face' ? '#ffe8c0' : '#000000',
+      emissiveIntensity: ledOn && p.role === 'face' ? 0.55 : 0,
     }));
-  }, [state.result, state.hiddenRoles]);
+  }, [state.result, state.hiddenRoles, ledOn]);
 
-  const railLabels = {
-    source: tr ? 'Kaynak' : 'Source',
-    style: tr ? 'Stil' : 'Style',
-    params: tr ? 'Parametre' : 'Params',
-    layers: tr ? 'Katman' : 'Layers',
-    presets: tr ? 'Preset' : 'Presets',
-    export: tr ? 'Export' : 'Export',
-  };
+  const styleItems = LETTER_STYLES.map((s) => ({
+    id: s.id,
+    label: tr ? s.tr : s.en,
+    hint: tr ? s.hintTr : s.hintEn,
+  }));
 
   return (
     <LetraEditorShell
-      route="letters"
-      title={tr ? '3D HARFLER' : '3D LETTERS'}
-      subtitle={tr ? 'LetraMaker tarzı · SVG / metin → kutu harf' : 'LetraMaker-style · SVG / text → box letters'}
-      fullscreen={fullscreen}
-      onToggleFullscreen={() => setFullscreen((v) => !v)}
       panel={panel}
       onPanel={setPanel}
-      railLabels={railLabels}
+      projectName={state.text?.trim() || (tr ? 'Adsız' : 'Untitled')}
       actions={
-        <button type="button" className="primary" disabled={!state.result} onClick={exportAll}>
+        <button type="button" className="letra-cta" disabled={!state.result} onClick={exportAll}>
           {tr ? 'İndir' : 'Download'}
         </button>
       }
@@ -142,40 +138,82 @@ export function LettersPage() {
                 ? `${state.result.size.x.toFixed(0)}×${state.result.size.y.toFixed(0)}×${state.result.size.z.toFixed(0)} mm`
                 : '—'}
           </span>
+          <button
+            type="button"
+            className={`letra-led-toggle ${ledOn ? 'on' : ''}`}
+            aria-pressed={ledOn}
+            title={ledOn ? (tr ? 'LED kapat' : 'Turn LED off') : tr ? 'LED aç' : 'Turn LED on'}
+            onClick={() => setLedOn((v) => !v)}
+          >
+            <span className="letra-led-dot" aria-hidden />
+            LED
+          </button>
           {state.error && <span className="warn">{state.error}</span>}
         </>
       }
       stage={
         state.result ? (
-          <SimpleMeshView lit lightColor="#FFB86B" parts={viewParts} />
+          <SimpleMeshView lit={ledOn} lightColor="#FFB86B" parts={viewParts} />
         ) : (
-          <div className="product-empty">{tr ? 'Metin yazın veya SVG yükleyin' : 'Type text or upload SVG'}</div>
+          <div className="letra-empty-stage">
+            <strong>{tr ? 'Metin yazın veya SVG yükleyin' : 'Type text or upload SVG'}</strong>
+            <span>{tr ? 'Sağdaki panelden başlayın' : 'Start from the right panel'}</span>
+          </div>
         )
       }
       panels={{
         source: (
           <>
-            <h2>{tr ? 'Kaynak' : 'Source'}</h2>
+            <h2>{tr ? 'SVG yükle' : 'Load SVG'}</h2>
             <div className="letra-source-tabs">
-              <button type="button" className={sourceTab === 'svg' ? 'on' : ''} onClick={() => setSourceTab('svg')}>
-                <strong>{tr ? 'SVG yükle' : 'Upload SVG'}</strong>
-                <span>{tr ? 'Dolu kontur dosyası' : 'Filled outline file'}</span>
+              <button
+                type="button"
+                className={sourceTab === 'svg' ? 'on' : ''}
+                onClick={() => setSourceTab('svg')}
+              >
+                <span className="letra-source-ico" aria-hidden>
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7">
+                    <path d="M12 16V6M8 9l4-4 4 4" />
+                    <path d="M5 18h14" />
+                  </svg>
+                </span>
+                <strong>{tr ? 'SVG yükle' : 'Load SVG'}</strong>
+                <span>{tr ? '.svg dosyanızı gönderin' : 'Send your .svg file'}</span>
               </button>
-              <button type="button" className={sourceTab === 'text' ? 'on' : ''} onClick={() => setSourceTab('text')}>
+              <button
+                type="button"
+                className={sourceTab === 'text' ? 'on' : ''}
+                onClick={() => setSourceTab('text')}
+              >
+                <span className="letra-source-ico" aria-hidden>
+                  T
+                </span>
                 <strong>{tr ? 'Metin yaz' : 'Type text'}</strong>
-                <span>{tr ? 'Font ile oluştur' : 'Generate from font'}</span>
+                <span>{tr ? 'Metinden oluştur' : 'Create from text'}</span>
               </button>
             </div>
+
             {sourceTab === 'svg' ? (
               <>
                 <LetraDropZone
-                  label={tr ? 'SVG sürükle veya tıkla' : 'Drop or click SVG'}
-                  hint={tr ? 'Sadece .svg · kapalı dolu path' : 'Only .svg · closed filled paths'}
+                  label={tr ? 'SVG’ye tıklayın veya sürükleyin' : 'Click or drag an SVG file'}
+                  hint={tr ? 'Yalnızca .svg dosyaları' : 'Accepts .svg files only'}
                   onFiles={(files) => {
                     const f = files[0];
                     if (f) f.text().then((t) => state.loadSvg(t));
                   }}
                 />
+                <div className="letra-draw-card">
+                  <strong>Neonmatik Draw</strong>
+                  <p>
+                    {tr
+                      ? 'Vektör atölyesi: logo çizin, font yazın ve buraya gönderin.'
+                      : 'Vector atelier: draw the logo, type fonts, and send here.'}
+                  </p>
+                  <a className="letra-cta secondary" href="#/workshop">
+                    {tr ? 'Draw’ı aç' : 'Open Draw'}
+                  </a>
+                </div>
                 <button type="button" onClick={() => state.loadSvg(SAMPLE_LETTERS_SVG)}>
                   {tr ? 'Örnek harf' : 'Sample letters'}
                 </button>
@@ -183,15 +221,37 @@ export function LettersPage() {
             ) : (
               <>
                 <label className="field">
-                  <span>{tr ? 'Metin' : 'Text'}</span>
+                  <span>
+                    {tr ? 'Metin' : 'Text'}
+                    <em className="letra-char-count">
+                      {state.text.length} / 40
+                    </em>
+                  </span>
                   <input
                     value={state.text}
                     maxLength={40}
                     onChange={(e) => state.set({ text: e.target.value }, 'draft')}
                     onBlur={() => state.set({ text: state.text }, 'commit')}
-                    placeholder="NEON"
+                    placeholder={tr ? 'Metninizi yazın' : 'Type your text'}
                   />
                 </label>
+
+                <div className="letra-text-preview" aria-hidden>
+                  <div
+                    className="letra-text-preview-glyph"
+                    style={{
+                      fontFamily: activeFont ? `"${activeFont.name}", Bebas Neue, Impact, sans-serif` : undefined,
+                      letterSpacing: `${state.letterSpacing}em`,
+                    }}
+                  >
+                    {state.text.trim() || 'LETRA'}
+                  </div>
+                  <div className="letra-text-preview-dims">
+                    <span>W {previewW.toFixed(1)} mm</span>
+                    <span>H {previewH.toFixed(1)} mm</span>
+                  </div>
+                </div>
+
                 <label className="field">
                   <span>{tr ? 'Font' : 'Font'}</span>
                   <select
@@ -205,8 +265,9 @@ export function LettersPage() {
                     ))}
                   </select>
                 </label>
+
                 <SliderField
-                  label={tr ? 'Harf yüksekliği' : 'Letter height'}
+                  label={tr ? 'Yükseklik (mm)' : 'Height (mm)'}
                   value={state.letterHeightMm}
                   min={20}
                   max={400}
@@ -214,7 +275,7 @@ export function LettersPage() {
                   onChange={(letterHeightMm, phase) => state.set({ letterHeightMm }, phase)}
                 />
                 <SliderField
-                  label={tr ? 'Harf aralığı' : 'Letter spacing'}
+                  label={tr ? 'Aralık' : 'Spacing'}
                   value={state.letterSpacing}
                   min={0}
                   max={0.5}
@@ -222,24 +283,38 @@ export function LettersPage() {
                   unit="×"
                   onChange={(letterSpacing, phase) => state.set({ letterSpacing }, phase)}
                 />
-                <button type="button" className="primary" onClick={() => void state.applyText()}>
+
+                <button
+                  type="button"
+                  className="letra-cta wide"
+                  disabled={state.status === 'building'}
+                  onClick={() => void state.applyText()}
+                >
                   {tr ? '3D oluştur' : 'Generate 3D'}
                 </button>
+
+                <div className="letra-draw-card">
+                  <strong>Neonmatik Draw</strong>
+                  <p>
+                    {tr
+                      ? 'Vektör atölyesi: logo çizin, font yazın ve buraya gönderin.'
+                      : 'Vector atelier: draw the logo, type fonts, and send here.'}
+                  </p>
+                  <a className="letra-cta secondary" href="#/workshop">
+                    {tr ? 'Draw’ı aç' : 'Open Draw'}
+                  </a>
+                </div>
               </>
             )}
           </>
         ),
         style: (
           <>
-            <h2>{tr ? 'Stil' : 'Style'}</h2>
+            <h2>{tr ? 'Harf stilleri' : 'Letter styles'}</h2>
             <LetraStyleGrid
               value={state.style}
               onChange={(id) => state.setStyle(id as typeof state.style)}
-              items={LETTER_STYLES.map((s) => ({
-                id: s.id,
-                label: tr ? s.tr : s.en,
-                hint: tr ? s.hintTr : s.hintEn,
-              }))}
+              items={styleItems}
             />
           </>
         ),
@@ -390,7 +465,7 @@ export function LettersPage() {
           <>
             <h2>{tr ? 'Export' : 'Export'}</h2>
             <div className="action-stack">
-              <button type="button" className="primary" disabled={!state.result} onClick={exportAll}>
+              <button type="button" className="letra-cta wide" disabled={!state.result} onClick={exportAll}>
                 {tr ? 'STL + 3MF indir' : 'Download STL + 3MF'}
               </button>
               {(state.result?.parts ?? []).map((p) => (
@@ -405,7 +480,9 @@ export function LettersPage() {
               ))}
             </div>
             {state.result?.warnings.map((w, i) => (
-              <p key={i} className="note">{w}</p>
+              <p key={i} className="note">
+                {w}
+              </p>
             ))}
           </>
         ),

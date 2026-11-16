@@ -45,11 +45,41 @@ export type LettersResult = {
 };
 
 export const LETTER_STYLES: { id: LetterStyleId; en: string; tr: string; hintEn: string; hintTr: string }[] = [
-  { id: 'solid', en: 'Solid body', tr: 'Dolu gövde', hintEn: 'Single extruded letter', hintTr: 'Tek parça ekstrüzyon' },
-  { id: 'shell', en: 'Open shell', tr: 'İçi boş kabuk', hintEn: 'Hollow, open back', hintTr: 'Açık arkalı kabuk' },
-  { id: 'acrylic_printed_back', en: 'Acrylic + printed back', tr: 'Akrilik + baskı taban', hintEn: 'Face plate + body + back', hintTr: 'Yüz + gövde + arka' },
-  { id: 'backlit', en: 'Backlit', tr: 'Arka aydınlatma', hintEn: 'Shell with LED exits', hintTr: 'Kabuk + LED çıkışları' },
-  { id: 'led_floor', en: 'LED floor', tr: 'LED tabanlı', hintEn: 'Shell with floor LED grid', hintTr: 'Tabanda LED delik ızgarası' },
+  {
+    id: 'acrylic_printed_back',
+    en: 'Acrylic face — printed back',
+    tr: 'Yüz akrilik — baskı taban',
+    hintEn: 'Face plate + body + printed back',
+    hintTr: 'Yüz plaka + gövde + baskı taban',
+  },
+  {
+    id: 'shell',
+    en: 'Acrylic face — hollow back',
+    tr: 'Yüz akrilik — oyuk taban',
+    hintEn: 'Open-back channel shell',
+    hintTr: 'Açık arkalı kanal kabuk',
+  },
+  {
+    id: 'backlit',
+    en: 'Backlit',
+    tr: 'Arka aydınlatmalı',
+    hintEn: 'Shell with LED cable exits',
+    hintTr: 'Kabuk + LED kablo çıkışları',
+  },
+  {
+    id: 'led_floor',
+    en: 'LED floor',
+    tr: 'LED tabanlı',
+    hintEn: 'Shell with floor LED hole grid',
+    hintTr: 'Tabanda LED delik ızgarası',
+  },
+  {
+    id: 'solid',
+    en: 'Solid body',
+    tr: 'Dolu gövde',
+    hintEn: 'Single extruded letter',
+    hintTr: 'Tek parça ekstrüzyon',
+  },
 ];
 
 function rings(polys: Vec2[][]): [number, number][][] {
