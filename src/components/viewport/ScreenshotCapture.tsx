@@ -127,14 +127,18 @@ export function ScreenshotCapture() {
     invalidate();
   }, [nonce, invalidate, gl, scene, size.width, size.height]);
 
-  // Priority MUST stay 0 — priority>0 disables R3F auto-render.
+  // Countdown at priority 0 (before render). Capture at -1 (after render) so
+  // preserveDrawingBuffer can stay false during live orbit without blank PNGs.
   useFrame(() => {
     if (waitFrames.current <= 0 || busy.current) return;
     waitFrames.current -= 1;
-    if (waitFrames.current > 0) {
-      invalidate();
-      return;
-    }
+    if (waitFrames.current > 0) invalidate();
+  });
+
+  useFrame(() => {
+    if (waitFrames.current !== 0 || busy.current) return;
+    // Latch so we only fire once after the countdown lands on 0.
+    waitFrames.current = -1;
     busy.current = true;
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const safe = (nameRef.current || 'neonmatik').replace(/[^\w\-]+/g, '_').slice(0, 40);
@@ -166,7 +170,7 @@ export function ScreenshotCapture() {
         }
       })
       .finally(restoreLiveDpr);
-  });
+  }, -1);
 
   return null;
 }

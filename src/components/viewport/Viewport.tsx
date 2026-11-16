@@ -1,6 +1,6 @@
 import { Html, Line, OrbitControls, Text } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import * as THREE from 'three';
 import { resolveNeonLook } from '../controls/NeonColors';
 import type { ResultMesh } from '../../geometry/modelTypes';
@@ -94,6 +94,20 @@ function useViewportDpr(): [number, number] {
   }, []);
 }
 
+/** Demand-loop wake on orbit/pan/zoom — damping keeps invalidating until settle; bloom stays mounted. */
+function OrbitControlsLive(props: ComponentProps<typeof OrbitControls>) {
+  const invalidate = useThree((s) => s.invalidate);
+  return (
+    <OrbitControls
+      {...props}
+      onChange={(e) => {
+        props.onChange?.(e);
+        invalidate();
+      }}
+    />
+  );
+}
+
 let layerTex: THREE.CanvasTexture | null = null;
 function fdmLayerTexture() {
   if (layerTex) return layerTex;
@@ -125,20 +139,32 @@ function fdmLayerTexture() {
  */
 export function Viewport() {
   const t = useT();
-  const appearance = useProject((state) => state.appearance);
+  // Granular store picks — whole `appearance` / `manufacturing` objects re-render the Canvas on every brightness tick.
   const result = useProject((state) => state.result);
   const status = useProject((state) => state.status);
   const buildError = useProject((state) => state.error);
   const placing = useProject((state) => state.manufacturing.mountDefaults.placing);
   const bridgePlacing = useProject((state) => state.manufacturing.bridges.placing);
+  const bridgeThickness = useProject((state) => state.manufacturing.bridges.thickness);
+  const paintByPath = useProject((state) => state.manufacturing.paintByPath);
   const uiTool = useProject((state) => state.uiTool);
-  const manufacturing = useProject((state) => state.manufacturing);
   const drawing = useProject((state) => state.drawing);
   const selectedPathId = useProject((state) => state.selectedPathId);
   const posePreview = useProject((state) => state.posePreview);
   const screenshotClean = useProject((state) => state.screenshotClean);
   const cutAxis = useProject((state) => state.cutAxis);
-  // LMB orbit unless placing bridges/holes (those need LMB clicks on the bed).
+  const generation = useProject((state) => state.generation);
+  const setGeneration = useProject((state) => state.setGeneration);
+  const uiTheme = useProject((state) => state.uiTheme);
+  const ledOn = useProject((state) => state.appearance.ledOn);
+  const brightness = useProject((state) => state.appearance.brightness);
+  const glowIntensity = useProject((state) => state.appearance.glowIntensity);
+  const view = useProject((state) => state.appearance.view);
+  const fitNonce = useProject((state) => state.appearance.fitNonce);
+  const presentation = useProject((state) => state.appearance.presentation ?? 'product');
+  const background = useProject((state) => state.appearance.background);
+  const appearance = useProject((state) => state.appearance);
+
   const canOrbit =
     uiTool !== 'bridge' && uiTool !== 'hole' && uiTool !== 'cut' && uiTool !== 'pin' && !placing && !bridgePlacing;
   const mouseButtons = useMemo(
@@ -149,28 +175,28 @@ export function Viewport() {
     }),
     [],
   );
-  const generation = useProject((state) => state.generation);
-  const setGeneration = useProject((state) => state.setGeneration);
-  const uiTheme = useProject((state) => state.uiTheme);
 
   const empty = !result?.meshes?.length;
-  const presentation = appearance.presentation ?? 'product';
-  const studio = appearance.background === 'studio' || presentation === 'product';
+  const studio = background === 'studio' || presentation === 'product';
   const themeVars = THEMES[uiTheme].vars;
-  const bg = appearance.ledOn
+  const bg = ledOn
     ? studio
       ? themeVars['--chrome-top']
       : themeVars['--panel']
     : studio
       ? themeVars['--bg']
       : themeVars['--surface'];
-  const litPreset = continuousLitParams(appearance);
-  const gridMajor = appearance.ledOn ? themeVars['--grid-major-led'] : themeVars['--grid-major'];
-  const gridMinor = appearance.ledOn ? themeVars['--grid-minor-led'] : themeVars['--grid-minor'];
+  const litPreset = continuousLitParams({ ledOn, brightness, glowIntensity });
+  const gridMajor = ledOn ? themeVars['--grid-major-led'] : themeVars['--grid-major'];
+  const gridMinor = ledOn ? themeVars['--grid-minor-led'] : themeVars['--grid-minor'];
   const showGrid =
     !screenshotClean &&
-    (appearance.background === 'grid' || presentation === 'manufacturing' || presentation === 'exploded');
+    (background === 'grid' || presentation === 'manufacturing' || presentation === 'exploded');
   const dpr = useViewportDpr();
+  const bloomIntensity = brightness * glowIntensity * (screenshotClean ? 1.1 : 0.85);
+  const measureLabel = result?.material
+    ? `${result.material.size.x.toFixed(1)} × ${result.material.size.y.toFixed(1)} × ${result.material.size.z.toFixed(1)} mm`
+    : t('noSolid');
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -186,20 +212,11 @@ export function Viewport() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Only wake the canvas when something that actually changes pixels lands — not on canOrbit toggles alone.
   useEffect(() => {
     const r3f = (globalThis as unknown as { __neonmatikR3F?: { invalidate: () => void } }).__neonmatikR3F;
     r3f?.invalidate();
-  }, [
-    result,
-    status,
-    appearance.view,
-    appearance.fitNonce,
-    appearance.ledOn,
-    appearance.brightness,
-    appearance.glowIntensity,
-    canOrbit,
-    bg,
-  ]);
+  }, [result, status, view, fitNonce, ledOn, brightness, glowIntensity, bg, screenshotClean]);
 
   return (
     <div
@@ -212,9 +229,7 @@ export function Viewport() {
         <div className="view-chrome-right">
           <LightDock />
           <ViewCube />
-          <div className="measure">
-            {result?.material ? `${result.material.size.x.toFixed(1)} × ${result.material.size.y.toFixed(1)} × ${result.material.size.z.toFixed(1)} mm` : t('noSolid')}
-          </div>
+          <div className="measure">{measureLabel}</div>
         </div>
       </div>
       {empty && (
@@ -243,18 +258,17 @@ export function Viewport() {
           alpha: true,
           antialias: false,
           powerPreference: 'high-performance',
-          preserveDrawingBuffer: true,
+          // false = big orbit win on Apple Silicon WebGL. Screenshots capture after-render (priority -1).
+          preserveDrawingBuffer: false,
           localClippingEnabled: true,
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.06,
         }}
         // Demand loop — continuous always-rAF froze MacBooks ("Sayfa yanıt vermiyor").
-        // Paint works because ScreenshotCapture no longer steals render with priority>0.
         frameloop="demand"
         onCreated={(state) => {
           state.camera.up.set(0, 0, 1);
           state.gl.setPixelRatio(Math.min(dpr[1], window.devicePixelRatio || 1));
-          // Transparent clear — CSS brand tiles sit under the solid, not over it.
           state.scene.background = null;
           state.gl.setClearColor(new THREE.Color(bg), 0);
           state.gl.setClearAlpha(0);
@@ -273,40 +287,38 @@ export function Viewport() {
         }}
       >
         <ToneExposure value={screenshotClean ? litPreset.exposure * 1.1 : litPreset.exposure} />
-        {/* Always transparent clear — screenshots composite brand logos under the solid. */}
         <ClearColorSync color={screenshotClean ? '#0b0d11' : bg} opaque={false} />
         <RenderLoopGuard />
-        <ambientLight intensity={screenshotClean ? (appearance.ledOn ? 0.14 : 0.42) : appearance.ledOn ? 0.22 : 0.48} />
+        <ambientLight intensity={screenshotClean ? (ledOn ? 0.14 : 0.42) : ledOn ? 0.22 : 0.48} />
         <hemisphereLight
-          args={['#c5d0dc', '#10141a', screenshotClean ? (appearance.ledOn ? 0.16 : 0.45) : appearance.ledOn ? 0.2 : 0.48]}
+          args={['#c5d0dc', '#10141a', screenshotClean ? (ledOn ? 0.16 : 0.45) : ledOn ? 0.2 : 0.48]}
         />
         <directionalLight
           position={[90, -70, 140]}
-          intensity={screenshotClean ? (appearance.ledOn ? 0.32 : 0.85) : appearance.ledOn ? 0.45 : 0.85}
+          intensity={screenshotClean ? (ledOn ? 0.32 : 0.85) : ledOn ? 0.45 : 0.85}
           castShadow={false}
         />
         <directionalLight
           position={[-70, 50, 90]}
-          intensity={screenshotClean ? (appearance.ledOn ? 0.12 : 0.32) : appearance.ledOn ? 0.18 : 0.35}
+          intensity={screenshotClean ? (ledOn ? 0.12 : 0.32) : ledOn ? 0.18 : 0.35}
         />
         {showGrid && (
           <gridHelper args={[600, 40, gridMajor, gridMinor]} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.05]} />
         )}
-        {/* Props from outside Canvas — Zustand hooks inside R3F were missing updates (blank/frozen view). */}
         <Scene
           result={result}
           appearance={appearance}
           drawing={drawing}
           placing={placing}
-          paintByPath={manufacturing.paintByPath}
+          paintByPath={paintByPath}
           selectedPathId={selectedPathId}
           posePreview={posePreview}
           screenshotClean={screenshotClean}
-          bridgeThickness={manufacturing.bridges.thickness}
+          bridgeThickness={bridgeThickness}
           uiTool={uiTool}
           cutAxis={cutAxis}
         />
-        <OrbitControls
+        <OrbitControlsLive
           makeDefault
           enableDamping
           dampingFactor={0.08}
@@ -331,18 +343,16 @@ export function Viewport() {
         <RenderKick
           meshRevision={
             result?.meshes?.length
-              ? `${result.meshes.length}:${result.meshes[0]?.id}:${appearance.fitNonce}:${appearance.view}`
-              : `0:${appearance.fitNonce}`
+              ? `${result.meshes.length}:${result.meshes[0]?.id}:${fitNonce}:${view}`
+              : `0:${fitNonce}`
           }
         />
         <ScreenshotCapture />
         <SelectionMissClear />
         <AdaptiveBloom
-          enabled={appearance.ledOn || screenshotClean}
+          enabled={ledOn || screenshotClean}
           beauty={screenshotClean}
-          intensity={
-            appearance.brightness * appearance.glowIntensity * (screenshotClean ? 1.1 : 0.85)
-          }
+          intensity={bloomIntensity}
         />
       </Canvas>
     </div>
@@ -1071,7 +1081,7 @@ function MountHandles({
   );
 }
 
-function Solid({
+const Solid = memo(function Solid({
   mesh,
   color,
   wireframe,
@@ -1290,7 +1300,7 @@ function Solid({
       {material}
     </mesh>
   );
-}
+});
 
 type OrbitLike = {
   target: THREE.Vector3;

@@ -1,10 +1,12 @@
 import { Bloom, EffectComposer } from '@react-three/postprocessing';
+import { memo } from 'react';
 
 /**
  * Live neon bloom when LEDs are on; stronger beauty pass for product screenshots.
  * EffectComposer owns rendering (priority>0) — only mount while bloom is needed.
+ * Memoized so brightness slider ticks don't remount the composer graph.
  */
-export function AdaptiveBloom({
+export const AdaptiveBloom = memo(function AdaptiveBloom({
   enabled,
   intensity,
   beauty,
@@ -28,4 +30,4 @@ export function AdaptiveBloom({
       />
     </EffectComposer>
   );
-}
+});
