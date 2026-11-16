@@ -1,3 +1,4 @@
+import { offsetClosedPolygons } from '../channel/offset';
 import { parseSvg } from '../svg/parseSvg';
 import { getManifold, type ManifoldApi, type ManifoldSolid } from '../manifold/runtime';
 import type { MeshData, Vec2 } from '../math';
@@ -189,27 +190,9 @@ function boundsOf(polys: Vec2[][]) {
   return { minX, minY, maxX, maxY, w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
 }
 
-function offsetPoly(poly: Vec2[], delta: number): Vec2[] {
-  if (poly.length < 3 || Math.abs(delta) < 0.01) return poly;
-  let cx = 0;
-  let cy = 0;
-  for (const p of poly) {
-    cx += p.x;
-    cy += p.y;
-  }
-  cx /= poly.length;
-  cy /= poly.length;
-  return poly.map((p) => {
-    const dx = p.x - cx;
-    const dy = p.y - cy;
-    const len = Math.hypot(dx, dy) || 1;
-    const t = Math.max(0.15, 1 + delta / len);
-    return { x: cx + dx * t, y: cy + dy * t };
-  });
-}
-
+/** Clipper inset/outset — same class of 2D prep LetraMaker uses before Manifold extrude. */
 function offsetPolys(polys: Vec2[][], delta: number): Vec2[][] {
-  return polys.map((poly) => offsetPoly(poly, delta));
+  return offsetClosedPolygons(polys, delta);
 }
 
 function punchLedGrid(
@@ -397,6 +380,11 @@ export async function buildLetters(params: LettersParams): Promise<LettersResult
   const b0 = boundsOf(polys);
   const scale = params.targetWidthMm > 0 ? params.targetWidthMm / b0.w : 1;
   polys = scalePolys(polys, scale, scale);
+  // SVG Y grows down — flip so glyphs read upright in the 3D viewport (front = +Z).
+  {
+    const bf = boundsOf(polys);
+    polys = polys.map((poly) => poly.map((p) => ({ x: p.x, y: bf.maxY - (p.y - bf.minY) })));
+  }
   const b = boundsOf(polys);
   polys = polys.map((poly) => poly.map((p) => ({ x: p.x - b.minX, y: p.y - b.minY })));
   const bb = boundsOf(polys);

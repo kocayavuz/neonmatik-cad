@@ -2541,8 +2541,15 @@ a.button-link:hover {
   gap: 6px;
 }
 .product-body {
+  height: 100%;
   min-height: 0;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.product-body > * {
+  flex: 1;
+  min-height: 0;
 }
 .product-app {
   height: 100%;
@@ -2906,7 +2913,7 @@ a.button-link:hover {
   }
 }
 
-/* —— LetraMaker V4–style letters chrome (Neonmatik branded) —— */
+/* —— Letters editor inside shared ProductShell (nav + theme shared) —— */
 .letra-app {
   --letra-bg: #0f1116;
   --letra-panel: #161920;
@@ -2924,57 +2931,17 @@ a.button-link:hover {
   background: var(--letra-bg);
   color: var(--letra-text);
 }
-.letra-top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--letra-line);
-  background: #0c0e13;
+.letra-in-shell {
+  /* Inherit product-shell height; keep letters dark stage chrome. */
+  border-radius: 0;
 }
-.letra-top-left,
-.letra-top-right {
+.letra-subbar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.letra-top-right {
-  justify-content: flex-end;
-}
-.letra-brand {
-  color: var(--letra-text);
-  text-decoration: none;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  font-size: 13px;
-  white-space: nowrap;
-}
-.letra-brand em {
-  font-style: normal;
-  color: var(--letra-blue);
-  margin-left: 2px;
-}
-.letra-top-ghost {
-  background: transparent;
-  border-color: transparent;
-  color: var(--letra-muted);
-  padding: 4px 8px;
-  font-size: 12px;
-}
-.letra-project-name {
-  font-size: 12px;
-  color: var(--letra-text);
-  max-width: 140px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.letra-save-hint {
-  font-size: 11px;
-  color: var(--letra-muted);
-  white-space: nowrap;
+  justify-content: center;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--letra-line);
+  background: #0c0e13;
 }
 .letra-mode-toggle {
   display: inline-flex;
@@ -3488,16 +3455,8 @@ a.button-link:hover {
 }
 
 @media (max-width: 980px) {
-  .letra-top {
-    grid-template-columns: 1fr;
-    justify-items: stretch;
-  }
-  .letra-top-right,
-  .letra-top-left {
-    flex-wrap: wrap;
-  }
-  .letra-mode-toggle {
-    justify-self: center;
+  .letra-subbar {
+    justify-content: center;
   }
   .letra-layout {
     grid-template-columns: 1fr;

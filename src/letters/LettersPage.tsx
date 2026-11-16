@@ -27,6 +27,7 @@ export function LettersPage() {
   const tr = locale === 'tr';
   const [panel, setPanel] = useState<LetraPanelId>('source');
   const [sourceTab, setSourceTab] = useState<'svg' | 'text'>('text');
+  const [fullscreen, setFullscreen] = useState(false);
   const [presets, setPresets] = useState<{ name: string; data: Record<string, unknown> }[]>(() => {
     try {
       return JSON.parse(localStorage.getItem(PRESETS_KEY) || '[]');
@@ -140,6 +141,9 @@ export function LettersPage() {
       panel={panel}
       onPanel={setPanel}
       projectName={state.text?.trim() || (tr ? 'Adsız' : 'Untitled')}
+      locale={locale}
+      fullscreen={fullscreen}
+      onToggleFullscreen={() => setFullscreen((v) => !v)}
       leftTools={
         <>
           <button

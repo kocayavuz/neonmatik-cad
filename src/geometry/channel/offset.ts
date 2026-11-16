@@ -144,6 +144,42 @@ export function polygonOrientation(points: Vec2[]): number {
   return sum;
 }
 
+/**
+ * Inset/outset a closed filled polygon (positive = expand, negative = shrink).
+ * Used by 3D letters for wall seats — same Clipper path LetraMaker-class tools use.
+ */
+export function offsetClosedPolygon(points: Vec2[], deltaMm: number, join: OffsetJoin = 'round'): Vec2[][] {
+  if (points.length < 3 || Math.abs(deltaMm) < 0.01) return [points.map((p) => ({ ...p }))];
+  const cleaned = cleanupPolyline(points, true, 0.02);
+  if (cleaned.length < 3) return [points.map((p) => ({ ...p }))];
+  const path = cleaned.map((point) => ({ X: Math.round(point.x * SCALE), Y: Math.round(point.y * SCALE) }));
+  const arcTol = (join === 'round' ? 0.02 : 0.08) * SCALE;
+  const miterLimit = join === 'miter' ? 2.5 : 2;
+  const offset = new ClipperLib.ClipperOffset(miterLimit, arcTol);
+  const joinType = join === 'miter' ? ClipperLib.JoinType.jtMiter : ClipperLib.JoinType.jtRound;
+  offset.AddPath(path, joinType, ClipperLib.EndType.etClosedPolygon);
+  const solution: { X: number; Y: number }[][] = [];
+  offset.Execute(solution, deltaMm * SCALE);
+  return solution
+    .map((poly) => {
+      const pts = poly.map((point) => ({ x: point.X / SCALE, y: point.Y / SCALE }));
+      return join === 'round' ? cleanupPolyline(pts, true, 0.012) : simplifyPolyline(pts, true, 0.04);
+    })
+    .filter((poly) => poly.length >= 3);
+}
+
+/** Offset every closed ring; empty results fall back to the source ring. */
+export function offsetClosedPolygons(polys: Vec2[][], deltaMm: number): Vec2[][] {
+  if (Math.abs(deltaMm) < 0.01) return polys.map((p) => p.map((pt) => ({ ...pt })));
+  const out: Vec2[][] = [];
+  for (const poly of polys) {
+    const next = offsetClosedPolygon(poly, deltaMm);
+    if (next.length) out.push(...next);
+    else out.push(poly.map((pt) => ({ ...pt })));
+  }
+  return out;
+}
+
 export function segmentsCross(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
   const r = sub2(b, a);
   const s = sub2(d, c);

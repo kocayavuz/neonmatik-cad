@@ -1,9 +1,5 @@
 import type { ReactNode } from 'react';
-import { ThemePicker } from '../components/ThemePicker';
-import { useT } from '../i18n/useT';
-import { useProject } from '../state/store';
-import { applyTheme } from '../theme/themes';
-import { useEffect } from 'react';
+import { ProductShell } from './ProductShell';
 
 export type LetraPanelId = 'source' | 'style' | 'params' | 'layers' | 'presets' | 'export';
 
@@ -90,6 +86,9 @@ export function LetraEditorShell({
   panels,
   projectName = 'Untitled',
   leftTools,
+  locale = 'en',
+  fullscreen,
+  onToggleFullscreen,
 }: {
   panel: LetraPanelId;
   onPanel: (id: LetraPanelId) => void;
@@ -98,100 +97,78 @@ export function LetraEditorShell({
   stage: ReactNode;
   panels: Partial<Record<LetraPanelId, ReactNode>>;
   projectName?: string;
-  /** Floating left tool strip (LetraMaker-style boxes). */
   leftTools?: ReactNode;
+  locale?: 'en' | 'tr';
+  fullscreen?: boolean;
+  onToggleFullscreen?: () => void;
 }) {
-  const t = useT();
-  const locale = useProject((s) => s.locale);
-  const setLocale = useProject((s) => s.setLocale);
-  const uiTheme = useProject((s) => s.uiTheme);
   const tr = locale === 'tr';
-
-  useEffect(() => {
-    applyTheme(uiTheme);
-  }, [uiTheme]);
-
   const activeRail = RAIL.find((r) => r.id === panel);
 
   return (
-    <div className="letra-app">
-      <header className="letra-top">
-        <div className="letra-top-left">
-          <a className="letra-brand" href="#/generator">
-            Neonmatik <em>Letters</em>
-          </a>
-          <button type="button" className="letra-top-ghost" disabled title={tr ? 'Yakında' : 'Coming soon'}>
-            {tr ? 'Dosya' : 'File'}
-          </button>
-          <span className="letra-project-name">{projectName}</span>
-          <span className="letra-save-hint">{tr ? 'Henüz kaydedilmedi' : 'Not saved yet'}</span>
-        </div>
-
-        <div className="letra-mode-toggle" role="radiogroup" aria-label={tr ? 'Mod' : 'Mode'}>
-          <a href="#/letters" className="on" aria-current="page">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M4 17V7l8-3 8 3v10l-8 3z" />
-              <path d="M12 4v16M4 7l8 3 8-3" />
-            </svg>
-            {tr ? '3D Model' : '3D Model'}
-          </a>
-          <a href="#/workshop">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M5 19c4-8 6-12 14-14-2 6-4 9-8 12" />
-              <path d="M8 16l2 2" />
-            </svg>
-            Draw 2D
-          </a>
-        </div>
-
-        <div className="letra-top-right">
-          {actions}
-          <ThemePicker />
-          <div className="lang" title={t('language')}>
-            <button type="button" className={locale === 'en' ? 'on' : ''} onClick={() => setLocale('en')}>
-              EN
-            </button>
-            <button type="button" className={locale === 'tr' ? 'on' : ''} onClick={() => setLocale('tr')}>
-              TR
-            </button>
+    <ProductShell
+      route="letters"
+      title={tr ? '3D HARFLER' : '3D LETTERS'}
+      subtitle={projectName}
+      actions={actions}
+      fullscreen={fullscreen}
+      onToggleFullscreen={onToggleFullscreen}
+    >
+      <div className="letra-app letra-in-shell">
+        <div className="letra-subbar">
+          <div className="letra-mode-toggle" role="radiogroup" aria-label={tr ? 'Mod' : 'Mode'}>
+            <a href="#/letters" className="on" aria-current="page">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M4 17V7l8-3 8 3v10l-8 3z" />
+                <path d="M12 4v16M4 7l8 3 8-3" />
+              </svg>
+              3D Model
+            </a>
+            <a href="#/workshop">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M5 19c4-8 6-12 14-14-2 6-4 9-8 12" />
+                <path d="M8 16l2 2" />
+              </svg>
+              Draw 2D
+            </a>
           </div>
         </div>
-      </header>
 
-      <div className="letra-layout">
-        <aside className="letra-left-tools" aria-label={tr ? 'Araçlar' : 'Tools'}>
-          {leftTools}
-        </aside>
-
-        <main className="letra-stage">
-          {stageBar ? <div className="letra-stage-bar">{stageBar}</div> : null}
-          <div className="letra-stage-view">{stage}</div>
-        </main>
-
-        <div className="letra-right">
-          <nav className="letra-rail" aria-label={tr ? 'Paneller' : 'Panels'}>
-            {RAIL.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={panel === item.id ? 'on' : ''}
-                title={tr ? item.tr : item.en}
-                aria-pressed={panel === item.id}
-                onClick={() => onPanel(item.id)}
-              >
-                <span className="letra-rail-icon" aria-hidden>
-                  {item.icon}
-                </span>
-                <span className="letra-rail-label">{tr ? item.tr : item.en}</span>
-              </button>
-            ))}
-          </nav>
-          <aside className="letra-panel" aria-label={tr ? activeRail?.tr : activeRail?.en}>
-            {panels[panel] ?? null}
+        <div className="letra-layout">
+          <aside className="letra-left-tools" aria-label={tr ? 'Araçlar' : 'Tools'}>
+            {leftTools}
           </aside>
+
+          <main className="letra-stage">
+            {stageBar ? <div className="letra-stage-bar">{stageBar}</div> : null}
+            <div className="letra-stage-view">{stage}</div>
+          </main>
+
+          <div className="letra-right">
+            <nav className="letra-rail" aria-label={tr ? 'Paneller' : 'Panels'}>
+              {RAIL.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={panel === item.id ? 'on' : ''}
+                  title={tr ? item.tr : item.en}
+                  aria-pressed={panel === item.id}
+                  onClick={() => onPanel(item.id)}
+                >
+                  <span className="letra-rail-icon" aria-hidden>
+                    {item.icon}
+                  </span>
+                  <span className="letra-rail-label">{tr ? item.tr : item.en}</span>
+                </button>
+              ))}
+            </nav>
+            <aside className="letra-panel" aria-label={tr ? activeRail?.tr : activeRail?.en}>
+              {panels[panel] ?? null}
+            </aside>
+          </div>
         </div>
       </div>
-    </div>
+    </ProductShell>
   );
 }
 
