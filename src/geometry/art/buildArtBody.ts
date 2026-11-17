@@ -63,9 +63,51 @@ function densify(points: Vec2[], closed: boolean, maxSeg = 2): Vec2[] {
   return out;
 }
 
+function pathsBounds(paths: { points: Vec2[] }[]) {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const path of paths) {
+    for (const p of path.points) {
+      minX = Math.min(minX, p.x);
+      minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x);
+      maxY = Math.max(maxY, p.y);
+    }
+  }
+  if (!Number.isFinite(minX)) {
+    return { minX: 0, minY: 0, maxX: 1, maxY: 1, w: 1, h: 1, cx: 0.5, cy: 0.5 };
+  }
+  const w = Math.max(1, maxX - minX);
+  const h = Math.max(1, maxY - minY);
+  return { minX, minY, maxX, maxY, w, h, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
+}
+
+/** Square plate that encloses path bounds, plus outer margin on every side. */
+export function artSquarePlate(
+  paths: { points: Vec2[] }[],
+  marginMm: number,
+  channelHalfMm: number,
+): { poly: Vec2[]; side: number; content: number; margin: number; cx: number; cy: number } {
+  const b = pathsBounds(paths);
+  const content = Math.max(b.w, b.h);
+  // Keep groove clear of the rim: margin at least half channel + 1 mm.
+  const margin = Math.max(2, marginMm, channelHalfMm + 1);
+  const side = content + 2 * margin;
+  const half = side / 2;
+  const poly = [
+    { x: b.cx - half, y: b.cy - half },
+    { x: b.cx + half, y: b.cy - half },
+    { x: b.cx + half, y: b.cy + half },
+    { x: b.cx - half, y: b.cy + half },
+  ];
+  return { poly, side, content, margin, cx: b.cx, cy: b.cy };
+}
+
 /**
- * Dolu Gövde ART: solid offset body + top-recessed neon groove + cable exit tunnels.
- * Single exportable manifold solid (print-ready STL).
+ * Dolu Gövde ART: solid square plate around the design + top-recessed neon grooves.
+ * Fills the whole interior of the bounding square (with scalable outer margin).
  */
 export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
   const api = await getManifold();
@@ -100,23 +142,32 @@ export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
     };
   }
 
-  const offset = section.nominal.outerWidth / 2;
   const grooveR = section.nominal.innerWidth / 2;
   const height = section.nominal.outerHeight;
   const depth = section.nominal.channelDepth;
   const floorZ = section.nominal.floorZ;
   const holeD = Math.max(2.5, Math.min(6, input.art.cableHoleMm || 3.8));
   const holeR = holeD / 2;
+  const requestedMargin = Math.max(2, input.art.bodyOffsetMm || 15);
 
-  const outers: Vec2[][] = [];
+  const plate = artSquarePlate(paths, requestedMargin, grooveR);
+  if (plate.margin > requestedMargin + 0.05) {
+    warnings.push(
+      `Outer margin raised to ${plate.margin.toFixed(1)} mm so the neon groove stays inside the square plate.`,
+    );
+  }
+  warnings.push(
+    `ART plate ${plate.side.toFixed(1)}×${plate.side.toFixed(1)} mm (content ${plate.content.toFixed(1)} + margin ${plate.margin.toFixed(1)}).`,
+  );
+
+  const outers = [plate.poly];
   const grooves: Vec2[][] = [];
   for (const path of paths) {
-    outers.push(...offsetStroke(path.points, offset, path.closed, 'round'));
     grooves.push(...offsetStroke(path.points, grooveR, path.closed, 'round'));
   }
 
   let body = extrude(api, outers, height);
-  if (!body) throw new Error('ART body outline is empty. Widen the path or increase body offset.');
+  if (!body) throw new Error('ART square plate could not be extruded.');
 
   const groove = extrude(api, grooves, depth + 0.05);
   if (groove) body = body.subtract(groove.translate([0, 0, floorZ]));
@@ -128,7 +179,6 @@ export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
   const addHole = (x: number, y: number) => {
     if (seen.some((p) => Math.hypot(p.x - x, p.y - y) < holeR * 1.4)) return;
     seen.push({ x, y });
-    // From slightly above channel floor down through the bed face.
     const h = floorZ + holeR + 1.5;
     const hole = api.Manifold.cylinder(h, holeR, holeR, 18, false).translate([x, y, -0.3]);
     cableSolid = cableSolid ? cableSolid.add(hole) : hole;
@@ -154,7 +204,6 @@ export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
     resultMesh('channel', `${prefix} ART Body`, 'channel', solidMesh(body), true),
   ];
 
-  // Recessed neon preview (non-export) seated on the groove floor.
   const neon = section.preview.neon;
   if (neon) {
     const loop = neonBodyLoop(neon.width, neon.height, neon.z + oz, 12);
@@ -184,7 +233,13 @@ export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
       `Validation failed for ${failed.map((item) => item.name).join(', ')}. Do not print until resolved.`,
     );
   }
-  const printability = assessPrintability(section.nominal, validation, input.fdm, warnings);
+
+  const nominal = {
+    ...section.nominal,
+    outerWidth: plate.side,
+    wallThickness: plate.margin,
+  };
+  const printability = assessPrintability(nominal, validation, input.fdm, warnings);
 
   const box = body.boundingBox();
   const width = box.max[0] - box.min[0];
@@ -201,7 +256,7 @@ export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
     meshes,
     warnings,
     validation,
-    nominal: section.nominal,
+    nominal,
     material: {
       centerlineMm: length,
       neonMm: length,

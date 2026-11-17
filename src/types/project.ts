@@ -5,9 +5,9 @@ export type GenerationId = 1 | 2 | 3;
 export type BodyStyle = 'channel' | 'art';
 export type FitName = 'tight' | 'standard' | 'loose' | 'custom';
 
-/** Dolu Gövde ART — gömme neon kutu harf (path centerline → solid offset body). */
+/** Dolu Gövde ART — yazıyı saran dolu kare plaka + gömme neon kanalı. */
 export interface ArtBodyParams {
-  /** Centerline → outer face offset (mm). */
+  /** Outer margin beyond the content bounding square (mm). */
   bodyOffsetMm: number;
   /** Total solid height Z (mm). */
   bodyHeightMm: number;

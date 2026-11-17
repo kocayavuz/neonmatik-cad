@@ -118,10 +118,13 @@ export function buildSection(generation: GenerationId, gen1: Gen1Params, gen2: G
   return sectionGen1(gen1);
 }
 
-/** Nominal dims + neon preview for Dolu Gövde ART (recessed channel in solid offset body). */
+/**
+ * Nominal dims + neon preview for Dolu Gövde ART.
+ * Plate XY size is filled in by buildArtBody from path bounds + outer margin.
+ */
 export function sectionArt(art: ArtBodyParams): Section {
   const warnings: string[] = [];
-  const offset = clamp(art.bodyOffsetMm, 8, 50);
+  const margin = clamp(art.bodyOffsetMm, 2, 80);
   const height = clamp(art.bodyHeightMm, 6, 50);
   const channelW = clamp(art.channelWidthMm, 3, 20);
   const bottom = ([1, 1.5, 2] as const).includes(art.bottomFillMm) ? art.bottomFillMm : 1.5;
@@ -133,7 +136,6 @@ export function sectionArt(art: ArtBodyParams): Section {
     );
     depth = maxDepth;
   }
-  const wall = Math.max(0.4, offset - channelW / 2);
   const floorZ = height - depth;
   const neonH = Math.min(channelW * 0.95, Math.max(2, depth * 0.75));
   return {
@@ -141,11 +143,12 @@ export function sectionArt(art: ArtBodyParams): Section {
     loops: [],
     nominal: {
       innerWidth: channelW,
-      outerWidth: offset * 2,
+      // Placeholder — buildArtBody replaces with actual square plate side.
+      outerWidth: margin * 2,
       channelDepth: depth,
       outerHeight: height,
       bottomThickness: floorZ,
-      wallThickness: wall,
+      wallThickness: margin,
       openingWidth: channelW,
       insertionClearance: 0,
       printingTolerance: 0,

@@ -76,8 +76,8 @@ export function NeonChannelPanel() {
             <SliderField
               label={t('artBodyOffset')}
               value={art.bodyOffsetMm}
-              min={8}
-              max={50}
+              min={2}
+              max={80}
               step={0.5}
               tip={t('artBodyOffsetTip')}
               onChange={(bodyOffsetMm, phase) => patchArt({ bodyOffsetMm }, phase)}
