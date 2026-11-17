@@ -42,6 +42,8 @@ function input(over: Partial<BuildInput> = {}): BuildInput {
     art: {
       bodyOffsetMm: 15,
       cornerFilletMm: 4,
+      fillInside: true,
+      fillOutside: true,
       bodyHeightMm: 15,
       channelWidthMm: 4.8,
       channelDepthMm: 11,

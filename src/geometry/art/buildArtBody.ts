@@ -1,7 +1,12 @@
-import { offsetClosedPolygons, offsetStroke, unionPolygons } from '../channel/offset';
+import {
+  normalizeFilledContours,
+  offsetClosedPolygons,
+  offsetStroke,
+  unionPolygons,
+} from '../channel/offset';
 import { neonBodyLoop, sweepProfile } from '../channel/sweep';
 import { getManifold, type ManifoldApi, type ManifoldSolid } from '../manifold/runtime';
-import { polylineLength, type MeshData, type Vec2 } from '../math';
+import { dist2, polylineLength, type MeshData, type Vec2 } from '../math';
 import type { BuildInput, BuildResult, ResultMesh } from '../modelTypes';
 import { sectionArt } from '../profiles/section';
 import { assessPrintability } from '../validation/printability';
@@ -99,45 +104,89 @@ function polyBounds(polys: Vec2[][]) {
   return { width: maxX - minX, height: maxY - minY };
 }
 
+/** Closed, or open with ends close enough to treat as a fillable loop (split heart tip). */
+export function isFillableLoop(points: Vec2[], closed: boolean, grooveHalfMm: number): boolean {
+  if (points.length < 3) return false;
+  if (closed) return true;
+  const gap = dist2(points[0]!, points[points.length - 1]!);
+  return gap <= Math.max(0.8, grooveHalfMm * 1.25);
+}
+
+export type ArtContourOptions = {
+  grooveHalfMm: number;
+  contourMm: number;
+  filletMm: number;
+  fillInside: boolean;
+  fillOutside: boolean;
+};
+
 /**
  * Corel-style contour shell around the whole design:
- * 1) neon footprint ribbons → union (combined ink silhouette)
- * 2) outward contour by `contourMm`
+ * 1) neon footprint ribbons (+ optional filled closed interiors)
+ * 2) optional outward contour (`fillOutside`)
  * 3) optional morphological fillet on the contour outline
  */
 export function artContourShell(
   paths: { points: Vec2[]; closed: boolean }[],
-  grooveHalfMm: number,
-  contourMm: number,
-  filletMm: number,
-): { polys: Vec2[][]; contour: number; fillet: number; footprintCount: number } {
-  const grooveR = Math.max(0.4, grooveHalfMm);
-  const contour = Math.max(0.5, contourMm);
+  opts: ArtContourOptions,
+): {
+  polys: Vec2[][];
+  contour: number;
+  fillet: number;
+  footprintCount: number;
+  filledLoops: number;
+} {
+  const grooveR = Math.max(0.4, opts.grooveHalfMm);
+  const contour = Math.max(0.5, opts.contourMm);
+  const fillInside = opts.fillInside !== false;
+  const fillOutside = opts.fillOutside !== false;
+
   const footprint: Vec2[][] = [];
   for (const path of paths) {
     footprint.push(...offsetStroke(path.points, grooveR, path.closed, 'round', 'round'));
   }
-  let silhouette = unionPolygons(footprint);
-  if (!silhouette.length) {
-    // Fallback: direct stroke at full outer radius (no separate contour step).
+
+  const interiors: Vec2[][] = [];
+  if (fillInside) {
     for (const path of paths) {
-      silhouette.push(...offsetStroke(path.points, grooveR + contour, path.closed, 'round', 'round'));
+      if (!isFillableLoop(path.points, path.closed, grooveR)) continue;
+      interiors.push(path.points.map((p) => ({ ...p })));
+    }
+  }
+  const filledLoops = interiors.length;
+  const interiorPolys = filledLoops ? normalizeFilledContours(interiors) : [];
+
+  let silhouette = unionPolygons([...footprint, ...interiorPolys]);
+  if (!silhouette.length) {
+    for (const path of paths) {
+      silhouette.push(
+        ...offsetStroke(path.points, grooveR + (fillOutside ? contour : 0.01), path.closed, 'round', 'round'),
+      );
     }
     silhouette = unionPolygons(silhouette);
-    return { polys: silhouette, contour, fillet: 0, footprintCount: footprint.length };
+    return { polys: silhouette, contour: fillOutside ? contour : 0, fillet: 0, footprintCount: footprint.length, filledLoops };
   }
 
-  let shell = offsetClosedPolygons(silhouette, contour, 'round');
-  if (!shell.length) shell = silhouette;
+  let shell = silhouette;
+  if (fillOutside) {
+    const grown = offsetClosedPolygons(silhouette, contour, 'round');
+    if (grown.length) shell = grown;
+  }
 
-  const fillet = Math.max(0, filletMm);
+  const fillet = Math.max(0, opts.filletMm);
   if (fillet >= 0.5) {
     const bloated = offsetClosedPolygons(shell, fillet, 'round');
     const rounded = bloated.length ? offsetClosedPolygons(bloated, -fillet, 'round') : [];
     if (rounded.length) shell = rounded;
   }
 
-  return { polys: shell, contour, fillet, footprintCount: footprint.length };
+  return {
+    polys: shell,
+    contour: fillOutside ? contour : 0,
+    fillet,
+    footprintCount: footprint.length,
+    filledLoops,
+  };
 }
 
 /**
@@ -189,14 +238,26 @@ export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
       : null;
   const reqContour = Math.max(0.5, input.art.bodyOffsetMm ?? legacyMargin ?? 15);
   const reqFillet = Math.max(0, input.art.cornerFilletMm ?? 0);
+  const fillInside = input.art.fillInside !== false;
+  const fillOutside = input.art.fillOutside !== false;
 
-  const shell = artContourShell(paths, grooveR, reqContour, reqFillet);
+  const shell = artContourShell(paths, {
+    grooveHalfMm: grooveR,
+    contourMm: reqContour,
+    filletMm: reqFillet,
+    fillInside,
+    fillOutside,
+  });
   if (!shell.polys.length) throw new Error('ART contour shell is empty — check path length vs channel width.');
 
   const bounds = polyBounds(shell.polys);
   const content = pathsBounds(paths);
+  const fillBits = [
+    fillInside ? `fill-in×${shell.filledLoops}` : 'hollow-in',
+    fillOutside ? 'fill-out' : 'no-out',
+  ].join(', ');
   warnings.push(
-    `ART contour shell ${bounds.width.toFixed(1)}×${bounds.height.toFixed(1)} mm (content ${content.w.toFixed(1)}×${content.h.toFixed(1)}, contour ${shell.contour.toFixed(1)} mm, fillet ${shell.fillet.toFixed(1)}).`,
+    `ART contour shell ${bounds.width.toFixed(1)}×${bounds.height.toFixed(1)} mm (content ${content.w.toFixed(1)}×${content.h.toFixed(1)}, contour ${shell.contour.toFixed(1)} mm, fillet ${shell.fillet.toFixed(1)}, ${fillBits}).`,
   );
 
   const outers = shell.polys;

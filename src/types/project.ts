@@ -11,6 +11,10 @@ export interface ArtBodyParams {
   bodyOffsetMm: number;
   /** Soften sharp corners of the contour outline (mm). 0 = leave as-offset. */
   cornerFilletMm: number;
+  /** Fill interiors of closed shapes (heart, logo loops) so they are not hollow. */
+  fillInside: boolean;
+  /** Grow an outer contour shell beyond the neon footprint. */
+  fillOutside: boolean;
   /** @deprecated Migrated into bodyOffsetMm — kept for old project JSON. */
   bodyMarginXMm?: number;
   /** @deprecated Migrated into bodyOffsetMm — kept for old project JSON. */
@@ -418,6 +422,8 @@ export function defaultArtBody(): ArtBodyParams {
   return {
     bodyOffsetMm: 15,
     cornerFilletMm: 4,
+    fillInside: true,
+    fillOutside: true,
     bodyHeightMm: 15,
     channelWidthMm: 4.8,
     channelDepthMm: 11,
@@ -452,6 +458,8 @@ export function normalizeArtBody(raw?: Partial<ArtBodyParams> | null): ArtBodyPa
     ...raw,
     bodyOffsetMm: offset,
     cornerFilletMm: fillet,
+    fillInside: typeof raw.fillInside === 'boolean' ? raw.fillInside : base.fillInside,
+    fillOutside: typeof raw.fillOutside === 'boolean' ? raw.fillOutside : base.fillOutside,
     bottomFillMm: bottom === 1 || bottom === 1.5 || bottom === 2 ? bottom : base.bottomFillMm,
   };
 }

@@ -32,6 +32,25 @@ function artInput(over: Partial<BuildInput> = {}): BuildInput {
   };
 }
 
+function signedArea(poly: { x: number; y: number }[]) {
+  let area = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!;
+    const c = poly[(i + 1) % poly.length]!;
+    area += a.x * c.y - c.x * a.y;
+  }
+  return area / 2;
+}
+
+function polyArea(poly: { x: number; y: number }[]) {
+  return Math.abs(signedArea(poly));
+}
+
+/** Net filled area (outers − holes) after Clipper winding. */
+function netArea(polys: { x: number; y: number }[][]) {
+  return Math.abs(polys.reduce((sum, poly) => sum + signedArea(poly), 0));
+}
+
 describe('sectionArt', () => {
   it('clamps channel depth to leave bottom fill', () => {
     const section = sectionArt({
@@ -47,6 +66,14 @@ describe('sectionArt', () => {
 });
 
 describe('artContourShell', () => {
+  const baseOpts = {
+    grooveHalfMm: 2.4,
+    contourMm: 10,
+    filletMm: 0,
+    fillInside: false,
+    fillOutside: true,
+  };
+
   it('follows an L-shaped path instead of filling a rectangle', () => {
     const L = [
       {
@@ -58,10 +85,8 @@ describe('artContourShell', () => {
         closed: false,
       },
     ];
-    const shell = artContourShell(L, 2.4, 10, 0);
+    const shell = artContourShell(L, baseOpts);
     expect(shell.polys.length).toBeGreaterThan(0);
-    // Contour around L is not a solid 40×30+margins rectangle — leave a missing corner void.
-    // Bounding box still covers the L, but polygon area is well below the AABB of a plate.
     const b = shell.polys[0]!;
     expect(b.length).toBeGreaterThan(8);
     let minX = Infinity;
@@ -75,15 +100,7 @@ describe('artContourShell', () => {
       maxY = Math.max(maxY, p.y);
     }
     const boxArea = (maxX - minX) * (maxY - minY);
-    // Approx polygon area (shoelace).
-    let area = 0;
-    for (let i = 0; i < b.length; i++) {
-      const a = b[i]!;
-      const c = b[(i + 1) % b.length]!;
-      area += a.x * c.y - c.x * a.y;
-    }
-    area = Math.abs(area) / 2;
-    expect(area).toBeLessThan(boxArea * 0.85);
+    expect(polyArea(b)).toBeLessThan(boxArea * 0.85);
   });
 
   it('merges nearby strokes into one contour shell', () => {
@@ -91,9 +108,45 @@ describe('artContourShell', () => {
       { points: [{ x: 0, y: 0 }, { x: 40, y: 0 }], closed: false },
       { points: [{ x: 8, y: 6 }, { x: 40, y: 6 }], closed: false },
     ];
-    const shell = artContourShell(paths, 2.4, 8, 2);
+    const shell = artContourShell(paths, { ...baseOpts, contourMm: 8, filletMm: 2 });
     expect(shell.polys.length).toBe(1);
     expect(shell.contour).toBeCloseTo(8, 5);
+  });
+
+  it('fillInside solid-fills a closed heart-like loop', () => {
+    // Diamond closed loop — hollow ribbon vs filled interior.
+    const diamond = [
+      {
+        closed: true,
+        points: [
+          { x: 0, y: 20 },
+          { x: 20, y: 0 },
+          { x: 0, y: -20 },
+          { x: -20, y: 0 },
+        ],
+      },
+    ];
+    const hollow = artContourShell(diamond, {
+      ...baseOpts,
+      contourMm: 4,
+      fillInside: false,
+      fillOutside: false,
+    });
+    const filled = artContourShell(diamond, {
+      ...baseOpts,
+      contourMm: 4,
+      fillInside: true,
+      fillOutside: false,
+    });
+    expect(filled.filledLoops).toBe(1);
+    expect(hollow.filledLoops).toBe(0);
+    expect(netArea(filled.polys)).toBeGreaterThan(netArea(hollow.polys) * 1.5);
+  });
+
+  it('fillOutside false keeps contour distance at 0', () => {
+    const paths = [{ points: [{ x: 0, y: 0 }, { x: 50, y: 0 }], closed: false }];
+    const shell = artContourShell(paths, { ...baseOpts, fillOutside: false });
+    expect(shell.contour).toBe(0);
   });
 });
 
@@ -117,25 +170,43 @@ describe('buildArtBody', () => {
     expect(result.warnings.some((w) => w.includes('ART contour'))).toBe(true);
   }, 30000);
 
-  it('adds cable holes for closed paths', async () => {
-    const closed = await buildArtBody(
+  it('fills closed path interior when fillInside is on', async () => {
+    const hollow = await buildArtBody(
       artInput({
+        art: { ...defaultArtBody(), fillInside: false, fillOutside: false, bodyOffsetMm: 4 },
         paths: [
           {
-            id: 'o',
+            id: 'heart',
             closed: true,
             points: [
-              { x: 0, y: 0 },
-              { x: 40, y: 0 },
-              { x: 40, y: 30 },
-              { x: 0, y: 30 },
+              { x: 0, y: 25 },
+              { x: 25, y: 0 },
+              { x: 0, y: -25 },
+              { x: -25, y: 0 },
             ],
           },
         ],
         pathLength: 140,
       }),
     );
-    expect(closed.material.solidVolumeMm3).toBeGreaterThan(100);
-    expect(closed.meshes.filter((m) => m.export)).toHaveLength(1);
+    const filled = await buildArtBody(
+      artInput({
+        art: { ...defaultArtBody(), fillInside: true, fillOutside: false, bodyOffsetMm: 4 },
+        paths: [
+          {
+            id: 'heart',
+            closed: true,
+            points: [
+              { x: 0, y: 25 },
+              { x: 25, y: 0 },
+              { x: 0, y: -25 },
+              { x: -25, y: 0 },
+            ],
+          },
+        ],
+        pathLength: 140,
+      }),
+    );
+    expect(filled.material.solidVolumeMm3).toBeGreaterThan(hollow.material.solidVolumeMm3 * 1.4);
   }, 30000);
 });

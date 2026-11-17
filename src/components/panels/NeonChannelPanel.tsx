@@ -73,6 +73,28 @@ export function NeonChannelPanel() {
         <>
           <section className="sf-block">
             <h2 className="sf-block-title">2 · {t('artBody')}</h2>
+            <div className="field">
+              <span title={t('artFillTip')}>{t('artFill')}</span>
+              <div className="gen-tabs gen-tabs-row" role="group" aria-label={t('artFill')}>
+                <button
+                  type="button"
+                  className={art.fillInside ? 'on' : ''}
+                  title={t('artFillInsideTip')}
+                  onClick={() => patchArt({ fillInside: !art.fillInside })}
+                >
+                  {t('artFillInside')}
+                </button>
+                <button
+                  type="button"
+                  className={art.fillOutside ? 'on' : ''}
+                  title={t('artFillOutsideTip')}
+                  onClick={() => patchArt({ fillOutside: !art.fillOutside })}
+                >
+                  {t('artFillOutside')}
+                </button>
+              </div>
+              <p className="note">{t('artFillTip')}</p>
+            </div>
             <SliderField
               label={t('artBodyOffset')}
               value={art.bodyOffsetMm}
