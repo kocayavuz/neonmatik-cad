@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultArtBody, defaultGen1, defaultGen2, defaultGen3, defaultManufacturing } from '../../types/project';
 import type { BuildInput } from '../modelTypes';
-import { artPlateRect, buildArtBody, roundedRectPoly } from './buildArtBody';
+import { artContourShell, buildArtBody } from './buildArtBody';
 import { sectionArt } from '../profiles/section';
 
 function artInput(over: Partial<BuildInput> = {}): BuildInput {
@@ -46,31 +46,62 @@ describe('sectionArt', () => {
   });
 });
 
-describe('artPlateRect', () => {
-  it('applies independent X/Y margins around content', () => {
-    const paths = [{ points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 40 }, { x: 0, y: 40 }] }];
-    const plate = artPlateRect(paths, 20, 10, 2.4, 0);
-    expect(plate.contentW).toBeCloseTo(100, 5);
-    expect(plate.contentH).toBeCloseTo(40, 5);
-    expect(plate.width).toBeCloseTo(140, 5);
-    expect(plate.height).toBeCloseTo(60, 5);
-    expect(plate.marginX).toBeCloseTo(20, 5);
-    expect(plate.marginY).toBeCloseTo(10, 5);
+describe('artContourShell', () => {
+  it('follows an L-shaped path instead of filling a rectangle', () => {
+    const L = [
+      {
+        points: [
+          { x: 0, y: 0 },
+          { x: 0, y: 40 },
+          { x: 30, y: 40 },
+        ],
+        closed: false,
+      },
+    ];
+    const shell = artContourShell(L, 2.4, 10, 0);
+    expect(shell.polys.length).toBeGreaterThan(0);
+    // Contour around L is not a solid 40×30+margins rectangle — leave a missing corner void.
+    // Bounding box still covers the L, but polygon area is well below the AABB of a plate.
+    const b = shell.polys[0]!;
+    expect(b.length).toBeGreaterThan(8);
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const p of b) {
+      minX = Math.min(minX, p.x);
+      minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x);
+      maxY = Math.max(maxY, p.y);
+    }
+    const boxArea = (maxX - minX) * (maxY - minY);
+    // Approx polygon area (shoelace).
+    let area = 0;
+    for (let i = 0; i < b.length; i++) {
+      const a = b[i]!;
+      const c = b[(i + 1) % b.length]!;
+      area += a.x * c.y - c.x * a.y;
+    }
+    area = Math.abs(area) / 2;
+    expect(area).toBeLessThan(boxArea * 0.85);
   });
 
-  it('fillets corners when radius > 0', () => {
-    const sharp = roundedRectPoly(0, 0, 100, 50, 0);
-    const round = roundedRectPoly(0, 0, 100, 50, 8);
-    expect(sharp).toHaveLength(4);
-    expect(round.length).toBeGreaterThan(16);
+  it('merges nearby strokes into one contour shell', () => {
+    const paths = [
+      { points: [{ x: 0, y: 0 }, { x: 40, y: 0 }], closed: false },
+      { points: [{ x: 8, y: 6 }, { x: 40, y: 6 }], closed: false },
+    ];
+    const shell = artContourShell(paths, 2.4, 8, 2);
+    expect(shell.polys.length).toBe(1);
+    expect(shell.contour).toBeCloseTo(8, 5);
   });
 });
 
 describe('buildArtBody', () => {
-  it('builds a filled plate with X/Y margins and neon preview', async () => {
+  it('builds a contour shell with recessed neon preview', async () => {
     const result = await buildArtBody(
       artInput({
-        art: { ...defaultArtBody(), bodyMarginXMm: 12, bodyMarginYMm: 8, cornerFilletMm: 5 },
+        art: { ...defaultArtBody(), bodyOffsetMm: 10, cornerFilletMm: 3 },
         paths: [
           { id: 'a', points: [{ x: 0, y: 10 }, { x: 60, y: 10 }], closed: false },
           { id: 'b', points: [{ x: 0, y: 0 }, { x: 60, y: 0 }], closed: false },
@@ -80,11 +111,10 @@ describe('buildArtBody', () => {
     );
     const exported = result.meshes.filter((m) => m.export);
     expect(exported).toHaveLength(1);
-    expect(result.nominal.outerWidth).toBeCloseTo(84, 0); // 60 + 2*12
-    expect(result.material.size.x).toBeGreaterThan(result.material.size.y);
+    expect(result.material.size.x).toBeGreaterThan(60);
     expect(result.meshes.some((m) => m.role === 'silicone' && !m.export)).toBe(true);
     expect(result.validation.every((v) => v.watertight)).toBe(true);
-    expect(result.warnings.some((w) => w.includes('ART plate'))).toBe(true);
+    expect(result.warnings.some((w) => w.includes('ART contour'))).toBe(true);
   }, 30000);
 
   it('adds cable holes for closed paths', async () => {

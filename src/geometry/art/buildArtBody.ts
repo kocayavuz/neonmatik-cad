@@ -1,4 +1,4 @@
-import { offsetStroke } from '../channel/offset';
+import { offsetClosedPolygons, offsetStroke, unionPolygons } from '../channel/offset';
 import { neonBodyLoop, sweepProfile } from '../channel/sweep';
 import { getManifold, type ManifoldApi, type ManifoldSolid } from '../manifold/runtime';
 import { polylineLength, type MeshData, type Vec2 } from '../math';
@@ -77,95 +77,71 @@ function pathsBounds(paths: { points: Vec2[] }[]) {
     }
   }
   if (!Number.isFinite(minX)) {
-    return { minX: 0, minY: 0, maxX: 1, maxY: 1, w: 1, h: 1, cx: 0.5, cy: 0.5 };
+    return { minX: 0, minY: 0, maxX: 1, maxY: 1, w: 1, h: 1 };
   }
-  const w = Math.max(1, maxX - minX);
-  const h = Math.max(1, maxY - minY);
-  return { minX, minY, maxX, maxY, w, h, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
+  return { minX, minY, maxX, maxY, w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
 }
 
-/** Axis-aligned plate with independent X/Y margins and optional corner fillet. */
-export function roundedRectPoly(
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  radiusMm: number,
-  segments = 8,
-): Vec2[] {
-  const w = Math.max(0.5, x1 - x0);
-  const h = Math.max(0.5, y1 - y0);
-  const r = Math.max(0, Math.min(radiusMm, w / 2 - 0.05, h / 2 - 0.05));
-  if (r < 0.05) {
-    return [
-      { x: x0, y: y0 },
-      { x: x1, y: y0 },
-      { x: x1, y: y1 },
-      { x: x0, y: y1 },
-    ];
-  }
-  const arc = (cx: number, cy: number, a0: number, a1: number) => {
-    const pts: Vec2[] = [];
-    for (let i = 0; i <= segments; i++) {
-      const t = a0 + ((a1 - a0) * i) / segments;
-      pts.push({ x: cx + Math.cos(t) * r, y: cy + Math.sin(t) * r });
+function polyBounds(polys: Vec2[][]) {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const poly of polys) {
+    for (const p of poly) {
+      minX = Math.min(minX, p.x);
+      minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x);
+      maxY = Math.max(maxY, p.y);
     }
-    return pts;
-  };
-  // CCW from bottom-left, outward arcs at each corner.
-  return [
-    ...arc(x0 + r, y0 + r, Math.PI, Math.PI * 1.5),
-    ...arc(x1 - r, y0 + r, Math.PI * 1.5, Math.PI * 2),
-    ...arc(x1 - r, y1 - r, 0, Math.PI * 0.5),
-    ...arc(x0 + r, y1 - r, Math.PI * 0.5, Math.PI),
-  ];
-}
-
-export function artPlateRect(
-  paths: { points: Vec2[] }[],
-  marginXMm: number,
-  marginYMm: number,
-  channelHalfMm: number,
-  filletMm: number,
-): {
-  poly: Vec2[];
-  width: number;
-  height: number;
-  contentW: number;
-  contentH: number;
-  marginX: number;
-  marginY: number;
-  fillet: number;
-  cx: number;
-  cy: number;
-} {
-  const b = pathsBounds(paths);
-  const minMargin = channelHalfMm + 1;
-  const marginX = Math.max(2, marginXMm, minMargin);
-  const marginY = Math.max(2, marginYMm, minMargin);
-  const x0 = b.minX - marginX;
-  const y0 = b.minY - marginY;
-  const x1 = b.maxX + marginX;
-  const y1 = b.maxY + marginY;
-  const width = x1 - x0;
-  const height = y1 - y0;
-  const fillet = Math.max(0, Math.min(filletMm, width / 2 - 0.1, height / 2 - 0.1));
-  return {
-    poly: roundedRectPoly(x0, y0, x1, y1, fillet, 10),
-    width,
-    height,
-    contentW: b.w,
-    contentH: b.h,
-    marginX,
-    marginY,
-    fillet,
-    cx: b.cx,
-    cy: b.cy,
-  };
+  }
+  if (!Number.isFinite(minX)) return { width: 0, height: 0 };
+  return { width: maxX - minX, height: maxY - minY };
 }
 
 /**
- * Dolu Gövde ART: solid rectangular plate (X/Y margins + fillet) + recessed neon grooves.
+ * Corel-style contour shell around the whole design:
+ * 1) neon footprint ribbons → union (combined ink silhouette)
+ * 2) outward contour by `contourMm`
+ * 3) optional morphological fillet on the contour outline
+ */
+export function artContourShell(
+  paths: { points: Vec2[]; closed: boolean }[],
+  grooveHalfMm: number,
+  contourMm: number,
+  filletMm: number,
+): { polys: Vec2[][]; contour: number; fillet: number; footprintCount: number } {
+  const grooveR = Math.max(0.4, grooveHalfMm);
+  const contour = Math.max(0.5, contourMm);
+  const footprint: Vec2[][] = [];
+  for (const path of paths) {
+    footprint.push(...offsetStroke(path.points, grooveR, path.closed, 'round', 'round'));
+  }
+  let silhouette = unionPolygons(footprint);
+  if (!silhouette.length) {
+    // Fallback: direct stroke at full outer radius (no separate contour step).
+    for (const path of paths) {
+      silhouette.push(...offsetStroke(path.points, grooveR + contour, path.closed, 'round', 'round'));
+    }
+    silhouette = unionPolygons(silhouette);
+    return { polys: silhouette, contour, fillet: 0, footprintCount: footprint.length };
+  }
+
+  let shell = offsetClosedPolygons(silhouette, contour, 'round');
+  if (!shell.length) shell = silhouette;
+
+  const fillet = Math.max(0, filletMm);
+  if (fillet >= 0.5) {
+    const bloated = offsetClosedPolygons(shell, fillet, 'round');
+    const rounded = bloated.length ? offsetClosedPolygons(bloated, -fillet, 'round') : [];
+    if (rounded.length) shell = rounded;
+  }
+
+  return { polys: shell, contour, fillet, footprintCount: footprint.length };
+}
+
+/**
+ * Dolu Gövde ART: Corel-style contour shell of the design + recessed neon grooves.
  */
 export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
   const api = await getManifold();
@@ -206,34 +182,36 @@ export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
   const floorZ = section.nominal.floorZ;
   const holeD = Math.max(2.5, Math.min(6, input.art.cableHoleMm || 3.8));
   const holeR = holeD / 2;
-  const reqX = Math.max(2, input.art.bodyMarginXMm ?? input.art.bodyOffsetMm ?? 15);
-  const reqY = Math.max(2, input.art.bodyMarginYMm ?? input.art.bodyOffsetMm ?? 15);
+
+  const legacyMargin =
+    typeof input.art.bodyMarginXMm === 'number' || typeof input.art.bodyMarginYMm === 'number'
+      ? ((input.art.bodyMarginXMm ?? 15) + (input.art.bodyMarginYMm ?? 15)) / 2
+      : null;
+  const reqContour = Math.max(0.5, input.art.bodyOffsetMm ?? legacyMargin ?? 15);
   const reqFillet = Math.max(0, input.art.cornerFilletMm ?? 0);
 
-  const plate = artPlateRect(paths, reqX, reqY, grooveR, reqFillet);
-  if (plate.marginX > reqX + 0.05 || plate.marginY > reqY + 0.05) {
-    warnings.push(
-      `Margins raised to ${plate.marginX.toFixed(1)}×${plate.marginY.toFixed(1)} mm so the neon groove stays inside the plate.`,
-    );
-  }
+  const shell = artContourShell(paths, grooveR, reqContour, reqFillet);
+  if (!shell.polys.length) throw new Error('ART contour shell is empty — check path length vs channel width.');
+
+  const bounds = polyBounds(shell.polys);
+  const content = pathsBounds(paths);
   warnings.push(
-    `ART plate ${plate.width.toFixed(1)}×${plate.height.toFixed(1)} mm (content ${plate.contentW.toFixed(1)}×${plate.contentH.toFixed(1)}, margin ${plate.marginX.toFixed(1)}×${plate.marginY.toFixed(1)}, fillet ${plate.fillet.toFixed(1)}).`,
+    `ART contour shell ${bounds.width.toFixed(1)}×${bounds.height.toFixed(1)} mm (content ${content.w.toFixed(1)}×${content.h.toFixed(1)}, contour ${shell.contour.toFixed(1)} mm, fillet ${shell.fillet.toFixed(1)}).`,
   );
 
-  const outers = [plate.poly];
+  const outers = shell.polys;
   const grooves: Vec2[][] = [];
   for (const path of paths) {
     grooves.push(...offsetStroke(path.points, grooveR, path.closed, 'round'));
   }
 
   let body = extrude(api, outers, height);
-  if (!body) throw new Error('ART plate could not be extruded.');
+  if (!body) throw new Error('ART contour could not be extruded.');
 
   const groove = extrude(api, grooves, depth + 0.05);
   if (groove) body = body.subtract(groove.translate([0, 0, floorZ]));
   else warnings.push('Could not cut the recessed neon channel. Check path sharpness vs channel width.');
 
-  // Cable tunnels: open paths → start+end; closed → one hole at start.
   let cableSolid: ManifoldSolid | null = null;
   const seen: { x: number; y: number }[] = [];
   const addHole = (x: number, y: number) => {
@@ -296,8 +274,8 @@ export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
 
   const nominal = {
     ...section.nominal,
-    outerWidth: plate.width,
-    wallThickness: Math.min(plate.marginX, plate.marginY),
+    outerWidth: Math.max(bounds.width, bounds.height),
+    wallThickness: shell.contour,
   };
   const printability = assessPrintability(nominal, validation, input.fdm, warnings);
 

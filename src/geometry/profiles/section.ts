@@ -120,11 +120,11 @@ export function buildSection(generation: GenerationId, gen1: Gen1Params, gen2: G
 
 /**
  * Nominal dims + neon preview for Dolu Gövde ART.
- * Plate XY size is filled in by buildArtBody from path bounds + outer margin.
+ * Outer XY footprint is filled in by buildArtBody from the Corel-style contour shell.
  */
 export function sectionArt(art: ArtBodyParams): Section {
   const warnings: string[] = [];
-  const margin = clamp(art.bodyMarginXMm ?? art.bodyOffsetMm ?? 15, 2, 80);
+  const margin = clamp(art.bodyOffsetMm ?? art.bodyMarginXMm ?? 15, 0.5, 80);
   const height = clamp(art.bodyHeightMm, 6, 50);
   const channelW = clamp(art.channelWidthMm, 3, 20);
   const bottom = ([1, 1.5, 2] as const).includes(art.bottomFillMm) ? art.bottomFillMm : 1.5;
@@ -143,8 +143,8 @@ export function sectionArt(art: ArtBodyParams): Section {
     loops: [],
     nominal: {
       innerWidth: channelW,
-      // Placeholder — buildArtBody replaces with actual square plate side.
-      outerWidth: margin * 2,
+      // Placeholder — buildArtBody replaces with actual contour shell size.
+      outerWidth: margin * 2 + channelW,
       channelDepth: depth,
       outerHeight: height,
       bottomThickness: floorZ,

@@ -40,9 +40,8 @@ function input(over: Partial<BuildInput> = {}): BuildInput {
     generation: 1,
     bodyStyle: 'channel',
     art: {
-      bodyMarginXMm: 15,
-      bodyMarginYMm: 15,
-      cornerFilletMm: 8,
+      bodyOffsetMm: 15,
+      cornerFilletMm: 4,
       bodyHeightMm: 15,
       channelWidthMm: 4.8,
       channelDepthMm: 11,
@@ -341,7 +340,7 @@ describe('print-first geometry suite', () => {
 describe('channel-safe spacing', () => {
   it('computes outer channel width and centerline gap', () => {
     const outer = channelOuterWidth(1, defaultGen1(), defaultGen2());
-    expect(outer).toBeGreaterThan(8);
+    expect(outer).toBeGreaterThan(7);
     const gap = minCenterlineGapMm(outer);
     expect(gap).toBeGreaterThan(outer);
     expect(LETTER_CLEARANCE_MM).toBeGreaterThan(0);

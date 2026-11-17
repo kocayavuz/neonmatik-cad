@@ -74,28 +74,19 @@ export function NeonChannelPanel() {
           <section className="sf-block">
             <h2 className="sf-block-title">2 · {t('artBody')}</h2>
             <SliderField
-              label={t('artBodyMarginX')}
-              value={art.bodyMarginXMm}
-              min={2}
+              label={t('artBodyOffset')}
+              value={art.bodyOffsetMm}
+              min={1}
               max={80}
               step={0.5}
-              tip={t('artBodyMarginXTip')}
-              onChange={(bodyMarginXMm, phase) => patchArt({ bodyMarginXMm }, phase)}
-            />
-            <SliderField
-              label={t('artBodyMarginY')}
-              value={art.bodyMarginYMm}
-              min={2}
-              max={80}
-              step={0.5}
-              tip={t('artBodyMarginYTip')}
-              onChange={(bodyMarginYMm, phase) => patchArt({ bodyMarginYMm }, phase)}
+              tip={t('artBodyOffsetTip')}
+              onChange={(bodyOffsetMm, phase) => patchArt({ bodyOffsetMm }, phase)}
             />
             <SliderField
               label={t('artCornerFillet')}
               value={art.cornerFilletMm}
               min={0}
-              max={60}
+              max={40}
               step={0.5}
               tip={t('artCornerFilletTip')}
               onChange={(cornerFilletMm, phase) => patchArt({ cornerFilletMm }, phase)}

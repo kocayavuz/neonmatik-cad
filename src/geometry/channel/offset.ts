@@ -201,6 +201,32 @@ export function normalizeFilledContours(polys: Vec2[][]): Vec2[][] {
   });
 }
 
+/** Boolean-union closed polygons (NonZero). Used to merge neon footprints before contour. */
+export function unionPolygons(polys: Vec2[][]): Vec2[][] {
+  const cleaned = polys
+    .map((poly) => cleanupPolyline(poly, true, 0.02))
+    .filter((poly) => poly.length >= 3 && Math.abs(polygonArea(poly)) > 1e-4);
+  if (!cleaned.length) return [];
+  if (cleaned.length === 1) return normalizeFilledContours(cleaned);
+
+  const clipper = new ClipperLib.Clipper();
+  const paths = cleaned.map((poly) =>
+    poly.map((point) => ({ X: Math.round(point.x * SCALE), Y: Math.round(point.y * SCALE) })),
+  );
+  clipper.AddPaths(paths, ClipperLib.PolyType.ptSubject, true);
+  const solution: { X: number; Y: number }[][] = [];
+  clipper.Execute(
+    ClipperLib.ClipType.ctUnion,
+    solution,
+    ClipperLib.PolyFillType.pftNonZero,
+    ClipperLib.PolyFillType.pftNonZero,
+  );
+  const out = solution
+    .map((poly) => cleanupPolyline(poly.map((p) => ({ x: p.X / SCALE, y: p.Y / SCALE })), true, 0.012))
+    .filter((poly) => poly.length >= 3 && Math.abs(polygonArea(poly)) > 1e-4);
+  return normalizeFilledContours(out);
+}
+
 /**
  * Inset/outset a closed filled polygon (positive = expand, negative = shrink).
  * Used by 3D letters for wall seats — same Clipper path LetraMaker-class tools use.

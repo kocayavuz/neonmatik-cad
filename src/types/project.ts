@@ -5,16 +5,16 @@ export type GenerationId = 1 | 2 | 3;
 export type BodyStyle = 'channel' | 'art';
 export type FitName = 'tight' | 'standard' | 'loose' | 'custom';
 
-/** Dolu Gövde ART — yazıyı saran dolu plaka + gömme neon kanalı. */
+/** Dolu Gövde ART — Corel-style contour shell around the design + recessed neon groove. */
 export interface ArtBodyParams {
-  /** Outer margin beyond content bounds on X / width (mm). */
-  bodyMarginXMm: number;
-  /** Outer margin beyond content bounds on Y / height (mm). */
-  bodyMarginYMm: number;
-  /** Plate corner fillet radius (mm). 0 = sharp corners. */
+  /** Contour distance beyond the neon footprint (mm) — shell follows the writing. */
+  bodyOffsetMm: number;
+  /** Soften sharp corners of the contour outline (mm). 0 = leave as-offset. */
   cornerFilletMm: number;
-  /** @deprecated Migrated to bodyMarginX/Y — kept for old project JSON. */
-  bodyOffsetMm?: number;
+  /** @deprecated Migrated into bodyOffsetMm — kept for old project JSON. */
+  bodyMarginXMm?: number;
+  /** @deprecated Migrated into bodyOffsetMm — kept for old project JSON. */
+  bodyMarginYMm?: number;
   /** Total solid height Z (mm). */
   bodyHeightMm: number;
   /** Recessed neon groove width (mm). */
@@ -416,9 +416,8 @@ export const SAMPLE_SVG = textToMonolineSvg(SAMPLE_SIGN_TEXT, {
 
 export function defaultArtBody(): ArtBodyParams {
   return {
-    bodyMarginXMm: 15,
-    bodyMarginYMm: 15,
-    cornerFilletMm: 8,
+    bodyOffsetMm: 15,
+    cornerFilletMm: 4,
     bodyHeightMm: 15,
     channelWidthMm: 4.8,
     channelDepthMm: 11,
@@ -427,19 +426,22 @@ export function defaultArtBody(): ArtBodyParams {
   };
 }
 
-/** Normalize legacy ART fields (single bodyOffsetMm → X/Y margins). */
+/** Normalize ART fields (legacy X/Y plate margins → single contour offset). */
 export function normalizeArtBody(raw?: Partial<ArtBodyParams> | null): ArtBodyParams {
   const base = defaultArtBody();
   if (!raw) return base;
-  const legacy = typeof raw.bodyOffsetMm === 'number' && Number.isFinite(raw.bodyOffsetMm) ? raw.bodyOffsetMm : null;
-  const marginX =
-    typeof raw.bodyMarginXMm === 'number' && Number.isFinite(raw.bodyMarginXMm)
-      ? raw.bodyMarginXMm
-      : legacy ?? base.bodyMarginXMm;
-  const marginY =
-    typeof raw.bodyMarginYMm === 'number' && Number.isFinite(raw.bodyMarginYMm)
-      ? raw.bodyMarginYMm
-      : legacy ?? base.bodyMarginYMm;
+  const fromXY =
+    typeof raw.bodyMarginXMm === 'number' || typeof raw.bodyMarginYMm === 'number'
+      ? ((typeof raw.bodyMarginXMm === 'number' && Number.isFinite(raw.bodyMarginXMm) ? raw.bodyMarginXMm : 15) +
+          (typeof raw.bodyMarginYMm === 'number' && Number.isFinite(raw.bodyMarginYMm) ? raw.bodyMarginYMm : 15)) /
+        2
+      : null;
+  const offset =
+    typeof raw.bodyOffsetMm === 'number' && Number.isFinite(raw.bodyOffsetMm)
+      ? Math.max(0.5, raw.bodyOffsetMm)
+      : fromXY != null
+        ? Math.max(0.5, fromXY)
+        : base.bodyOffsetMm;
   const fillet =
     typeof raw.cornerFilletMm === 'number' && Number.isFinite(raw.cornerFilletMm)
       ? Math.max(0, raw.cornerFilletMm)
@@ -448,8 +450,7 @@ export function normalizeArtBody(raw?: Partial<ArtBodyParams> | null): ArtBodyPa
   return {
     ...base,
     ...raw,
-    bodyMarginXMm: marginX,
-    bodyMarginYMm: marginY,
+    bodyOffsetMm: offset,
     cornerFilletMm: fillet,
     bottomFillMm: bottom === 1 || bottom === 1.5 || bottom === 2 ? bottom : base.bottomFillMm,
   };
