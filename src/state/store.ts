@@ -9,6 +9,7 @@ import {
   SAMPLE_SVG,
   defaultAppearance,
   defaultArtBody,
+  normalizeArtBody,
   defaultGen1,
   defaultGen2,
   defaultGen3,
@@ -187,7 +188,7 @@ export function toProject(state: ProjectData): ProjectData {
     svgName: state.svgName,
     generation: state.generation,
     bodyStyle: state.bodyStyle ?? 'channel',
-    art: state.art ?? defaultArtBody(),
+    art: normalizeArtBody(state.art),
     gen1: state.gen1,
     gen2: state.gen2,
     gen3: state.gen3,
@@ -268,7 +269,7 @@ function hydrateProject(parsed: ProjectData): ProjectData {
       },
       gen3: { ...base.gen3, ...parsed.gen3 },
       bodyStyle: parsed.bodyStyle === 'art' ? 'art' : 'channel',
-      art: { ...base.art, ...(parsed.art ?? {}) },
+      art: normalizeArtBody({ ...base.art, ...(parsed.art ?? {}) }),
       printers: (() => {
         const list = parsed.printers?.length ? parsed.printers : defaultPrinters();
         const first = list[0]!;

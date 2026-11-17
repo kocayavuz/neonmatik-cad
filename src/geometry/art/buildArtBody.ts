@@ -84,30 +84,88 @@ function pathsBounds(paths: { points: Vec2[] }[]) {
   return { minX, minY, maxX, maxY, w, h, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
 }
 
-/** Square plate that encloses path bounds, plus outer margin on every side. */
-export function artSquarePlate(
-  paths: { points: Vec2[] }[],
-  marginMm: number,
-  channelHalfMm: number,
-): { poly: Vec2[]; side: number; content: number; margin: number; cx: number; cy: number } {
-  const b = pathsBounds(paths);
-  const content = Math.max(b.w, b.h);
-  // Keep groove clear of the rim: margin at least half channel + 1 mm.
-  const margin = Math.max(2, marginMm, channelHalfMm + 1);
-  const side = content + 2 * margin;
-  const half = side / 2;
-  const poly = [
-    { x: b.cx - half, y: b.cy - half },
-    { x: b.cx + half, y: b.cy - half },
-    { x: b.cx + half, y: b.cy + half },
-    { x: b.cx - half, y: b.cy + half },
+/** Axis-aligned plate with independent X/Y margins and optional corner fillet. */
+export function roundedRectPoly(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  radiusMm: number,
+  segments = 8,
+): Vec2[] {
+  const w = Math.max(0.5, x1 - x0);
+  const h = Math.max(0.5, y1 - y0);
+  const r = Math.max(0, Math.min(radiusMm, w / 2 - 0.05, h / 2 - 0.05));
+  if (r < 0.05) {
+    return [
+      { x: x0, y: y0 },
+      { x: x1, y: y0 },
+      { x: x1, y: y1 },
+      { x: x0, y: y1 },
+    ];
+  }
+  const arc = (cx: number, cy: number, a0: number, a1: number) => {
+    const pts: Vec2[] = [];
+    for (let i = 0; i <= segments; i++) {
+      const t = a0 + ((a1 - a0) * i) / segments;
+      pts.push({ x: cx + Math.cos(t) * r, y: cy + Math.sin(t) * r });
+    }
+    return pts;
+  };
+  // CCW from bottom-left, outward arcs at each corner.
+  return [
+    ...arc(x0 + r, y0 + r, Math.PI, Math.PI * 1.5),
+    ...arc(x1 - r, y0 + r, Math.PI * 1.5, Math.PI * 2),
+    ...arc(x1 - r, y1 - r, 0, Math.PI * 0.5),
+    ...arc(x0 + r, y1 - r, Math.PI * 0.5, Math.PI),
   ];
-  return { poly, side, content, margin, cx: b.cx, cy: b.cy };
+}
+
+export function artPlateRect(
+  paths: { points: Vec2[] }[],
+  marginXMm: number,
+  marginYMm: number,
+  channelHalfMm: number,
+  filletMm: number,
+): {
+  poly: Vec2[];
+  width: number;
+  height: number;
+  contentW: number;
+  contentH: number;
+  marginX: number;
+  marginY: number;
+  fillet: number;
+  cx: number;
+  cy: number;
+} {
+  const b = pathsBounds(paths);
+  const minMargin = channelHalfMm + 1;
+  const marginX = Math.max(2, marginXMm, minMargin);
+  const marginY = Math.max(2, marginYMm, minMargin);
+  const x0 = b.minX - marginX;
+  const y0 = b.minY - marginY;
+  const x1 = b.maxX + marginX;
+  const y1 = b.maxY + marginY;
+  const width = x1 - x0;
+  const height = y1 - y0;
+  const fillet = Math.max(0, Math.min(filletMm, width / 2 - 0.1, height / 2 - 0.1));
+  return {
+    poly: roundedRectPoly(x0, y0, x1, y1, fillet, 10),
+    width,
+    height,
+    contentW: b.w,
+    contentH: b.h,
+    marginX,
+    marginY,
+    fillet,
+    cx: b.cx,
+    cy: b.cy,
+  };
 }
 
 /**
- * Dolu Gövde ART: solid square plate around the design + top-recessed neon grooves.
- * Fills the whole interior of the bounding square (with scalable outer margin).
+ * Dolu Gövde ART: solid rectangular plate (X/Y margins + fillet) + recessed neon grooves.
  */
 export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
   const api = await getManifold();
@@ -148,16 +206,18 @@ export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
   const floorZ = section.nominal.floorZ;
   const holeD = Math.max(2.5, Math.min(6, input.art.cableHoleMm || 3.8));
   const holeR = holeD / 2;
-  const requestedMargin = Math.max(2, input.art.bodyOffsetMm || 15);
+  const reqX = Math.max(2, input.art.bodyMarginXMm ?? input.art.bodyOffsetMm ?? 15);
+  const reqY = Math.max(2, input.art.bodyMarginYMm ?? input.art.bodyOffsetMm ?? 15);
+  const reqFillet = Math.max(0, input.art.cornerFilletMm ?? 0);
 
-  const plate = artSquarePlate(paths, requestedMargin, grooveR);
-  if (plate.margin > requestedMargin + 0.05) {
+  const plate = artPlateRect(paths, reqX, reqY, grooveR, reqFillet);
+  if (plate.marginX > reqX + 0.05 || plate.marginY > reqY + 0.05) {
     warnings.push(
-      `Outer margin raised to ${plate.margin.toFixed(1)} mm so the neon groove stays inside the square plate.`,
+      `Margins raised to ${plate.marginX.toFixed(1)}×${plate.marginY.toFixed(1)} mm so the neon groove stays inside the plate.`,
     );
   }
   warnings.push(
-    `ART plate ${plate.side.toFixed(1)}×${plate.side.toFixed(1)} mm (content ${plate.content.toFixed(1)} + margin ${plate.margin.toFixed(1)}).`,
+    `ART plate ${plate.width.toFixed(1)}×${plate.height.toFixed(1)} mm (content ${plate.contentW.toFixed(1)}×${plate.contentH.toFixed(1)}, margin ${plate.marginX.toFixed(1)}×${plate.marginY.toFixed(1)}, fillet ${plate.fillet.toFixed(1)}).`,
   );
 
   const outers = [plate.poly];
@@ -167,7 +227,7 @@ export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
   }
 
   let body = extrude(api, outers, height);
-  if (!body) throw new Error('ART square plate could not be extruded.');
+  if (!body) throw new Error('ART plate could not be extruded.');
 
   const groove = extrude(api, grooves, depth + 0.05);
   if (groove) body = body.subtract(groove.translate([0, 0, floorZ]));
@@ -236,8 +296,8 @@ export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
 
   const nominal = {
     ...section.nominal,
-    outerWidth: plate.side,
-    wallThickness: plate.margin,
+    outerWidth: plate.width,
+    wallThickness: Math.min(plate.marginX, plate.marginY),
   };
   const printability = assessPrintability(nominal, validation, input.fdm, warnings);
 

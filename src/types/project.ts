@@ -5,10 +5,16 @@ export type GenerationId = 1 | 2 | 3;
 export type BodyStyle = 'channel' | 'art';
 export type FitName = 'tight' | 'standard' | 'loose' | 'custom';
 
-/** Dolu Gövde ART — yazıyı saran dolu kare plaka + gömme neon kanalı. */
+/** Dolu Gövde ART — yazıyı saran dolu plaka + gömme neon kanalı. */
 export interface ArtBodyParams {
-  /** Outer margin beyond the content bounding square (mm). */
-  bodyOffsetMm: number;
+  /** Outer margin beyond content bounds on X / width (mm). */
+  bodyMarginXMm: number;
+  /** Outer margin beyond content bounds on Y / height (mm). */
+  bodyMarginYMm: number;
+  /** Plate corner fillet radius (mm). 0 = sharp corners. */
+  cornerFilletMm: number;
+  /** @deprecated Migrated to bodyMarginX/Y — kept for old project JSON. */
+  bodyOffsetMm?: number;
   /** Total solid height Z (mm). */
   bodyHeightMm: number;
   /** Recessed neon groove width (mm). */
@@ -410,12 +416,42 @@ export const SAMPLE_SVG = textToMonolineSvg(SAMPLE_SIGN_TEXT, {
 
 export function defaultArtBody(): ArtBodyParams {
   return {
-    bodyOffsetMm: 15,
+    bodyMarginXMm: 15,
+    bodyMarginYMm: 15,
+    cornerFilletMm: 8,
     bodyHeightMm: 15,
     channelWidthMm: 4.8,
     channelDepthMm: 11,
     bottomFillMm: 1.5,
     cableHoleMm: 3.8,
+  };
+}
+
+/** Normalize legacy ART fields (single bodyOffsetMm → X/Y margins). */
+export function normalizeArtBody(raw?: Partial<ArtBodyParams> | null): ArtBodyParams {
+  const base = defaultArtBody();
+  if (!raw) return base;
+  const legacy = typeof raw.bodyOffsetMm === 'number' && Number.isFinite(raw.bodyOffsetMm) ? raw.bodyOffsetMm : null;
+  const marginX =
+    typeof raw.bodyMarginXMm === 'number' && Number.isFinite(raw.bodyMarginXMm)
+      ? raw.bodyMarginXMm
+      : legacy ?? base.bodyMarginXMm;
+  const marginY =
+    typeof raw.bodyMarginYMm === 'number' && Number.isFinite(raw.bodyMarginYMm)
+      ? raw.bodyMarginYMm
+      : legacy ?? base.bodyMarginYMm;
+  const fillet =
+    typeof raw.cornerFilletMm === 'number' && Number.isFinite(raw.cornerFilletMm)
+      ? Math.max(0, raw.cornerFilletMm)
+      : base.cornerFilletMm;
+  const bottom = raw.bottomFillMm;
+  return {
+    ...base,
+    ...raw,
+    bodyMarginXMm: marginX,
+    bodyMarginYMm: marginY,
+    cornerFilletMm: fillet,
+    bottomFillMm: bottom === 1 || bottom === 1.5 || bottom === 2 ? bottom : base.bottomFillMm,
   };
 }
 

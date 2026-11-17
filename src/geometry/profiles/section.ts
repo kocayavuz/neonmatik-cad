@@ -124,7 +124,7 @@ export function buildSection(generation: GenerationId, gen1: Gen1Params, gen2: G
  */
 export function sectionArt(art: ArtBodyParams): Section {
   const warnings: string[] = [];
-  const margin = clamp(art.bodyOffsetMm, 2, 80);
+  const margin = clamp(art.bodyMarginXMm ?? art.bodyOffsetMm ?? 15, 2, 80);
   const height = clamp(art.bodyHeightMm, 6, 50);
   const channelW = clamp(art.channelWidthMm, 3, 20);
   const bottom = ([1, 1.5, 2] as const).includes(art.bottomFillMm) ? art.bottomFillMm : 1.5;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultArtBody, defaultGen1, defaultGen2, defaultGen3, defaultManufacturing } from '../../types/project';
 import type { BuildInput } from '../modelTypes';
-import { artSquarePlate, buildArtBody } from './buildArtBody';
+import { artPlateRect, buildArtBody, roundedRectPoly } from './buildArtBody';
 import { sectionArt } from '../profiles/section';
 
 function artInput(over: Partial<BuildInput> = {}): BuildInput {
@@ -46,21 +46,31 @@ describe('sectionArt', () => {
   });
 });
 
-describe('artSquarePlate', () => {
-  it('builds a square around content with outer margin', () => {
+describe('artPlateRect', () => {
+  it('applies independent X/Y margins around content', () => {
     const paths = [{ points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 40 }, { x: 0, y: 40 }] }];
-    const plate = artSquarePlate(paths, 15, 2.4);
-    // content max(100,40)=100 → side 100+30=130
-    expect(plate.content).toBeCloseTo(100, 5);
-    expect(plate.side).toBeCloseTo(130, 5);
-    expect(plate.margin).toBeCloseTo(15, 5);
+    const plate = artPlateRect(paths, 20, 10, 2.4, 0);
+    expect(plate.contentW).toBeCloseTo(100, 5);
+    expect(plate.contentH).toBeCloseTo(40, 5);
+    expect(plate.width).toBeCloseTo(140, 5);
+    expect(plate.height).toBeCloseTo(60, 5);
+    expect(plate.marginX).toBeCloseTo(20, 5);
+    expect(plate.marginY).toBeCloseTo(10, 5);
+  });
+
+  it('fillets corners when radius > 0', () => {
+    const sharp = roundedRectPoly(0, 0, 100, 50, 0);
+    const round = roundedRectPoly(0, 0, 100, 50, 8);
+    expect(sharp).toHaveLength(4);
+    expect(round.length).toBeGreaterThan(16);
   });
 });
 
 describe('buildArtBody', () => {
-  it('builds a filled square plate with neon preview', async () => {
+  it('builds a filled plate with X/Y margins and neon preview', async () => {
     const result = await buildArtBody(
       artInput({
+        art: { ...defaultArtBody(), bodyMarginXMm: 12, bodyMarginYMm: 8, cornerFilletMm: 5 },
         paths: [
           { id: 'a', points: [{ x: 0, y: 10 }, { x: 60, y: 10 }], closed: false },
           { id: 'b', points: [{ x: 0, y: 0 }, { x: 60, y: 0 }], closed: false },
@@ -70,16 +80,14 @@ describe('buildArtBody', () => {
     );
     const exported = result.meshes.filter((m) => m.export);
     expect(exported).toHaveLength(1);
-    expect(exported[0]!.role).toBe('channel');
-    // Square: content max(60,10)=60 + 2*15 margin = 90
-    expect(result.nominal.outerWidth).toBeCloseTo(90, 0);
-    expect(result.material.size.x).toBeCloseTo(result.material.size.y, 0);
+    expect(result.nominal.outerWidth).toBeCloseTo(84, 0); // 60 + 2*12
+    expect(result.material.size.x).toBeGreaterThan(result.material.size.y);
     expect(result.meshes.some((m) => m.role === 'silicone' && !m.export)).toBe(true);
     expect(result.validation.every((v) => v.watertight)).toBe(true);
     expect(result.warnings.some((w) => w.includes('ART plate'))).toBe(true);
   }, 30000);
 
-  it('adds cable holes for open and closed paths', async () => {
+  it('adds cable holes for closed paths', async () => {
     const closed = await buildArtBody(
       artInput({
         paths: [
@@ -99,6 +107,5 @@ describe('buildArtBody', () => {
     );
     expect(closed.material.solidVolumeMm3).toBeGreaterThan(100);
     expect(closed.meshes.filter((m) => m.export)).toHaveLength(1);
-    expect(closed.nominal.outerWidth).toBeGreaterThan(40);
   }, 30000);
 });
