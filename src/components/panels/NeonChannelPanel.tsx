@@ -70,6 +70,8 @@ export function NeonChannelPanel() {
         )
       : 'block';
   const artResolvedShell = art.shellMode === 'auto' ? artSuggested : art.shellMode;
+  const artEnclosure: 'cloud' | 'rect' | 'square' =
+    artResolvedShell === 'block' ? (art.blockFit === 'square' ? 'square' : 'rect') : 'cloud';
 
   return (
     <div className="neon-channel-panel">
@@ -136,27 +138,43 @@ export function NeonChannelPanel() {
               </p>
             </div>
 
+            <div className="field">
+              <span title={t('artEnclosureTip')}>{t('artEnclosure')}</span>
+              <div className="gen-tabs gen-tabs-row" role="group" aria-label={t('artEnclosure')}>
+                <button
+                  type="button"
+                  className={artEnclosure === 'cloud' ? 'on' : ''}
+                  title={t('artEnclosureCloudTip')}
+                  onClick={() =>
+                    patchArt({
+                      shellMode: art.shellMode === 'shape' ? 'shape' : 'contour',
+                    })
+                  }
+                >
+                  {t('artEnclosureCloud')}
+                </button>
+                <button
+                  type="button"
+                  className={artEnclosure === 'rect' ? 'on' : ''}
+                  title={t('artEnclosureRectTip')}
+                  onClick={() => patchArt({ shellMode: 'block', blockFit: 'rect' })}
+                >
+                  {t('artEnclosureRect')}
+                </button>
+                <button
+                  type="button"
+                  className={artEnclosure === 'square' ? 'on' : ''}
+                  title={t('artEnclosureSquareTip')}
+                  onClick={() => patchArt({ shellMode: 'block', blockFit: 'square' })}
+                >
+                  {t('artEnclosureSquare')}
+                </button>
+              </div>
+              <p className="note">{t('artEnclosureHint')}</p>
+            </div>
+
             {artResolvedShell === 'block' ? (
               <>
-                <div className="field">
-                  <span title={t('artBlockFitTip')}>{t('artBlockFit')}</span>
-                  <div className="chip-row" role="group" aria-label={t('artBlockFit')}>
-                    <button
-                      type="button"
-                      className={art.blockFit === 'rect' ? 'on' : ''}
-                      onClick={() => patchArt({ blockFit: 'rect' })}
-                    >
-                      {t('artBlockFitRect')}
-                    </button>
-                    <button
-                      type="button"
-                      className={art.blockFit === 'square' ? 'on' : ''}
-                      onClick={() => patchArt({ blockFit: 'square' })}
-                    >
-                      {t('artBlockFitSquare')}
-                    </button>
-                  </div>
-                </div>
                 <div className="field">
                   <Check
                     label={t('artMarginLinked')}
