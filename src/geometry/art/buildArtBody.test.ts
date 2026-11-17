@@ -71,8 +71,8 @@ describe('sectionArt', () => {
       channelDepthMm: 20,
       bottomFillMm: 2.4,
     });
-    expect(section.nominal.channelDepth).toBeCloseTo(10, 5);
-    expect(section.nominal.floorZ).toBeCloseTo(2, 5);
+    expect(section.nominal.channelDepth).toBeCloseTo(9.6, 5);
+    expect(section.nominal.floorZ).toBeCloseTo(2.4, 5);
     expect(section.warnings.some((w) => w.includes('clamped'))).toBe(true);
   });
 });
