@@ -53,7 +53,7 @@ function input(over: Partial<BuildInput> = {}): BuildInput {
       bodyHeightMm: 15,
       channelWidthMm: 4.8,
       channelDepthMm: 11,
-      bottomFillMm: 1.5,
+      bottomFillMm: 1.6,
       cableHoleMm: 3.8,
     },
     paths: line(100),

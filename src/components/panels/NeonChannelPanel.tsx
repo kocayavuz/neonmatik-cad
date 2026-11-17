@@ -1,4 +1,5 @@
 import { estimateArtSignSize, suggestArtShellMode } from '../../geometry/art/buildArtBody';
+import { estimatePetgFilament } from '../../geometry/filamentEstimate';
 import {
   MATERIAL_PRESETS,
   type ArtShellMode,
@@ -26,6 +27,8 @@ export function NeonChannelPanel() {
   const art = useProject((state) => state.art);
   const patchArt = useProject((state) => state.patchArt);
   const drawing = useProject((state) => state.drawing);
+  const result = useProject((state) => state.result);
+  const filamentDensity = useProject((state) => state.manufacturing.filamentDensity);
   const generation = useProject((state) => state.generation);
   const setGeneration = useProject((state) => state.setGeneration);
   const gen1 = useProject((state) => state.gen1);
@@ -71,6 +74,10 @@ export function NeonChannelPanel() {
   const artEnclosure: 'cloud' | 'rect' | 'square' =
     artResolvedShell === 'block' ? (art.blockFit === 'square' ? 'square' : 'rect') : 'cloud';
   const artSignSize = artPaths.length ? estimateArtSignSize(artPaths, art) : null;
+  const artPetg =
+    result?.material?.solidVolumeMm3 != null && result.material.solidVolumeMm3 > 0
+      ? estimatePetgFilament(result.material.solidVolumeMm3, result.material.density || filamentDensity)
+      : null;
 
   return (
     <div className="neon-channel-panel">
@@ -104,6 +111,14 @@ export function NeonChannelPanel() {
               ) : (
                 <p className="note">{t('artSignSizeNeed')}</p>
               )}
+              {artPetg ? (
+                <p className="note" title={t('petgFilamentTip')}>
+                  {t('petgFilamentValue', {
+                    mass: artPetg.massG.toFixed(1),
+                    length: artPetg.lengthM.toFixed(2),
+                  })}
+                </p>
+              ) : null}
             </div>
 
             <div className="field">
@@ -339,7 +354,7 @@ export function NeonChannelPanel() {
             <div className="field">
               <span title={t('artBottomFillTip')}>{t('artBottomFill')}</span>
               <div className="chip-row" role="group" aria-label={t('artBottomFill')}>
-                {([1, 1.5, 2] as const).map((v) => (
+                {([0.8, 1.6, 2.4] as const).map((v) => (
                   <button
                     type="button"
                     key={v}

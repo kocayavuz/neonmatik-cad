@@ -127,7 +127,9 @@ export function sectionArt(art: ArtBodyParams): Section {
   const margin = clamp(art.bodyOffsetMm ?? art.bodyMarginXMm ?? 15, 0.5, 80);
   const height = clamp(art.bodyHeightMm, 6, 50);
   const channelW = clamp(art.channelWidthMm, 3, 20);
-  const bottom = ([1, 1.5, 2] as const).includes(art.bottomFillMm) ? art.bottomFillMm : 1.5;
+  const bottom = ([0.8, 1.6, 2.4] as const).includes(art.bottomFillMm as 0.8 | 1.6 | 2.4)
+    ? (art.bottomFillMm as 0.8 | 1.6 | 2.4)
+    : 1.6;
   let depth = clamp(art.channelDepthMm, 2, 48);
   const maxDepth = Math.max(1, height - bottom);
   if (depth > maxDepth) {

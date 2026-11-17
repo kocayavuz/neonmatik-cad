@@ -21,6 +21,11 @@ const en = {
   artSignSizeTip: 'Overall width × height × thickness of the ART body (updates with margin and shell).',
   artSignSizeValue: 'W {width} × H {height} × Z {depth} mm',
   artSignSizeNeed: 'Import a design to calculate overall size.',
+  petgFilament: 'PETG filament',
+  petgFilamentTip:
+    'CAD solid volume × density → grams; length assumes Ø1.75 mm filament at 100% solid. Not a slicer estimate (infill/walls may differ).',
+  petgFilamentValue: 'PETG ≈ {mass} g · {length} m (Ø1.75 mm)',
+  petgFilamentSpool: 'Filament Ø / density',
   artShell: 'Shell style',
   artShellTip: 'Auto: lettered text → fill letter insides + margin; closed shape → contour only. Margin is always adjustable.',
   artShellAuto: 'Auto',
@@ -706,6 +711,11 @@ const tr: Record<MessageKey, string> = {
   artSignSizeTip: 'ART gövdenin toplam en × boy × kalınlığı (pay ve kabuk değişince güncellenir).',
   artSignSizeValue: 'En {width} × Boy {height} × Z {depth} mm',
   artSignSizeNeed: 'Toplam ölçü için önce tasarım yükleyin.',
+  petgFilament: 'PETG filament',
+  petgFilamentTip:
+    'CAD katı hacim × yoğunluk → gram; uzunluk Ø1.75 mm filament ve %100 dolu varsayar. Slicer tahmini değildir (dolgu/duvar fark edebilir).',
+  petgFilamentValue: 'PETG ≈ {mass} g · {length} m (Ø1.75 mm)',
+  petgFilamentSpool: 'Filament Ø / yoğunluk',
   artShell: 'Kabuk stili',
   artShellTip: 'Otomatik: harfli yazı → harf içleri dolu kabuk + pay; kapalı şekil → sadece kontür. Dış pay her zaman ayarlanır.',
   artShellAuto: 'Otomatik',

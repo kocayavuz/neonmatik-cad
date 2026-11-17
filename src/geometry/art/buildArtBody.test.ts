@@ -69,7 +69,7 @@ describe('sectionArt', () => {
       ...defaultArtBody(),
       bodyHeightMm: 12,
       channelDepthMm: 20,
-      bottomFillMm: 2,
+      bottomFillMm: 2.4,
     });
     expect(section.nominal.channelDepth).toBeCloseTo(10, 5);
     expect(section.nominal.floorZ).toBeCloseTo(2, 5);

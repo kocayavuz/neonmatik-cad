@@ -11,6 +11,7 @@ import {
 import { activePrinter, toProject, useProject } from '../../state/store';
 import { MATERIAL_PRESETS, type Appearance } from '../../types/project';
 import { combineStl, download, meshTo3mf, meshToStl, mountsToSvg, outlineToSvg, toOrigin } from '../../geometry/export/files';
+import { estimatePetgFilament } from '../../geometry/filamentEstimate';
 import { buildProductionPdf, estimateCosts } from '../../export/productionPdf';
 import type { MessageKey } from '../../i18n/messages';
 import { projectJson, safe, zip } from './helpers';
@@ -40,6 +41,9 @@ export function ExportPanel() {
   const printable = Boolean(result && printability?.ready && !result.validation.some((item) => !item.watertight));
   const mount = state.manufacturing.mounts.find((item) => item.id === state.selectedMountId);
   const costs = material ? estimateCosts(material, state.manufacturing) : null;
+  const petg = material
+    ? estimatePetgFilament(material.solidVolumeMm3, material.density || state.manufacturing.filamentDensity)
+    : null;
   const currency = state.manufacturing.costing.currency;
   const exportStl = () => {
     if (!printable) return;
@@ -93,10 +97,25 @@ export function ExportPanel() {
           <div><dt>{t('ledStrip')}</dt><dd>{material.ledMm ? `${(material.ledMm / 1000).toFixed(3)} m` : t('insideTube')}</dd></div>
           <div><dt>{t('solidVolume')}</dt><dd>{material.solidVolumeMm3.toFixed(0)} mm³</dd></div>
           <div><dt>{t('massAt', { d: material.density })}</dt><dd>{material.massG.toFixed(1)} g</dd></div>
+          {petg ? (
+            <>
+              <div>
+                <dt title={t('petgFilamentTip')}>{t('petgFilament')}</dt>
+                <dd>
+                  {petg.massG.toFixed(1)} g · {petg.lengthM.toFixed(2)} m
+                </dd>
+              </div>
+              <div>
+                <dt>{t('petgFilamentSpool')}</dt>
+                <dd>Ø{petg.diameterMm.toFixed(2)} mm · {petg.densityGPerCm3.toFixed(2)} g/cm³</dd>
+              </div>
+            </>
+          ) : null}
           <div><dt>{t('bedSections')}</dt><dd>{material.sections}</dd></div>
         </dl>
       )}
 
+      <p className="note">{t('petgFilamentTip')}</p>
       <p className="note">{t('productionNote')}</p>
 
       {state.error && <p className="warn">{state.error}</p>}

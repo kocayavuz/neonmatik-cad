@@ -41,6 +41,11 @@ export function buildProductionPdf(args: {
     `Wall / floor: ${n.wallThickness.toFixed(2)} / ${n.bottomThickness.toFixed(2)} mm`,
     `Solid volume: ${m.solidVolumeMm3.toFixed(0)} mm3`,
     `Mass at ${m.density} g/cm3: ${m.massG.toFixed(1)} g (CAD volume × density, not a slicer estimate)`,
+    (() => {
+      const area = Math.PI * (1.75 / 2) ** 2;
+      const lenM = area > 0 ? m.solidVolumeMm3 / area / 1000 : 0;
+      return `PETG filament ≈ ${m.massG.toFixed(1)} g · ${lenM.toFixed(2)} m (Ø1.75 mm, 100% solid CAD)`;
+    })(),
     `Printable components: ${m.componentCount}`,
     `Bed sections: ${m.sections}`,
     `Screw features: ${m.screws}`,

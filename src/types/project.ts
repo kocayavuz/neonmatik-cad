@@ -45,7 +45,7 @@ export interface ArtBodyParams {
   /** Groove depth from top surface (mm). */
   channelDepthMm: number;
   /** Minimum solid fill under the groove floor (mm). */
-  bottomFillMm: 1 | 1.5 | 2;
+  bottomFillMm: 0.8 | 1.6 | 2.4;
   /** Cable exit tunnel diameter (mm). */
   cableHoleMm: number;
 }
@@ -453,7 +453,7 @@ export function defaultArtBody(): ArtBodyParams {
     bodyHeightMm: 15,
     channelWidthMm: 4.8,
     channelDepthMm: 11,
-    bottomFillMm: 1.5,
+    bottomFillMm: 1.6,
     cableHoleMm: 3.8,
   };
 }
@@ -500,7 +500,12 @@ export function normalizeArtBody(raw?: Partial<ArtBodyParams> | null): ArtBodyPa
     typeof raw.cornerFilletMm === 'number' && Number.isFinite(raw.cornerFilletMm)
       ? Math.max(0, raw.cornerFilletMm)
       : base.cornerFilletMm;
-  const bottom = raw.bottomFillMm;
+  const bottomRaw = typeof raw.bottomFillMm === 'number' && Number.isFinite(raw.bottomFillMm) ? raw.bottomFillMm : base.bottomFillMm;
+  // Snap legacy 1 / 1.5 / 2 (and other values) to nearest 0.8 / 1.6 / 2.4.
+  const bottomChoices = [0.8, 1.6, 2.4] as const;
+  const bottom = bottomChoices.reduce((best, v) =>
+    Math.abs(v - bottomRaw) < Math.abs(best - bottomRaw) ? v : best,
+  );
   const blockFit = raw.blockFit === 'square' ? 'square' : 'rect';
   const mergeGap =
     typeof raw.mergeGapMm === 'number' && Number.isFinite(raw.mergeGapMm)
@@ -520,7 +525,7 @@ export function normalizeArtBody(raw?: Partial<ArtBodyParams> | null): ArtBodyPa
     mergeGapMm: mergeGap,
     fillCounters: typeof raw.fillCounters === 'boolean' ? raw.fillCounters : base.fillCounters,
     shellJoin,
-    bottomFillMm: bottom === 1 || bottom === 1.5 || bottom === 2 ? bottom : base.bottomFillMm,
+    bottomFillMm: bottom,
   };
 }
 
