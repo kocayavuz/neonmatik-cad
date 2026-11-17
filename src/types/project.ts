@@ -412,7 +412,7 @@ export function defaultArtBody(): ArtBodyParams {
   return {
     bodyOffsetMm: 15,
     bodyHeightMm: 15,
-    channelWidthMm: 6.2,
+    channelWidthMm: 4.8,
     channelDepthMm: 11,
     bottomFillMm: 1.5,
     cableHoleMm: 3.8,
