@@ -196,15 +196,16 @@ describe('resolveArtShell', () => {
   });
 
   it('solid-fills contour interior so a closed O is not a hollow ring', () => {
+    // Large ring + modest contour so a counter hole still exists before solidify.
     const circle: { x: number; y: number }[] = [];
-    for (let i = 0; i < 32; i++) {
-      const a = (i / 32) * Math.PI * 2;
-      circle.push({ x: Math.cos(a) * 20, y: Math.sin(a) * 20 });
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      circle.push({ x: Math.cos(a) * 40, y: Math.sin(a) * 40 });
     }
     const paths = [{ points: circle, closed: true }];
     const hollow = artContourShell(paths, {
       grooveHalfMm: 2.4,
-      contourMm: 20,
+      contourMm: 8,
       filletMm: 0,
       fillInside: false,
       fillOutside: true,
@@ -212,7 +213,7 @@ describe('resolveArtShell', () => {
     });
     const solid = artContourShell(paths, {
       grooveHalfMm: 2.4,
-      contourMm: 20,
+      contourMm: 8,
       filletMm: 0,
       fillInside: false,
       fillOutside: true,
