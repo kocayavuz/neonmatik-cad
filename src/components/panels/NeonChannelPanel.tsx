@@ -1,4 +1,4 @@
-import { suggestArtShellMode } from '../../geometry/art/buildArtBody';
+import { estimateArtSignSize, suggestArtShellMode } from '../../geometry/art/buildArtBody';
 import {
   MATERIAL_PRESETS,
   type ArtShellMode,
@@ -62,16 +62,15 @@ export function NeonChannelPanel() {
   };
 
   const artEffectiveDepth = Math.min(art.channelDepthMm, Math.max(1, art.bodyHeightMm - art.bottomFillMm));
-  const artSuggested =
-    drawing?.paths?.length
-      ? suggestArtShellMode(
-          drawing.paths.map((p) => ({ points: p.points, closed: p.closed })),
-          art.channelWidthMm / 2,
-        )
-      : 'block';
+  const artPaths =
+    drawing?.paths?.map((p) => ({ points: p.points, closed: p.closed })) ?? [];
+  const artSuggested = artPaths.length
+    ? suggestArtShellMode(artPaths, art.channelWidthMm / 2)
+    : 'contour';
   const artResolvedShell = art.shellMode === 'auto' ? artSuggested : art.shellMode;
   const artEnclosure: 'cloud' | 'rect' | 'square' =
     artResolvedShell === 'block' ? (art.blockFit === 'square' ? 'square' : 'rect') : 'cloud';
+  const artSignSize = artPaths.length ? estimateArtSignSize(artPaths, art) : null;
 
   return (
     <div className="neon-channel-panel">
@@ -92,6 +91,21 @@ export function NeonChannelPanel() {
         <>
           <section className="sf-block">
             <h2 className="sf-block-title">2 · {t('artBody')}</h2>
+            <div className="field">
+              <span title={t('artSignSizeTip')}>{t('artSignSize')}</span>
+              {artSignSize && artSignSize.widthMm > 0.5 ? (
+                <p className="note art-sign-size">
+                  {t('artSignSizeValue', {
+                    width: artSignSize.widthMm.toFixed(1),
+                    height: artSignSize.heightMm.toFixed(1),
+                    depth: artSignSize.depthMm.toFixed(1),
+                  })}
+                </p>
+              ) : (
+                <p className="note">{t('artSignSizeNeed')}</p>
+              )}
+            </div>
+
             <div className="field">
               <span title={t('artShellTip')}>{t('artShell')}</span>
               <div className="gen-tabs gen-tabs-row" role="group" aria-label={t('artShell')}>

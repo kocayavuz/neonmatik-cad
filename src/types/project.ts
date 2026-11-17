@@ -439,8 +439,8 @@ export const SAMPLE_SVG = textToMonolineSvg(SAMPLE_SIGN_TEXT, {
 
 export function defaultArtBody(): ArtBodyParams {
   return {
-    // Contour +20 mm, solid-filled interior, flat slab; neon paths = recessed channels.
-    shellMode: 'contour',
+    // Auto: lettered text → filled shell; closed shape → contour only. Margin default 20 mm.
+    shellMode: 'auto',
     bodyOffsetMm: 20,
     bodyMarginXMm: 20,
     bodyMarginYMm: 20,

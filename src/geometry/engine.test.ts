@@ -40,7 +40,7 @@ function input(over: Partial<BuildInput> = {}): BuildInput {
     generation: 1,
     bodyStyle: 'channel',
     art: {
-      shellMode: 'contour',
+      shellMode: 'auto',
       bodyOffsetMm: 20,
       bodyMarginXMm: 20,
       bodyMarginYMm: 20,

@@ -11,6 +11,7 @@ import type { BuildInput } from '../modelTypes';
 import {
   artContourShell,
   buildArtBody,
+  estimateArtSignSize,
   resolveArtShell,
   suggestArtShellMode,
 } from './buildArtBody';
@@ -85,7 +86,7 @@ describe('normalizeArtBody', () => {
 });
 
 describe('suggestArtShellMode', () => {
-  it('picks block for a VIYOLED-like multi-letter word', () => {
+  it('picks letter shell (shape) for a VIYOLED-like multi-letter word', () => {
     const paths = Array.from({ length: 7 }, (_, i) => ({
       points: [
         { x: i * 18, y: 0 },
@@ -94,10 +95,10 @@ describe('suggestArtShellMode', () => {
       ],
       closed: false,
     }));
-    expect(suggestArtShellMode(paths)).toBe('block');
+    expect(suggestArtShellMode(paths)).toBe('shape');
   });
 
-  it('picks shape for a closed heart-like loop', () => {
+  it('picks contour for a closed heart-like shape', () => {
     const diamond = [
       {
         closed: true,
@@ -109,7 +110,7 @@ describe('suggestArtShellMode', () => {
         ],
       },
     ];
-    expect(suggestArtShellMode(diamond)).toBe('shape');
+    expect(suggestArtShellMode(diamond)).toBe('contour');
   });
 
   it('picks contour for a single open S-like stroke', () => {
@@ -225,10 +226,25 @@ describe('resolveArtShell', () => {
     expect(solid.polys.length).toBeLessThan(hollow.polys.length);
   });
 
-  it('defaults use 20 mm contour pay', () => {
+  it('defaults use auto shell and 20 mm margin', () => {
     expect(defaultArtBody().bodyOffsetMm).toBe(20);
-    expect(defaultArtBody().shellMode).toBe('contour');
+    expect(defaultArtBody().shellMode).toBe('auto');
     expect(defaultArtBody().cornerFilletMm).toBe(0);
+  });
+
+  it('estimates overall sign en × boy from paths + margin', () => {
+    const paths = [{ points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 40 }], closed: false }];
+    const size = estimateArtSignSize(paths, {
+      ...defaultArtBody(),
+      shellMode: 'block',
+      bodyOffsetMm: 20,
+      bodyMarginXMm: 20,
+      bodyMarginYMm: 20,
+      cornerFilletMm: 0,
+    });
+    expect(size.widthMm).toBeCloseTo(140, 0);
+    expect(size.heightMm).toBeCloseTo(80, 0);
+    expect(size.depthMm).toBe(15);
   });
 
   it('shape records filled closed loops', () => {
@@ -312,7 +328,7 @@ describe('buildArtBody', () => {
     expect(result.warnings.some((w) => w.includes('ART shell block'))).toBe(true);
   }, 30000);
 
-  it('auto picks block for many open letter paths', async () => {
+  it('auto picks letter shell for many open letter paths', async () => {
     const paths = Array.from({ length: 7 }, (_, i) => ({
       id: `L${i}`,
       closed: false,
@@ -329,7 +345,7 @@ describe('buildArtBody', () => {
         pathLength: 400,
       }),
     );
-    expect(result.warnings.some((w) => w.includes('auto→block'))).toBe(true);
+    expect(result.warnings.some((w) => w.includes('auto→shape'))).toBe(true);
     expect(result.meshes.filter((m) => m.export)).toHaveLength(1);
   }, 30000);
 });

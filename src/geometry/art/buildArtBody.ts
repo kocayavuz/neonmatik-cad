@@ -361,16 +361,21 @@ export function artShellFeatures(
 }
 
 /**
- * Auto pick: shape (heart/logo) → block (word) → contour (S / single stroke).
+ * Auto pick from SVG layout:
+ * - Closed shape (heart, square, logo) → contour only
+ * - Lettered writing (many open strokes / word) → filled letter shell (shape)
+ * - Single open stroke (S) → contour
  */
 export function suggestArtShellMode(
   paths: { points: Vec2[]; closed: boolean }[],
   grooveHalfMm = 2.4,
 ): ResolvedArtShellMode {
-  if (!paths.length) return 'block';
+  if (!paths.length) return 'contour';
   const f = artShellFeatures(paths, grooveHalfMm);
-  if (f.nLoops >= 1 && f.closedRatio >= 0.55 && f.nPaths <= 4) return 'shape';
-  if (f.nPaths >= 4 || (f.aspect >= 2.0 && f.closedRatio < 0.45)) return 'block';
+  // Few closed loops dominating length → geometric shape → contour only.
+  if (f.nLoops >= 1 && f.closedRatio >= 0.55 && f.nPaths <= 3) return 'contour';
+  // Multi-path / word-like open writing → fill letter interiors + outer margin shell.
+  if (f.nPaths >= 3 || (f.aspect >= 1.6 && f.closedRatio < 0.5)) return 'shape';
   return 'contour';
 }
 
@@ -423,18 +428,19 @@ export function resolveArtShell(
     };
   }
 
+  // Text (shape mode): fill letter interiors + outer margin.
+  // Geometric shape (contour mode): outer contour only — do not fill counters.
+  const isLetterShell = mode === 'shape';
+  const effectiveMerge =
+    mergeGap > 0.05 ? mergeGap : isLetterShell ? Math.max(2, grooveR * 1.25) : 0;
   const shell = artContourShell(paths, {
     grooveHalfMm: grooveR,
-    // Grow silhouette by contourMm (e.g. 20 mm) keeping the base shape.
     contourMm,
-    // Flat slab: XY fillet only when user asks; Z extrusion stays planar.
     filletMm: fillet,
-    // Shape: also fill closed path interiors before offset.
-    fillInside: mode === 'shape',
+    fillInside: isLetterShell,
     fillOutside: true,
-    // Solid-fill the contour interior (no hollow counters in the body).
-    fillCounters: art.fillCounters !== false,
-    mergeGapMm: mergeGap,
+    fillCounters: isLetterShell ? art.fillCounters !== false : false,
+    mergeGapMm: effectiveMerge,
     join: art.shellJoin === 'miter' ? 'miter' : 'round',
   });
   const bounds = polyBounds(shell.polys);
@@ -449,7 +455,24 @@ export function resolveArtShell(
     marginY: shell.contour,
     fillet: shell.fillet,
     filledLoops: shell.filledLoops,
-    mergeGap,
+    mergeGap: effectiveMerge,
+  };
+}
+
+/** Overall sign size (en × boy × yükseklik) from current paths + ART params. */
+export function estimateArtSignSize(
+  paths: { points: Vec2[]; closed: boolean }[],
+  art: ArtBodyParams,
+): { widthMm: number; heightMm: number; depthMm: number; mode: ResolvedArtShellMode } {
+  if (!paths.length) {
+    return { widthMm: 0, heightMm: 0, depthMm: art.bodyHeightMm, mode: 'contour' };
+  }
+  const shell = resolveArtShell(paths, art);
+  return {
+    widthMm: shell.width,
+    heightMm: shell.height,
+    depthMm: art.bodyHeightMm,
+    mode: shell.mode,
   };
 }
 
