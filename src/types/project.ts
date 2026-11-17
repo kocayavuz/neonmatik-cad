@@ -1,7 +1,25 @@
 import { textToMonolineSvg } from '../design/textToSvg';
 
 export type GenerationId = 1 | 2 | 3;
+/** Orthogonal to Gen1/2/3 — standard neon channel vs solid recessed ART body. */
+export type BodyStyle = 'channel' | 'art';
 export type FitName = 'tight' | 'standard' | 'loose' | 'custom';
+
+/** Dolu Gövde ART — gömme neon kutu harf (path centerline → solid offset body). */
+export interface ArtBodyParams {
+  /** Centerline → outer face offset (mm). */
+  bodyOffsetMm: number;
+  /** Total solid height Z (mm). */
+  bodyHeightMm: number;
+  /** Recessed neon groove width (mm). */
+  channelWidthMm: number;
+  /** Groove depth from top surface (mm). */
+  channelDepthMm: number;
+  /** Minimum solid fill under the groove floor (mm). */
+  bottomFillMm: 1 | 1.5 | 2;
+  /** Cable exit tunnel diameter (mm). */
+  cableHoleMm: number;
+}
 export type CoverMode = 'none' | 'internal' | 'external' | 'walled' | 'rear';
 export type TunnelShape = 'circle' | 'rect';
 export type LipShape = 'none' | 'rect' | 'wedge' | 'bead';
@@ -325,6 +343,9 @@ export interface ProjectData {
   svgText: string;
   svgName: string;
   generation: GenerationId;
+  /** Default channel — ART is an additive solid-body mode. */
+  bodyStyle: BodyStyle;
+  art: ArtBodyParams;
   gen1: Gen1Params;
   gen2: Gen2Params;
   gen3: Gen3Params;
@@ -386,6 +407,17 @@ export const SAMPLE_SVG = textToMonolineSvg(SAMPLE_SIGN_TEXT, {
   letterSpacing: 0.08,
   gapMm: 4,
 });
+
+export function defaultArtBody(): ArtBodyParams {
+  return {
+    bodyOffsetMm: 15,
+    bodyHeightMm: 15,
+    channelWidthMm: 6.2,
+    channelDepthMm: 11,
+    bottomFillMm: 1.5,
+    cableHoleMm: 3.8,
+  };
+}
 
 export function defaultGen1(): Gen1Params {
   return {

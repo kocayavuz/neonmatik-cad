@@ -8,6 +8,7 @@ import { defaultPrinters } from '../presets/printers';
 import {
   SAMPLE_SVG,
   defaultAppearance,
+  defaultArtBody,
   defaultGen1,
   defaultGen2,
   defaultGen3,
@@ -16,6 +17,8 @@ import {
   FIT_CLEARANCE,
   migrateParallelSides,
   type Appearance,
+  type ArtBodyParams,
+  type BodyStyle,
   type FitName,
   type Gen1Params,
   type Gen2Params,
@@ -104,7 +107,9 @@ interface State extends ProjectData {
   undo: () => void;
   redo: () => void;
   setGeneration: (generation: GenerationId) => void;
+  setBodyStyle: (bodyStyle: BodyStyle) => void;
   /** Draft: UI/store only. Commit: history + CAD rebuild. Default commit for toggles / NumberField. */
+  patchArt: (patch: Partial<ArtBodyParams>, phase?: ParamPhase) => void;
   patchGen1: (patch: Partial<Gen1Params>, phase?: ParamPhase) => void;
   patchGen2: (patch: Partial<Gen2Params>, phase?: ParamPhase) => void;
   patchGen3: (patch: Partial<Gen3Params>, phase?: ParamPhase) => void;
@@ -181,6 +186,8 @@ export function toProject(state: ProjectData): ProjectData {
     svgText: state.svgText,
     svgName: state.svgName,
     generation: state.generation,
+    bodyStyle: state.bodyStyle ?? 'channel',
+    art: state.art ?? defaultArtBody(),
     gen1: state.gen1,
     gen2: state.gen2,
     gen3: state.gen3,
@@ -202,6 +209,8 @@ function blank(): ProjectData {
     svgText: SAMPLE_SVG,
     svgName: 'Sample monoline.svg',
     generation: 1,
+    bodyStyle: 'channel',
+    art: defaultArtBody(),
     gen1: defaultGen1(),
     gen2: defaultGen2(),
     gen3: defaultGen3(),
@@ -258,6 +267,8 @@ function hydrateProject(parsed: ProjectData): ProjectData {
             : base.gen2.baseHeight,
       },
       gen3: { ...base.gen3, ...parsed.gen3 },
+      bodyStyle: parsed.bodyStyle === 'art' ? 'art' : 'channel',
+      art: { ...base.art, ...(parsed.art ?? {}) },
       printers: (() => {
         const list = parsed.printers?.length ? parsed.printers : defaultPrinters();
         const first = list[0]!;
@@ -435,6 +446,7 @@ type DraftBucket = {
   gen1?: Partial<Gen1Params>;
   gen2?: Partial<Gen2Params>;
   gen3?: Partial<Gen3Params>;
+  art?: Partial<ArtBodyParams>;
   path?: Partial<PathOptions>;
 };
 let draftBucket: DraftBucket = {};
@@ -443,7 +455,7 @@ function flushDraftBucket() {
   draftRaf = null;
   const bucket = draftBucket;
   draftBucket = {};
-  if (!bucket.gen1 && !bucket.gen2 && !bucket.gen3 && !bucket.path) return;
+  if (!bucket.gen1 && !bucket.gen2 && !bucket.gen3 && !bucket.art && !bucket.path) return;
   useProject.setState((state) => {
     const next: Partial<State> = {
       transient: state.transient ?? toProject(state),
@@ -451,6 +463,7 @@ function flushDraftBucket() {
     if (bucket.gen1) next.gen1 = { ...state.gen1, ...bucket.gen1 };
     if (bucket.gen2) next.gen2 = { ...state.gen2, ...bucket.gen2 };
     if (bucket.gen3) next.gen3 = { ...state.gen3, ...bucket.gen3 };
+    if (bucket.art) next.art = { ...state.art, ...bucket.art };
     if (bucket.path) next.pathOptions = { ...state.pathOptions, ...bucket.path };
     return next;
   });
@@ -459,6 +472,7 @@ function scheduleDraftPatch(partial: DraftBucket) {
   if (partial.gen1) draftBucket.gen1 = { ...draftBucket.gen1, ...partial.gen1 };
   if (partial.gen2) draftBucket.gen2 = { ...draftBucket.gen2, ...partial.gen2 };
   if (partial.gen3) draftBucket.gen3 = { ...draftBucket.gen3, ...partial.gen3 };
+  if (partial.art) draftBucket.art = { ...draftBucket.art, ...partial.art };
   if (partial.path) draftBucket.path = { ...draftBucket.path, ...partial.path };
   if (draftRaf != null) return;
   draftRaf = requestAnimationFrame(flushDraftBucket);
@@ -722,6 +736,35 @@ function createProjectStore() {
       return { ...next, future: state.future.slice(1), past: [...state.past, toProject(state)].slice(-40), revision: state.revision + 1, transient: null };
     }),
   setGeneration: (generation) => get().patch({ generation }),
+  setBodyStyle: (bodyStyle) => {
+    const patch: Partial<ProjectData> = { bodyStyle };
+    // ART signs are typically matte white bodies — nudge filament color once when entering ART.
+    if (bodyStyle === 'art') {
+      const ch = get().appearance.channel?.toLowerCase?.() ?? '';
+      if (!ch || ch === '#1a1a1a' || ch === '#121212') {
+        patch.appearance = {
+          ...get().appearance,
+          channel: '#F7F6F2',
+          channelFinish: 'matte',
+        };
+      }
+    }
+    get().patch(patch);
+    get().requestRebuild();
+  },
+  patchArt: (patch, phase = 'commit') => {
+    if (!isCommit(phase)) {
+      scheduleDraftPatch({ art: patch });
+      return;
+    }
+    flushDraftBeforeCommit();
+    set((state) => ({
+      art: { ...state.art, ...patch },
+      transient: state.transient ?? toProject(state),
+    }));
+    scheduleLiveHistory();
+    get().requestRebuild();
+  },
   patchGen1: (patch, phase = 'commit') => {
     if (!isCommit(phase)) {
       scheduleDraftPatch({ gen1: patch });
@@ -1256,7 +1299,16 @@ function createProjectStore() {
     if (generation === 2) get().patch({ gen2: defaultGen2() });
     if (generation === 3) get().patch({ gen3: defaultGen3() });
   },
-  resetAll: () => get().patch({ gen1: defaultGen1(), gen2: defaultGen2(), gen3: defaultGen3(), manufacturing: defaultManufacturing(), pathOptions: defaultPathOptions() }),
+  resetAll: () =>
+    get().patch({
+      bodyStyle: 'channel',
+      art: defaultArtBody(),
+      gen1: defaultGen1(),
+      gen2: defaultGen2(),
+      gen3: defaultGen3(),
+      manufacturing: defaultManufacturing(),
+      pathOptions: defaultPathOptions(),
+    }),
   loadProject: (project) => {
     const id = get().projectId;
     const hydrated = hydrateProject(project);

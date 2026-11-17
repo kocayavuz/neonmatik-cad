@@ -1,10 +1,23 @@
 import type { PreparedDrawing } from './paths/process';
 import type { BuildInput } from './modelTypes';
-import type { Appearance, Gen1Params, Gen2Params, Gen3Params, GenerationId, Manufacturing, PathOptions, PrinterPreset } from '../types/project';
+import type {
+  Appearance,
+  ArtBodyParams,
+  BodyStyle,
+  Gen1Params,
+  Gen2Params,
+  Gen3Params,
+  GenerationId,
+  Manufacturing,
+  PathOptions,
+  PrinterPreset,
+} from '../types/project';
 
 /** Serializable project slice for worker-side BuildInput assembly (no Zustand). */
 export type WorkerProjectSlice = {
   generation: GenerationId;
+  bodyStyle: BodyStyle;
+  art: ArtBodyParams;
   gen1: Gen1Params;
   gen2: Gen2Params;
   gen3: Gen3Params;
@@ -51,6 +64,8 @@ export function assembleBuildInput(drawing: PreparedDrawing, live: WorkerProject
   const printer = printerOf(live);
   return {
     generation: live.generation,
+    bodyStyle: live.bodyStyle ?? 'channel',
+    art: live.art,
     paths: drawing.paths,
     gen1: live.gen1,
     gen2: live.gen2,
@@ -84,6 +99,8 @@ export function assembleBuildInput(drawing: PreparedDrawing, live: WorkerProject
 
 export function projectSliceFromState(state: {
   generation: GenerationId;
+  bodyStyle: BodyStyle;
+  art: ArtBodyParams;
   gen1: Gen1Params;
   gen2: Gen2Params;
   gen3: Gen3Params;
@@ -96,6 +113,8 @@ export function projectSliceFromState(state: {
 }): WorkerProjectSlice {
   return {
     generation: state.generation,
+    bodyStyle: state.bodyStyle ?? 'channel',
+    art: state.art,
     gen1: state.gen1,
     gen2: state.gen2,
     gen3: state.gen3,

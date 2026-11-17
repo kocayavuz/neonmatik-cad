@@ -1,3 +1,4 @@
+import { buildArtBody } from './art/buildArtBody';
 import { mergeMeshes, polylineLength, type MeshData, type Vec2 } from './math';
 import { offsetStroke, ribbon } from './channel/offset';
 import { circleLoop, diffuserLoop, ledChipLoop, neonBodyLoop, rectLoop, samplePathPitch, sweepProfile } from './channel/sweep';
@@ -85,6 +86,11 @@ function crossings(paths: BuildInput['paths'], axis: 'x' | 'y', coord: number): 
 }
 
 export async function buildModel(input: BuildInput): Promise<BuildResult> {
+  // Additive ART solid body — leave Gen1/2/3 channel path untouched.
+  if ((input.bodyStyle ?? 'channel') === 'art') {
+    return buildArtBody(input);
+  }
+
   const api = await getManifold();
   const section = buildSection(input.generation, input.gen1, input.gen2, input.gen3);
   const warnings = [...input.warnings, ...section.warnings];

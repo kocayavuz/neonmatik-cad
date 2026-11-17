@@ -38,6 +38,15 @@ function input(over: Partial<BuildInput> = {}): BuildInput {
   const mfg = defaultManufacturing();
   return {
     generation: 1,
+    bodyStyle: 'channel',
+    art: {
+      bodyOffsetMm: 15,
+      bodyHeightMm: 15,
+      channelWidthMm: 6.2,
+      channelDepthMm: 11,
+      bottomFillMm: 1.5,
+      cableHoleMm: 3.8,
+    },
     paths: line(100),
     gen1: { ...defaultGen1(), neonWidth: 6, neonHeight: 6, insertionClearance: 0, printingTolerance: 0, channelDepth: 6, wallThickness: 1.2, bottomThickness: 1.5, lips: false, openTop: true, internalMode: 'auto', baseMargin: 0, baseHeight: 0 },
     gen2: { ...defaultGen2(), rails: false, lipWidth: 0, lipHeight: 0, lipZ: 0, baseMargin: 0, baseHeight: 0 },

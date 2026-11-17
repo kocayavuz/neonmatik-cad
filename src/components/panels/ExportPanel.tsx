@@ -45,6 +45,12 @@ export function ExportPanel() {
     if (!printable) return;
     const meshes = (result?.meshes ?? []).filter((mesh) => mesh.export);
     if (!meshes.length) return;
+    const art = (state.bodyStyle ?? 'channel') === 'art';
+    // ART is always a single solid — download one STL without zip when possible.
+    if (art && meshes.length === 1) {
+      download(`${safe(state.name)}-art.stl`, meshToStl(toOrigin(meshes[0]!)), 'model/stl');
+      return;
+    }
     const files: Record<string, Uint8Array> = {};
     meshes.forEach((mesh, index) => {
       files[`${safe(state.name)}-${mesh.name.replace(/\s+/g, '-').toLowerCase()}-${index + 1}.stl`] = new Uint8Array(meshToStl(toOrigin(mesh)));

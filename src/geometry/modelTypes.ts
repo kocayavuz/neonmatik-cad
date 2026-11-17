@@ -1,10 +1,21 @@
-import type { Gen1Params, Gen2Params, Gen3Params, GenerationId, Manufacturing, Mount } from '../types/project';
+import type {
+  ArtBodyParams,
+  BodyStyle,
+  Gen1Params,
+  Gen2Params,
+  Gen3Params,
+  GenerationId,
+  Manufacturing,
+  Mount,
+} from '../types/project';
 import type { NominalDims } from './profiles/section';
 import type { MeshReport } from './validation/validate';
 import type { Vec2 } from './math';
 
 export interface BuildInput {
   generation: GenerationId;
+  bodyStyle: BodyStyle;
+  art: ArtBodyParams;
   paths: { id: string; points: Vec2[]; closed: boolean }[];
   gen1: Gen1Params;
   gen2: Gen2Params;

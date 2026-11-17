@@ -1,4 +1,12 @@
-import type { Gen1Params, Gen2Params, Gen3Params, GenerationId, LipShape, WallProfile } from '../../types/project';
+import type {
+  ArtBodyParams,
+  Gen1Params,
+  Gen2Params,
+  Gen3Params,
+  GenerationId,
+  LipShape,
+  WallProfile,
+} from '../../types/project';
 
 export interface ProfilePoint {
   y: number;
@@ -108,6 +116,51 @@ export function buildSection(generation: GenerationId, gen1: Gen1Params, gen2: G
   if (generation === 2) return sectionGen2(gen2);
   if (generation === 3) return sectionGen3(gen3);
   return sectionGen1(gen1);
+}
+
+/** Nominal dims + neon preview for Dolu Gövde ART (recessed channel in solid offset body). */
+export function sectionArt(art: ArtBodyParams): Section {
+  const warnings: string[] = [];
+  const offset = clamp(art.bodyOffsetMm, 8, 50);
+  const height = clamp(art.bodyHeightMm, 6, 50);
+  const channelW = clamp(art.channelWidthMm, 3, 20);
+  const bottom = ([1, 1.5, 2] as const).includes(art.bottomFillMm) ? art.bottomFillMm : 1.5;
+  let depth = clamp(art.channelDepthMm, 2, 48);
+  const maxDepth = Math.max(1, height - bottom);
+  if (depth > maxDepth) {
+    warnings.push(
+      `Channel depth ${depth.toFixed(1)} mm exceeds body height − bottom fill; clamped to ${maxDepth.toFixed(1)} mm.`,
+    );
+    depth = maxDepth;
+  }
+  const wall = Math.max(0.4, offset - channelW / 2);
+  const floorZ = height - depth;
+  const neonH = Math.min(channelW * 0.95, Math.max(2, depth * 0.75));
+  return {
+    generation: 1,
+    loops: [],
+    nominal: {
+      innerWidth: channelW,
+      outerWidth: offset * 2,
+      channelDepth: depth,
+      outerHeight: height,
+      bottomThickness: floorZ,
+      wallThickness: wall,
+      openingWidth: channelW,
+      insertionClearance: 0,
+      printingTolerance: 0,
+      baseMargin: 0,
+      baseHeight: 0,
+      floorZ,
+    },
+    lip: null,
+    rails: null,
+    closedTop: false,
+    preview: {
+      neon: { width: channelW * 0.92, height: neonH, z: floorZ },
+    },
+    warnings,
+  };
 }
 
 function sectionGen1(p: Gen1Params): Section {
