@@ -157,25 +157,40 @@ export function roundedRectPoly(
 
 export function artPlateRect(
   paths: { points: Vec2[] }[],
-  marginMm: number,
+  marginXMm: number,
+  marginYMm: number,
   grooveHalfMm: number,
   filletMm: number,
+  fit: 'rect' | 'square' = 'rect',
 ): {
   poly: Vec2[];
   width: number;
   height: number;
   contentW: number;
   contentH: number;
-  margin: number;
+  marginX: number;
+  marginY: number;
   fillet: number;
 } {
   const b = pathsBounds(paths);
   const minMargin = grooveHalfMm + 1;
-  const margin = Math.max(2, marginMm, minMargin);
-  const x0 = b.minX - margin;
-  const y0 = b.minY - margin;
-  const x1 = b.maxX + margin;
-  const y1 = b.maxY + margin;
+  let marginX = Math.max(2, marginXMm, minMargin);
+  let marginY = Math.max(2, marginYMm, minMargin);
+  let x0 = b.minX - marginX;
+  let y0 = b.minY - marginY;
+  let x1 = b.maxX + marginX;
+  let y1 = b.maxY + marginY;
+  if (fit === 'square') {
+    const side = Math.max(x1 - x0, y1 - y0);
+    const cx = (x0 + x1) / 2;
+    const cy = (y0 + y1) / 2;
+    x0 = cx - side / 2;
+    x1 = cx + side / 2;
+    y0 = cy - side / 2;
+    y1 = cy + side / 2;
+    marginX = (side - b.w) / 2;
+    marginY = (side - b.h) / 2;
+  }
   const width = x1 - x0;
   const height = y1 - y0;
   const fillet = Math.max(0, Math.min(filletMm, width / 2 - 0.1, height / 2 - 0.1));
@@ -185,7 +200,8 @@ export function artPlateRect(
     height,
     contentW: b.w,
     contentH: b.h,
-    margin,
+    marginX,
+    marginY,
     fillet,
   };
 }
@@ -196,6 +212,11 @@ export type ArtContourOptions = {
   filletMm: number;
   fillInside: boolean;
   fillOutside: boolean;
+  /** Fill nested counters (O/A holes) when fillInside is on. */
+  fillCounters?: boolean;
+  /** Extra inflate before contour to merge nearby islands (mm). */
+  mergeGapMm?: number;
+  join?: 'round' | 'miter';
 };
 
 /**
@@ -218,10 +239,13 @@ export function artContourShell(
   const contour = Math.max(0.5, opts.contourMm);
   const fillInside = opts.fillInside !== false;
   const fillOutside = opts.fillOutside !== false;
+  const fillCounters = opts.fillCounters !== false;
+  const mergeGap = Math.max(0, opts.mergeGapMm ?? 0);
+  const join = opts.join === 'miter' ? 'miter' : 'round';
 
   const footprint: Vec2[][] = [];
   for (const path of paths) {
-    footprint.push(...offsetStroke(path.points, grooveR, path.closed, 'round', 'round'));
+    footprint.push(...offsetStroke(path.points, grooveR, path.closed, 'round', join));
   }
 
   const interiors: Vec2[][] = [];
@@ -232,22 +256,37 @@ export function artContourShell(
     }
   }
   const filledLoops = interiors.length;
-  const interiorPolys = filledLoops ? normalizeFilledContours(interiors) : [];
+  let interiorPolys = filledLoops ? normalizeFilledContours(interiors) : [];
+  // Drop hole rings so counters (O/A) become solid fill.
+  if (fillCounters && interiorPolys.length) {
+    interiorPolys = interiorPolys.filter((poly) => polygonArea(poly) > 0);
+  }
 
   let silhouette = unionPolygons([...footprint, ...interiorPolys]);
   if (!silhouette.length) {
     for (const path of paths) {
       silhouette.push(
-        ...offsetStroke(path.points, grooveR + (fillOutside ? contour : 0.01), path.closed, 'round', 'round'),
+        ...offsetStroke(
+          path.points,
+          grooveR + (fillOutside ? contour : 0.01) + mergeGap,
+          path.closed,
+          'round',
+          join,
+        ),
       );
     }
     silhouette = unionPolygons(silhouette);
     return { polys: silhouette, contour: fillOutside ? contour : 0, fillet: 0, footprintCount: footprint.length, filledLoops };
   }
 
+  if (mergeGap >= 0.5) {
+    const merged = offsetClosedPolygons(silhouette, mergeGap, join);
+    if (merged.length) silhouette = merged;
+  }
+
   let shell = silhouette;
   if (fillOutside) {
-    const grown = offsetClosedPolygons(silhouette, contour, 'round');
+    const grown = offsetClosedPolygons(silhouette, contour, join);
     if (grown.length) shell = grown;
   }
 
@@ -326,47 +365,57 @@ export type ResolvedArtShell = {
   width: number;
   height: number;
   margin: number;
+  marginX: number;
+  marginY: number;
   fillet: number;
   filledLoops: number;
+  mergeGap: number;
 };
 
-/** Resolve shellMode → outer body polygons. */
+/** Resolve shellMode → outer body polygons (with detail controls). */
 export function resolveArtShell(
   paths: { points: Vec2[]; closed: boolean }[],
-  art: Pick<ArtBodyParams, 'shellMode' | 'bodyOffsetMm' | 'cornerFilletMm' | 'bodyMarginXMm' | 'bodyMarginYMm' | 'channelWidthMm'>,
+  art: ArtBodyParams,
   grooveHalfMm?: number,
 ): ResolvedArtShell {
   const grooveR = Math.max(0.4, grooveHalfMm ?? art.channelWidthMm / 2);
-  const legacyMargin =
-    typeof art.bodyMarginXMm === 'number' || typeof art.bodyMarginYMm === 'number'
-      ? ((art.bodyMarginXMm ?? 15) + (art.bodyMarginYMm ?? 15)) / 2
-      : null;
-  const margin = Math.max(0.5, art.bodyOffsetMm ?? legacyMargin ?? 15);
+  const linked = art.marginLinked !== false;
+  const margin = Math.max(0.5, art.bodyOffsetMm ?? 15);
+  const marginX = Math.max(0.5, linked ? margin : (art.bodyMarginXMm ?? margin));
+  const marginY = Math.max(0.5, linked ? margin : (art.bodyMarginYMm ?? margin));
+  const contourMm = linked ? margin : (marginX + marginY) / 2;
   const fillet = Math.max(0, art.cornerFilletMm ?? 0);
+  const mergeGap = Math.max(0, art.mergeGapMm ?? 0);
   const requested: ArtShellMode = art.shellMode ?? 'auto';
   const mode: ResolvedArtShellMode =
     requested === 'auto' ? suggestArtShellMode(paths, grooveR) : requested;
 
   if (mode === 'block') {
-    const plate = artPlateRect(paths, margin, grooveR, fillet);
+    const plate = artPlateRect(paths, marginX, marginY, grooveR, fillet, art.blockFit ?? 'rect');
     return {
       mode,
       requested,
       polys: [plate.poly],
       width: plate.width,
       height: plate.height,
-      margin: plate.margin,
+      margin: Math.min(plate.marginX, plate.marginY),
+      marginX: plate.marginX,
+      marginY: plate.marginY,
       fillet: plate.fillet,
       filledLoops: 0,
+      mergeGap: 0,
     };
   }
 
   const shell = artContourShell(paths, {
     grooveHalfMm: grooveR,
-    contourMm: margin,
+    contourMm,
     filletMm: fillet,
     fillInside: mode === 'shape',
     fillOutside: true,
+    fillCounters: art.fillCounters !== false,
+    mergeGapMm: mergeGap,
+    join: art.shellJoin === 'miter' ? 'miter' : 'round',
   });
   const bounds = polyBounds(shell.polys);
   return {
@@ -376,8 +425,11 @@ export function resolveArtShell(
     width: bounds.width,
     height: bounds.height,
     margin: shell.contour,
+    marginX: shell.contour,
+    marginY: shell.contour,
     fillet: shell.fillet,
     filledLoops: shell.filledLoops,
+    mergeGap,
   };
 }
 
@@ -429,8 +481,18 @@ export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
 
   const content = pathsBounds(paths);
   const autoBit = shell.requested === 'auto' ? 'auto→' : '';
+  const payBit =
+    shell.mode === 'block'
+      ? `pay ${shell.marginX.toFixed(1)}×${shell.marginY.toFixed(1)}`
+      : `pay ${shell.margin.toFixed(1)}`;
+  const extraBits = [
+    shell.mergeGap > 0.05 ? `merge ${shell.mergeGap.toFixed(1)}` : null,
+    shell.filledLoops ? `fill×${shell.filledLoops}` : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
   warnings.push(
-    `ART shell ${autoBit}${shell.mode} ${shell.width.toFixed(1)}×${shell.height.toFixed(1)} mm (content ${content.w.toFixed(1)}×${content.h.toFixed(1)}, pay ${shell.margin.toFixed(1)} mm, fillet ${shell.fillet.toFixed(1)}${shell.filledLoops ? `, fill×${shell.filledLoops}` : ''}).`,
+    `ART shell ${autoBit}${shell.mode} ${shell.width.toFixed(1)}×${shell.height.toFixed(1)} mm (content ${content.w.toFixed(1)}×${content.h.toFixed(1)}, ${payBit} mm, fillet ${shell.fillet.toFixed(1)}${extraBits ? `, ${extraBits}` : ''}).`,
   );
 
   const outers = shell.polys;

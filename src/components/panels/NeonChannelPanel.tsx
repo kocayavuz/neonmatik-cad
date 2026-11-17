@@ -1,5 +1,10 @@
 import { suggestArtShellMode } from '../../geometry/art/buildArtBody';
-import { MATERIAL_PRESETS, type ArtShellMode, type EndCapStyle, type WallProfile } from '../../types/project';
+import {
+  MATERIAL_PRESETS,
+  type ArtShellMode,
+  type EndCapStyle,
+  type WallProfile,
+} from '../../types/project';
 import { useT } from '../../i18n/useT';
 import { useProject } from '../../state/store';
 import { NeonColors } from '../controls/NeonColors';
@@ -130,15 +135,133 @@ export function NeonChannelPanel() {
                   : t('artShellTip')}
               </p>
             </div>
-            <SliderField
-              label={t('artBodyOffset')}
-              value={art.bodyOffsetMm}
-              min={1}
-              max={80}
-              step={0.5}
-              tip={t('artBodyOffsetTip')}
-              onChange={(bodyOffsetMm, phase) => patchArt({ bodyOffsetMm }, phase)}
-            />
+
+            {artResolvedShell === 'block' ? (
+              <>
+                <div className="field">
+                  <span title={t('artBlockFitTip')}>{t('artBlockFit')}</span>
+                  <div className="chip-row" role="group" aria-label={t('artBlockFit')}>
+                    <button
+                      type="button"
+                      className={art.blockFit === 'rect' ? 'on' : ''}
+                      onClick={() => patchArt({ blockFit: 'rect' })}
+                    >
+                      {t('artBlockFitRect')}
+                    </button>
+                    <button
+                      type="button"
+                      className={art.blockFit === 'square' ? 'on' : ''}
+                      onClick={() => patchArt({ blockFit: 'square' })}
+                    >
+                      {t('artBlockFitSquare')}
+                    </button>
+                  </div>
+                </div>
+                <div className="field">
+                  <Check
+                    label={t('artMarginLinked')}
+                    checked={art.marginLinked}
+                    tip={t('artMarginLinkedTip')}
+                    onChange={(marginLinked) => {
+                      if (marginLinked) {
+                        const v = art.bodyOffsetMm;
+                        patchArt({ marginLinked: true, bodyMarginXMm: v, bodyMarginYMm: v });
+                      } else {
+                        patchArt({ marginLinked: false });
+                      }
+                    }}
+                  />
+                </div>
+                {art.marginLinked ? (
+                  <SliderField
+                    label={t('artBodyOffset')}
+                    value={art.bodyOffsetMm}
+                    min={1}
+                    max={80}
+                    step={0.5}
+                    tip={t('artBodyOffsetTip')}
+                    onChange={(bodyOffsetMm, phase) =>
+                      patchArt({ bodyOffsetMm, bodyMarginXMm: bodyOffsetMm, bodyMarginYMm: bodyOffsetMm }, phase)
+                    }
+                  />
+                ) : (
+                  <>
+                    <SliderField
+                      label={t('artBodyMarginX')}
+                      value={art.bodyMarginXMm}
+                      min={1}
+                      max={80}
+                      step={0.5}
+                      tip={t('artBodyMarginXTip')}
+                      onChange={(bodyMarginXMm, phase) => patchArt({ bodyMarginXMm }, phase)}
+                    />
+                    <SliderField
+                      label={t('artBodyMarginY')}
+                      value={art.bodyMarginYMm}
+                      min={1}
+                      max={80}
+                      step={0.5}
+                      tip={t('artBodyMarginYTip')}
+                      onChange={(bodyMarginYMm, phase) => patchArt({ bodyMarginYMm }, phase)}
+                    />
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <SliderField
+                  label={t('artBodyOffset')}
+                  value={art.bodyOffsetMm}
+                  min={1}
+                  max={80}
+                  step={0.5}
+                  tip={t('artBodyOffsetTip')}
+                  onChange={(bodyOffsetMm, phase) =>
+                    patchArt({ bodyOffsetMm, bodyMarginXMm: bodyOffsetMm, bodyMarginYMm: bodyOffsetMm }, phase)
+                  }
+                />
+                <SliderField
+                  label={t('artMergeGap')}
+                  value={art.mergeGapMm}
+                  min={0}
+                  max={40}
+                  step={0.5}
+                  tip={t('artMergeGapTip')}
+                  onChange={(mergeGapMm, phase) => patchArt({ mergeGapMm }, phase)}
+                />
+                <div className="field">
+                  <span title={t('artShellJoinTip')}>{t('artShellJoin')}</span>
+                  <div className="chip-row" role="group" aria-label={t('artShellJoin')}>
+                    <button
+                      type="button"
+                      className={art.shellJoin === 'round' ? 'on' : ''}
+                      onClick={() => patchArt({ shellJoin: 'round' })}
+                    >
+                      {t('artShellJoinRound')}
+                    </button>
+                    <button
+                      type="button"
+                      className={art.shellJoin === 'miter' ? 'on' : ''}
+                      onClick={() => patchArt({ shellJoin: 'miter' })}
+                    >
+                      {t('artShellJoinMiter')}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {artResolvedShell === 'shape' ? (
+              <div className="field">
+                <Check
+                  label={t('artFillCounters')}
+                  checked={art.fillCounters}
+                  tip={t('artFillCountersTip')}
+                  onChange={(fillCounters) => patchArt({ fillCounters })}
+                />
+              </div>
+            ) : null}
+
             <SliderField
               label={t('artCornerFillet')}
               value={art.cornerFilletMm}

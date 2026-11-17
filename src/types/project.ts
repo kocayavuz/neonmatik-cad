@@ -7,23 +7,37 @@ export type FitName = 'tight' | 'standard' | 'loose' | 'custom';
 
 /** ART outer body strategy: filled plate, shape contour, or closed-shape fill. */
 export type ArtShellMode = 'auto' | 'block' | 'contour' | 'shape';
+/** Block plate aspect: fit content AABB, or force a square plate. */
+export type ArtBlockFit = 'rect' | 'square';
+/** Contour corner join style. */
+export type ArtShellJoin = 'round' | 'miter';
 
 /** Dolu Gövde ART — smart shell around the design + recessed neon groove. */
 export interface ArtBodyParams {
   /** Outer shell strategy (auto picks from SVG). */
   shellMode: ArtShellMode;
-  /** Contour / plate margin beyond the design (mm). */
+  /** Master / linked margin (mm). Kept in sync when marginLinked. */
   bodyOffsetMm: number;
+  /** Block plate margin on X / width (mm). */
+  bodyMarginXMm: number;
+  /** Block plate margin on Y / height (mm). */
+  bodyMarginYMm: number;
+  /** When true, X/Y margins follow bodyOffsetMm together. */
+  marginLinked: boolean;
   /** Soften sharp corners of the shell outline (mm). 0 = leave as-offset. */
   cornerFilletMm: number;
+  /** Block plate fit: rectangular AABB or forced square. */
+  blockFit: ArtBlockFit;
+  /** Extra inflate (mm) before contour so nearby letters merge into one cloud. */
+  mergeGapMm: number;
+  /** Shape mode: fill counters/holes (O, A) solid. */
+  fillCounters: boolean;
+  /** Contour / shape outline join. */
+  shellJoin: ArtShellJoin;
   /** @deprecated Migrated into shellMode — kept for old project JSON. */
   fillInside?: boolean;
   /** @deprecated Migrated into shellMode — kept for old project JSON. */
   fillOutside?: boolean;
-  /** @deprecated Migrated into bodyOffsetMm — kept for old project JSON. */
-  bodyMarginXMm?: number;
-  /** @deprecated Migrated into bodyOffsetMm — kept for old project JSON. */
-  bodyMarginYMm?: number;
   /** Total solid height Z (mm). */
   bodyHeightMm: number;
   /** Recessed neon groove width (mm). */
@@ -427,7 +441,14 @@ export function defaultArtBody(): ArtBodyParams {
   return {
     shellMode: 'auto',
     bodyOffsetMm: 15,
+    bodyMarginXMm: 15,
+    bodyMarginYMm: 15,
+    marginLinked: true,
     cornerFilletMm: 4,
+    blockFit: 'rect',
+    mergeGapMm: 0,
+    fillCounters: true,
+    shellJoin: 'round',
     bodyHeightMm: 15,
     channelWidthMm: 4.8,
     channelDepthMm: 11,
@@ -451,33 +472,53 @@ function migrateShellMode(raw: Partial<ArtBodyParams>): ArtShellMode {
   return 'auto';
 }
 
-/** Normalize ART fields (legacy margins / fill toggles → shellMode). */
+/** Normalize ART fields (legacy margins / fill toggles → shellMode + detail controls). */
 export function normalizeArtBody(raw?: Partial<ArtBodyParams> | null): ArtBodyParams {
   const base = defaultArtBody();
   if (!raw) return base;
-  const fromXY =
-    typeof raw.bodyMarginXMm === 'number' || typeof raw.bodyMarginYMm === 'number'
-      ? ((typeof raw.bodyMarginXMm === 'number' && Number.isFinite(raw.bodyMarginXMm) ? raw.bodyMarginXMm : 15) +
-          (typeof raw.bodyMarginYMm === 'number' && Number.isFinite(raw.bodyMarginYMm) ? raw.bodyMarginYMm : 15)) /
-        2
-      : null;
-  const offset =
-    typeof raw.bodyOffsetMm === 'number' && Number.isFinite(raw.bodyOffsetMm)
-      ? Math.max(0.5, raw.bodyOffsetMm)
-      : fromXY != null
-        ? Math.max(0.5, fromXY)
-        : base.bodyOffsetMm;
+  const hasX = typeof raw.bodyMarginXMm === 'number' && Number.isFinite(raw.bodyMarginXMm);
+  const hasY = typeof raw.bodyMarginYMm === 'number' && Number.isFinite(raw.bodyMarginYMm);
+  const hasOffset = typeof raw.bodyOffsetMm === 'number' && Number.isFinite(raw.bodyOffsetMm);
+  const offset = hasOffset
+    ? Math.max(0.5, raw.bodyOffsetMm!)
+    : hasX || hasY
+      ? Math.max(0.5, ((hasX ? raw.bodyMarginXMm! : 15) + (hasY ? raw.bodyMarginYMm! : 15)) / 2)
+      : base.bodyOffsetMm;
+  const marginLinked = typeof raw.marginLinked === 'boolean' ? raw.marginLinked : base.marginLinked;
+  const marginX = marginLinked
+    ? offset
+    : hasX
+      ? Math.max(0.5, raw.bodyMarginXMm!)
+      : offset;
+  const marginY = marginLinked
+    ? offset
+    : hasY
+      ? Math.max(0.5, raw.bodyMarginYMm!)
+      : offset;
   const fillet =
     typeof raw.cornerFilletMm === 'number' && Number.isFinite(raw.cornerFilletMm)
       ? Math.max(0, raw.cornerFilletMm)
       : base.cornerFilletMm;
   const bottom = raw.bottomFillMm;
+  const blockFit = raw.blockFit === 'square' ? 'square' : 'rect';
+  const mergeGap =
+    typeof raw.mergeGapMm === 'number' && Number.isFinite(raw.mergeGapMm)
+      ? Math.max(0, Math.min(40, raw.mergeGapMm))
+      : base.mergeGapMm;
+  const shellJoin = raw.shellJoin === 'miter' ? 'miter' : 'round';
   return {
     ...base,
     ...raw,
     shellMode: migrateShellMode(raw),
     bodyOffsetMm: offset,
+    bodyMarginXMm: marginX,
+    bodyMarginYMm: marginY,
+    marginLinked,
     cornerFilletMm: fillet,
+    blockFit,
+    mergeGapMm: mergeGap,
+    fillCounters: typeof raw.fillCounters === 'boolean' ? raw.fillCounters : base.fillCounters,
+    shellJoin,
     bottomFillMm: bottom === 1 || bottom === 1.5 || bottom === 2 ? bottom : base.bottomFillMm,
   };
 }

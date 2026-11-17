@@ -132,12 +132,67 @@ describe('suggestArtShellMode', () => {
 describe('resolveArtShell', () => {
   it('builds an AABB block plate', () => {
     const paths = [{ points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 30 }], closed: false }];
-    const shell = resolveArtShell(paths, { ...defaultArtBody(), shellMode: 'block', bodyOffsetMm: 12, cornerFilletMm: 6 });
+    const shell = resolveArtShell(paths, {
+      ...defaultArtBody(),
+      shellMode: 'block',
+      bodyOffsetMm: 12,
+      bodyMarginXMm: 12,
+      bodyMarginYMm: 12,
+      cornerFilletMm: 6,
+    });
     expect(shell.mode).toBe('block');
     expect(shell.polys).toHaveLength(1);
     expect(shell.width).toBeCloseTo(124, 0); // 100 + 2*12
     expect(shell.height).toBeCloseTo(54, 0); // 30 + 2*12
     expect(shell.polys[0]!.length).toBeGreaterThan(4); // filleted
+  });
+
+  it('supports independent X/Y margins and square fit', () => {
+    const paths = [{ points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 20 }], closed: false }];
+    const rect = resolveArtShell(paths, {
+      ...defaultArtBody(),
+      shellMode: 'block',
+      marginLinked: false,
+      bodyMarginXMm: 20,
+      bodyMarginYMm: 5,
+      cornerFilletMm: 0,
+      blockFit: 'rect',
+    });
+    expect(rect.width).toBeCloseTo(140, 0);
+    expect(rect.height).toBeCloseTo(30, 0);
+    const square = resolveArtShell(paths, {
+      ...defaultArtBody(),
+      shellMode: 'block',
+      bodyOffsetMm: 10,
+      bodyMarginXMm: 10,
+      bodyMarginYMm: 10,
+      blockFit: 'square',
+      cornerFilletMm: 0,
+    });
+    expect(square.width).toBeCloseTo(square.height, 5);
+  });
+
+  it('merge gap fuses nearby contour islands', () => {
+    const paths = [
+      { points: [{ x: 0, y: 0 }, { x: 20, y: 0 }], closed: false },
+      { points: [{ x: 28, y: 0 }, { x: 48, y: 0 }], closed: false },
+    ];
+    const separate = resolveArtShell(paths, {
+      ...defaultArtBody(),
+      shellMode: 'contour',
+      bodyOffsetMm: 2,
+      mergeGapMm: 0,
+      cornerFilletMm: 0,
+    });
+    const merged = resolveArtShell(paths, {
+      ...defaultArtBody(),
+      shellMode: 'contour',
+      bodyOffsetMm: 2,
+      mergeGapMm: 8,
+      cornerFilletMm: 0,
+    });
+    expect(merged.polys.length).toBeLessThanOrEqual(separate.polys.length);
+    expect(merged.mergeGap).toBeCloseTo(8, 5);
   });
 
   it('shape fills more net area than contour-only', () => {
