@@ -364,7 +364,7 @@ export const FIT_CLEARANCE: Record<Exclude<FitName, 'custom'>, number> = {
   loose: 0.45,
 };
 
-export const WIDTH_PRESETS = [5, 6, 8, 10, 12, 15];
+export const WIDTH_PRESETS = [4.8, 5, 6, 8, 10, 12, 15];
 
 /** Real NeonFlex / LED neon tube hues used in sign shops (compact paint set). */
 export const LED_PRESETS: { name: string; hex: string; glow?: string; off?: string }[] = [
@@ -421,11 +421,12 @@ export function defaultArtBody(): ArtBodyParams {
 
 export function defaultGen1(): Gen1Params {
   return {
-    neonWidth: 6,
+    // Channel cavity preset 4.8 mm (auto = neonWidth + standard clearance 0.2).
+    neonWidth: 4.6,
     // SignFlex Gen1: tube is taller than the cavity so the light face sits proud of the walls.
     neonHeight: 11,
     internalMode: 'auto',
-    internalChannelWidth: 6.2,
+    internalChannelWidth: 4.8,
     channelDepth: 10,
     wallThickness: 1.5,
     bottomThickness: 1,
