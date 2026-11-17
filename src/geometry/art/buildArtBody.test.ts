@@ -195,7 +195,42 @@ describe('resolveArtShell', () => {
     expect(merged.mergeGap).toBeCloseTo(8, 5);
   });
 
-  it('shape fills more net area than contour-only', () => {
+  it('solid-fills contour interior so a closed O is not a hollow ring', () => {
+    const circle: { x: number; y: number }[] = [];
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * Math.PI * 2;
+      circle.push({ x: Math.cos(a) * 20, y: Math.sin(a) * 20 });
+    }
+    const paths = [{ points: circle, closed: true }];
+    const hollow = artContourShell(paths, {
+      grooveHalfMm: 2.4,
+      contourMm: 20,
+      filletMm: 0,
+      fillInside: false,
+      fillOutside: true,
+      fillCounters: false,
+    });
+    const solid = artContourShell(paths, {
+      grooveHalfMm: 2.4,
+      contourMm: 20,
+      filletMm: 0,
+      fillInside: false,
+      fillOutside: true,
+      fillCounters: true,
+    });
+    // Hollow keeps a counter hole (negative ring); solid drops holes → outer-only slab.
+    expect(hollow.polys.some((p) => signedArea(p) < 0)).toBe(true);
+    expect(solid.polys.every((p) => signedArea(p) > 0)).toBe(true);
+    expect(solid.polys.length).toBeLessThan(hollow.polys.length);
+  });
+
+  it('defaults use 20 mm contour pay', () => {
+    expect(defaultArtBody().bodyOffsetMm).toBe(20);
+    expect(defaultArtBody().shellMode).toBe('contour');
+    expect(defaultArtBody().cornerFilletMm).toBe(0);
+  });
+
+  it('shape records filled closed loops', () => {
     const diamond = [
       {
         closed: true,
@@ -207,10 +242,14 @@ describe('resolveArtShell', () => {
         ],
       },
     ];
-    const contour = resolveArtShell(diamond, { ...defaultArtBody(), shellMode: 'contour', bodyOffsetMm: 4, cornerFilletMm: 0 });
-    const shape = resolveArtShell(diamond, { ...defaultArtBody(), shellMode: 'shape', bodyOffsetMm: 4, cornerFilletMm: 0 });
+    const shape = resolveArtShell(diamond, {
+      ...defaultArtBody(),
+      shellMode: 'shape',
+      bodyOffsetMm: 4,
+      cornerFilletMm: 0,
+    });
     expect(shape.filledLoops).toBe(1);
-    expect(netArea(shape.polys)).toBeGreaterThan(netArea(contour.polys));
+    expect(netArea(shape.polys)).toBeGreaterThan(1000);
   });
 });
 

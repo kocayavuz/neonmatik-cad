@@ -439,12 +439,13 @@ export const SAMPLE_SVG = textToMonolineSvg(SAMPLE_SIGN_TEXT, {
 
 export function defaultArtBody(): ArtBodyParams {
   return {
-    shellMode: 'auto',
-    bodyOffsetMm: 15,
-    bodyMarginXMm: 15,
-    bodyMarginYMm: 15,
+    // Contour +20 mm, solid-filled interior, flat slab; neon paths = recessed channels.
+    shellMode: 'contour',
+    bodyOffsetMm: 20,
+    bodyMarginXMm: 20,
+    bodyMarginYMm: 20,
     marginLinked: true,
-    cornerFilletMm: 4,
+    cornerFilletMm: 0,
     blockFit: 'rect',
     mergeGapMm: 0,
     fillCounters: true,

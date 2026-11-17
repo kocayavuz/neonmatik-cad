@@ -262,6 +262,13 @@ export function artContourShell(
     interiorPolys = interiorPolys.filter((poly) => polygonArea(poly) > 0);
   }
 
+  /** Drop hole rings so the contour interior is a solid filled slab (no O/A voids). */
+  const solidify = (polys: Vec2[][]) => {
+    if (!fillCounters || !polys.length) return polys;
+    const outers = polys.filter((poly) => polygonArea(poly) > 0);
+    return outers.length ? outers : polys;
+  };
+
   let silhouette = unionPolygons([...footprint, ...interiorPolys]);
   if (!silhouette.length) {
     for (const path of paths) {
@@ -275,8 +282,14 @@ export function artContourShell(
         ),
       );
     }
-    silhouette = unionPolygons(silhouette);
-    return { polys: silhouette, contour: fillOutside ? contour : 0, fillet: 0, footprintCount: footprint.length, filledLoops };
+    silhouette = solidify(unionPolygons(silhouette));
+    return {
+      polys: silhouette,
+      contour: fillOutside ? contour : 0,
+      fillet: 0,
+      footprintCount: footprint.length,
+      filledLoops,
+    };
   }
 
   if (mergeGap >= 0.5) {
@@ -296,6 +309,9 @@ export function artContourShell(
     const rounded = bloated.length ? offsetClosedPolygons(bloated, -fillet, 'round') : [];
     if (rounded.length) shell = rounded;
   }
+
+  // Contour shell = solid fill of the outer outline; neon grooves are cut later.
+  shell = solidify(shell);
 
   return {
     polys: shell,
@@ -409,10 +425,14 @@ export function resolveArtShell(
 
   const shell = artContourShell(paths, {
     grooveHalfMm: grooveR,
+    // Grow silhouette by contourMm (e.g. 20 mm) keeping the base shape.
     contourMm,
+    // Flat slab: XY fillet only when user asks; Z extrusion stays planar.
     filletMm: fillet,
+    // Shape: also fill closed path interiors before offset.
     fillInside: mode === 'shape',
     fillOutside: true,
+    // Solid-fill the contour interior (no hollow counters in the body).
     fillCounters: art.fillCounters !== false,
     mergeGapMm: mergeGap,
     join: art.shellJoin === 'miter' ? 'miter' : 'round',
