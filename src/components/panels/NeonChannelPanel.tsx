@@ -1,4 +1,5 @@
-import { MATERIAL_PRESETS, type EndCapStyle, type WallProfile } from '../../types/project';
+import { suggestArtShellMode } from '../../geometry/art/buildArtBody';
+import { MATERIAL_PRESETS, type ArtShellMode, type EndCapStyle, type WallProfile } from '../../types/project';
 import { useT } from '../../i18n/useT';
 import { useProject } from '../../state/store';
 import { NeonColors } from '../controls/NeonColors';
@@ -6,6 +7,8 @@ import { PathNeonColors } from '../controls/PathNeonColors';
 import { Check } from '../controls/Fields';
 import { SliderField } from '../controls/SliderField';
 import { ProfileSketch } from './ProfileSketch';
+
+const ART_SHELL_MODES: ArtShellMode[] = ['auto', 'block', 'contour', 'shape'];
 
 /**
  * SignFlex-ordered channel block:
@@ -17,6 +20,7 @@ export function NeonChannelPanel() {
   const setBodyStyle = useProject((state) => state.setBodyStyle);
   const art = useProject((state) => state.art);
   const patchArt = useProject((state) => state.patchArt);
+  const drawing = useProject((state) => state.drawing);
   const generation = useProject((state) => state.generation);
   const setGeneration = useProject((state) => state.setGeneration);
   const gen1 = useProject((state) => state.gen1);
@@ -53,6 +57,14 @@ export function NeonChannelPanel() {
   };
 
   const artEffectiveDepth = Math.min(art.channelDepthMm, Math.max(1, art.bodyHeightMm - art.bottomFillMm));
+  const artSuggested =
+    drawing?.paths?.length
+      ? suggestArtShellMode(
+          drawing.paths.map((p) => ({ points: p.points, closed: p.closed })),
+          art.channelWidthMm / 2,
+        )
+      : 'block';
+  const artResolvedShell = art.shellMode === 'auto' ? artSuggested : art.shellMode;
 
   return (
     <div className="neon-channel-panel">
@@ -74,26 +86,49 @@ export function NeonChannelPanel() {
           <section className="sf-block">
             <h2 className="sf-block-title">2 · {t('artBody')}</h2>
             <div className="field">
-              <span title={t('artFillTip')}>{t('artFill')}</span>
-              <div className="gen-tabs gen-tabs-row" role="group" aria-label={t('artFill')}>
-                <button
-                  type="button"
-                  className={art.fillInside ? 'on' : ''}
-                  title={t('artFillInsideTip')}
-                  onClick={() => patchArt({ fillInside: !art.fillInside })}
-                >
-                  {t('artFillInside')}
-                </button>
-                <button
-                  type="button"
-                  className={art.fillOutside ? 'on' : ''}
-                  title={t('artFillOutsideTip')}
-                  onClick={() => patchArt({ fillOutside: !art.fillOutside })}
-                >
-                  {t('artFillOutside')}
-                </button>
+              <span title={t('artShellTip')}>{t('artShell')}</span>
+              <div className="gen-tabs gen-tabs-row" role="group" aria-label={t('artShell')}>
+                {ART_SHELL_MODES.map((mode) => (
+                  <button
+                    type="button"
+                    key={mode}
+                    className={art.shellMode === mode ? 'on' : ''}
+                    title={t(
+                      mode === 'auto'
+                        ? 'artShellAutoTip'
+                        : mode === 'block'
+                          ? 'artShellBlockTip'
+                          : mode === 'contour'
+                            ? 'artShellContourTip'
+                            : 'artShellShapeTip',
+                    )}
+                    onClick={() => patchArt({ shellMode: mode })}
+                  >
+                    {t(
+                      mode === 'auto'
+                        ? 'artShellAuto'
+                        : mode === 'block'
+                          ? 'artShellBlock'
+                          : mode === 'contour'
+                            ? 'artShellContour'
+                            : 'artShellShape',
+                    )}
+                  </button>
+                ))}
               </div>
-              <p className="note">{t('artFillTip')}</p>
+              <p className="note">
+                {art.shellMode === 'auto'
+                  ? t('artShellAutoHint', {
+                      mode: t(
+                        artResolvedShell === 'block'
+                          ? 'artShellBlock'
+                          : artResolvedShell === 'contour'
+                            ? 'artShellContour'
+                            : 'artShellShape',
+                      ),
+                    })
+                  : t('artShellTip')}
+              </p>
             </div>
             <SliderField
               label={t('artBodyOffset')}

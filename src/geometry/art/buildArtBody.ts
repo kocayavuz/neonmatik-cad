@@ -6,11 +6,14 @@ import {
 } from '../channel/offset';
 import { neonBodyLoop, sweepProfile } from '../channel/sweep';
 import { getManifold, type ManifoldApi, type ManifoldSolid } from '../manifold/runtime';
-import { dist2, polylineLength, type MeshData, type Vec2 } from '../math';
+import { dist2, polygonArea, polylineLength, type MeshData, type Vec2 } from '../math';
 import type { BuildInput, BuildResult, ResultMesh } from '../modelTypes';
 import { sectionArt } from '../profiles/section';
+import type { ArtBodyParams, ArtShellMode } from '../../types/project';
 import { assessPrintability } from '../validation/printability';
 import { validateMesh } from '../validation/validate';
+
+export type ResolvedArtShellMode = Exclude<ArtShellMode, 'auto'>;
 
 function rings(polys: Vec2[][]): [number, number][][] {
   return polys.filter((poly) => poly.length >= 3).map((poly) => poly.map((point) => [point.x, point.y]));
@@ -104,12 +107,87 @@ function polyBounds(polys: Vec2[][]) {
   return { width: maxX - minX, height: maxY - minY };
 }
 
+function netPolyArea(polys: Vec2[][]): number {
+  return Math.abs(polys.reduce((sum, poly) => sum + polygonArea(poly), 0));
+}
+
 /** Closed, or open with ends close enough to treat as a fillable loop (split heart tip). */
 export function isFillableLoop(points: Vec2[], closed: boolean, grooveHalfMm: number): boolean {
   if (points.length < 3) return false;
   if (closed) return true;
   const gap = dist2(points[0]!, points[points.length - 1]!);
   return gap <= Math.max(0.8, grooveHalfMm * 1.25);
+}
+
+/** Axis-aligned plate with uniform margin and optional corner fillet. */
+export function roundedRectPoly(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  radiusMm: number,
+  segments = 8,
+): Vec2[] {
+  const w = Math.max(0.5, x1 - x0);
+  const h = Math.max(0.5, y1 - y0);
+  const r = Math.max(0, Math.min(radiusMm, w / 2 - 0.05, h / 2 - 0.05));
+  if (r < 0.05) {
+    return [
+      { x: x0, y: y0 },
+      { x: x1, y: y0 },
+      { x: x1, y: y1 },
+      { x: x0, y: y1 },
+    ];
+  }
+  const arc = (cx: number, cy: number, a0: number, a1: number) => {
+    const pts: Vec2[] = [];
+    for (let i = 0; i <= segments; i++) {
+      const t = a0 + ((a1 - a0) * i) / segments;
+      pts.push({ x: cx + Math.cos(t) * r, y: cy + Math.sin(t) * r });
+    }
+    return pts;
+  };
+  return [
+    ...arc(x0 + r, y0 + r, Math.PI, Math.PI * 1.5),
+    ...arc(x1 - r, y0 + r, Math.PI * 1.5, Math.PI * 2),
+    ...arc(x1 - r, y1 - r, 0, Math.PI * 0.5),
+    ...arc(x0 + r, y1 - r, Math.PI * 0.5, Math.PI),
+  ];
+}
+
+export function artPlateRect(
+  paths: { points: Vec2[] }[],
+  marginMm: number,
+  grooveHalfMm: number,
+  filletMm: number,
+): {
+  poly: Vec2[];
+  width: number;
+  height: number;
+  contentW: number;
+  contentH: number;
+  margin: number;
+  fillet: number;
+} {
+  const b = pathsBounds(paths);
+  const minMargin = grooveHalfMm + 1;
+  const margin = Math.max(2, marginMm, minMargin);
+  const x0 = b.minX - margin;
+  const y0 = b.minY - margin;
+  const x1 = b.maxX + margin;
+  const y1 = b.maxY + margin;
+  const width = x1 - x0;
+  const height = y1 - y0;
+  const fillet = Math.max(0, Math.min(filletMm, width / 2 - 0.1, height / 2 - 0.1));
+  return {
+    poly: roundedRectPoly(x0, y0, x1, y1, fillet, 10),
+    width,
+    height,
+    contentW: b.w,
+    contentH: b.h,
+    margin,
+    fillet,
+  };
 }
 
 export type ArtContourOptions = {
@@ -189,8 +267,122 @@ export function artContourShell(
   };
 }
 
+export type ArtShellFeatures = {
+  nPaths: number;
+  nLoops: number;
+  closedRatio: number;
+  aspect: number;
+  coverage: number;
+};
+
+/** Metrics used by the auto shell heuristic. */
+export function artShellFeatures(
+  paths: { points: Vec2[]; closed: boolean }[],
+  grooveHalfMm = 2.4,
+): ArtShellFeatures {
+  const grooveR = Math.max(0.4, grooveHalfMm);
+  const nPaths = paths.length;
+  let totalLen = 0;
+  let closedLen = 0;
+  let nLoops = 0;
+  for (const path of paths) {
+    const len = Math.max(0.01, polylineLength(path.points, path.closed));
+    totalLen += len;
+    if (isFillableLoop(path.points, path.closed, grooveR)) {
+      nLoops += 1;
+      closedLen += len;
+    }
+  }
+  const closedRatio = totalLen > 0 ? closedLen / totalLen : 0;
+  const b = pathsBounds(paths);
+  const aspect = b.w / Math.max(0.01, b.h);
+  const footprint: Vec2[][] = [];
+  for (const path of paths) {
+    footprint.push(...offsetStroke(path.points, grooveR, path.closed, 'round', 'round'));
+  }
+  const silhouette = unionPolygons(footprint);
+  const coverage = Math.min(1, netPolyArea(silhouette) / Math.max(1, b.w * b.h));
+  return { nPaths, nLoops, closedRatio, aspect, coverage };
+}
+
 /**
- * Dolu Gövde ART: Corel-style contour shell of the design + recessed neon grooves.
+ * Auto pick: shape (heart/logo) → block (word) → contour (S / single stroke).
+ */
+export function suggestArtShellMode(
+  paths: { points: Vec2[]; closed: boolean }[],
+  grooveHalfMm = 2.4,
+): ResolvedArtShellMode {
+  if (!paths.length) return 'block';
+  const f = artShellFeatures(paths, grooveHalfMm);
+  if (f.nLoops >= 1 && f.closedRatio >= 0.55 && f.nPaths <= 4) return 'shape';
+  if (f.nPaths >= 4 || (f.aspect >= 2.0 && f.closedRatio < 0.45)) return 'block';
+  return 'contour';
+}
+
+export type ResolvedArtShell = {
+  mode: ResolvedArtShellMode;
+  requested: ArtShellMode;
+  polys: Vec2[][];
+  width: number;
+  height: number;
+  margin: number;
+  fillet: number;
+  filledLoops: number;
+};
+
+/** Resolve shellMode → outer body polygons. */
+export function resolveArtShell(
+  paths: { points: Vec2[]; closed: boolean }[],
+  art: Pick<ArtBodyParams, 'shellMode' | 'bodyOffsetMm' | 'cornerFilletMm' | 'bodyMarginXMm' | 'bodyMarginYMm' | 'channelWidthMm'>,
+  grooveHalfMm?: number,
+): ResolvedArtShell {
+  const grooveR = Math.max(0.4, grooveHalfMm ?? art.channelWidthMm / 2);
+  const legacyMargin =
+    typeof art.bodyMarginXMm === 'number' || typeof art.bodyMarginYMm === 'number'
+      ? ((art.bodyMarginXMm ?? 15) + (art.bodyMarginYMm ?? 15)) / 2
+      : null;
+  const margin = Math.max(0.5, art.bodyOffsetMm ?? legacyMargin ?? 15);
+  const fillet = Math.max(0, art.cornerFilletMm ?? 0);
+  const requested: ArtShellMode = art.shellMode ?? 'auto';
+  const mode: ResolvedArtShellMode =
+    requested === 'auto' ? suggestArtShellMode(paths, grooveR) : requested;
+
+  if (mode === 'block') {
+    const plate = artPlateRect(paths, margin, grooveR, fillet);
+    return {
+      mode,
+      requested,
+      polys: [plate.poly],
+      width: plate.width,
+      height: plate.height,
+      margin: plate.margin,
+      fillet: plate.fillet,
+      filledLoops: 0,
+    };
+  }
+
+  const shell = artContourShell(paths, {
+    grooveHalfMm: grooveR,
+    contourMm: margin,
+    filletMm: fillet,
+    fillInside: mode === 'shape',
+    fillOutside: true,
+  });
+  const bounds = polyBounds(shell.polys);
+  return {
+    mode,
+    requested,
+    polys: shell.polys,
+    width: bounds.width,
+    height: bounds.height,
+    margin: shell.contour,
+    fillet: shell.fillet,
+    filledLoops: shell.filledLoops,
+  };
+}
+
+/**
+ * Dolu Gövde ART: smart shell (block / contour / shape) + recessed neon grooves.
  */
 export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
   const api = await getManifold();
@@ -232,32 +424,13 @@ export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
   const holeD = Math.max(2.5, Math.min(6, input.art.cableHoleMm || 3.8));
   const holeR = holeD / 2;
 
-  const legacyMargin =
-    typeof input.art.bodyMarginXMm === 'number' || typeof input.art.bodyMarginYMm === 'number'
-      ? ((input.art.bodyMarginXMm ?? 15) + (input.art.bodyMarginYMm ?? 15)) / 2
-      : null;
-  const reqContour = Math.max(0.5, input.art.bodyOffsetMm ?? legacyMargin ?? 15);
-  const reqFillet = Math.max(0, input.art.cornerFilletMm ?? 0);
-  const fillInside = input.art.fillInside !== false;
-  const fillOutside = input.art.fillOutside !== false;
+  const shell = resolveArtShell(paths, input.art, grooveR);
+  if (!shell.polys.length) throw new Error('ART shell is empty — check path length vs channel width.');
 
-  const shell = artContourShell(paths, {
-    grooveHalfMm: grooveR,
-    contourMm: reqContour,
-    filletMm: reqFillet,
-    fillInside,
-    fillOutside,
-  });
-  if (!shell.polys.length) throw new Error('ART contour shell is empty — check path length vs channel width.');
-
-  const bounds = polyBounds(shell.polys);
   const content = pathsBounds(paths);
-  const fillBits = [
-    fillInside ? `fill-in×${shell.filledLoops}` : 'hollow-in',
-    fillOutside ? 'fill-out' : 'no-out',
-  ].join(', ');
+  const autoBit = shell.requested === 'auto' ? 'auto→' : '';
   warnings.push(
-    `ART contour shell ${bounds.width.toFixed(1)}×${bounds.height.toFixed(1)} mm (content ${content.w.toFixed(1)}×${content.h.toFixed(1)}, contour ${shell.contour.toFixed(1)} mm, fillet ${shell.fillet.toFixed(1)}, ${fillBits}).`,
+    `ART shell ${autoBit}${shell.mode} ${shell.width.toFixed(1)}×${shell.height.toFixed(1)} mm (content ${content.w.toFixed(1)}×${content.h.toFixed(1)}, pay ${shell.margin.toFixed(1)} mm, fillet ${shell.fillet.toFixed(1)}${shell.filledLoops ? `, fill×${shell.filledLoops}` : ''}).`,
   );
 
   const outers = shell.polys;
@@ -267,7 +440,7 @@ export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
   }
 
   let body = extrude(api, outers, height);
-  if (!body) throw new Error('ART contour could not be extruded.');
+  if (!body) throw new Error('ART shell could not be extruded.');
 
   const groove = extrude(api, grooves, depth + 0.05);
   if (groove) body = body.subtract(groove.translate([0, 0, floorZ]));
@@ -335,8 +508,8 @@ export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
 
   const nominal = {
     ...section.nominal,
-    outerWidth: Math.max(bounds.width, bounds.height),
-    wallThickness: shell.contour,
+    outerWidth: Math.max(shell.width, shell.height),
+    wallThickness: shell.margin,
   };
   const printability = assessPrintability(nominal, validation, input.fdm, warnings);
 

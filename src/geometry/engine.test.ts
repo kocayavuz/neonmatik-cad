@@ -40,10 +40,9 @@ function input(over: Partial<BuildInput> = {}): BuildInput {
     generation: 1,
     bodyStyle: 'channel',
     art: {
+      shellMode: 'auto',
       bodyOffsetMm: 15,
       cornerFilletMm: 4,
-      fillInside: true,
-      fillOutside: true,
       bodyHeightMm: 15,
       channelWidthMm: 4.8,
       channelDepthMm: 11,

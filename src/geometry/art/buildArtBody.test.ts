@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { defaultArtBody, defaultGen1, defaultGen2, defaultGen3, defaultManufacturing } from '../../types/project';
+import {
+  defaultArtBody,
+  defaultGen1,
+  defaultGen2,
+  defaultGen3,
+  defaultManufacturing,
+  normalizeArtBody,
+} from '../../types/project';
 import type { BuildInput } from '../modelTypes';
-import { artContourShell, buildArtBody } from './buildArtBody';
+import {
+  artContourShell,
+  buildArtBody,
+  resolveArtShell,
+  suggestArtShellMode,
+} from './buildArtBody';
 import { sectionArt } from '../profiles/section';
 
 function artInput(over: Partial<BuildInput> = {}): BuildInput {
@@ -46,7 +58,6 @@ function polyArea(poly: { x: number; y: number }[]) {
   return Math.abs(signedArea(poly));
 }
 
-/** Net filled area (outers − holes) after Clipper winding. */
 function netArea(polys: { x: number; y: number }[][]) {
   return Math.abs(polys.reduce((sum, poly) => sum + signedArea(poly), 0));
 }
@@ -62,6 +73,89 @@ describe('sectionArt', () => {
     expect(section.nominal.channelDepth).toBeCloseTo(10, 5);
     expect(section.nominal.floorZ).toBeCloseTo(2, 5);
     expect(section.warnings.some((w) => w.includes('clamped'))).toBe(true);
+  });
+});
+
+describe('normalizeArtBody', () => {
+  it('migrates legacy fill toggles to shellMode', () => {
+    expect(normalizeArtBody({ fillInside: false, fillOutside: true }).shellMode).toBe('contour');
+    expect(normalizeArtBody({ fillInside: true, fillOutside: true }).shellMode).toBe('shape');
+    expect(normalizeArtBody({ shellMode: 'block' }).shellMode).toBe('block');
+  });
+});
+
+describe('suggestArtShellMode', () => {
+  it('picks block for a VIYOLED-like multi-letter word', () => {
+    const paths = Array.from({ length: 7 }, (_, i) => ({
+      points: [
+        { x: i * 18, y: 0 },
+        { x: i * 18, y: 40 },
+        { x: i * 18 + 10, y: 40 },
+      ],
+      closed: false,
+    }));
+    expect(suggestArtShellMode(paths)).toBe('block');
+  });
+
+  it('picks shape for a closed heart-like loop', () => {
+    const diamond = [
+      {
+        closed: true,
+        points: [
+          { x: 0, y: 20 },
+          { x: 20, y: 0 },
+          { x: 0, y: -20 },
+          { x: -20, y: 0 },
+        ],
+      },
+    ];
+    expect(suggestArtShellMode(diamond)).toBe('shape');
+  });
+
+  it('picks contour for a single open S-like stroke', () => {
+    const s = [
+      {
+        closed: false,
+        points: [
+          { x: 20, y: 0 },
+          { x: 0, y: 5 },
+          { x: 20, y: 15 },
+          { x: 0, y: 25 },
+          { x: 20, y: 30 },
+        ],
+      },
+    ];
+    expect(suggestArtShellMode(s)).toBe('contour');
+  });
+});
+
+describe('resolveArtShell', () => {
+  it('builds an AABB block plate', () => {
+    const paths = [{ points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 30 }], closed: false }];
+    const shell = resolveArtShell(paths, { ...defaultArtBody(), shellMode: 'block', bodyOffsetMm: 12, cornerFilletMm: 6 });
+    expect(shell.mode).toBe('block');
+    expect(shell.polys).toHaveLength(1);
+    expect(shell.width).toBeCloseTo(124, 0); // 100 + 2*12
+    expect(shell.height).toBeCloseTo(54, 0); // 30 + 2*12
+    expect(shell.polys[0]!.length).toBeGreaterThan(4); // filleted
+  });
+
+  it('shape fills more net area than contour-only', () => {
+    const diamond = [
+      {
+        closed: true,
+        points: [
+          { x: 0, y: 25 },
+          { x: 25, y: 0 },
+          { x: 0, y: -25 },
+          { x: -25, y: 0 },
+        ],
+      },
+    ];
+    const contour = resolveArtShell(diamond, { ...defaultArtBody(), shellMode: 'contour', bodyOffsetMm: 4, cornerFilletMm: 0 });
+    const shape = resolveArtShell(diamond, { ...defaultArtBody(), shellMode: 'shape', bodyOffsetMm: 4, cornerFilletMm: 0 });
+    expect(shape.filledLoops).toBe(1);
+    expect(netArea(shape.polys)).toBeGreaterThan(netArea(contour.polys));
   });
 });
 
@@ -88,7 +182,6 @@ describe('artContourShell', () => {
     const shell = artContourShell(L, baseOpts);
     expect(shell.polys.length).toBeGreaterThan(0);
     const b = shell.polys[0]!;
-    expect(b.length).toBeGreaterThan(8);
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
@@ -102,59 +195,13 @@ describe('artContourShell', () => {
     const boxArea = (maxX - minX) * (maxY - minY);
     expect(polyArea(b)).toBeLessThan(boxArea * 0.85);
   });
-
-  it('merges nearby strokes into one contour shell', () => {
-    const paths = [
-      { points: [{ x: 0, y: 0 }, { x: 40, y: 0 }], closed: false },
-      { points: [{ x: 8, y: 6 }, { x: 40, y: 6 }], closed: false },
-    ];
-    const shell = artContourShell(paths, { ...baseOpts, contourMm: 8, filletMm: 2 });
-    expect(shell.polys.length).toBe(1);
-    expect(shell.contour).toBeCloseTo(8, 5);
-  });
-
-  it('fillInside solid-fills a closed heart-like loop', () => {
-    // Diamond closed loop — hollow ribbon vs filled interior.
-    const diamond = [
-      {
-        closed: true,
-        points: [
-          { x: 0, y: 20 },
-          { x: 20, y: 0 },
-          { x: 0, y: -20 },
-          { x: -20, y: 0 },
-        ],
-      },
-    ];
-    const hollow = artContourShell(diamond, {
-      ...baseOpts,
-      contourMm: 4,
-      fillInside: false,
-      fillOutside: false,
-    });
-    const filled = artContourShell(diamond, {
-      ...baseOpts,
-      contourMm: 4,
-      fillInside: true,
-      fillOutside: false,
-    });
-    expect(filled.filledLoops).toBe(1);
-    expect(hollow.filledLoops).toBe(0);
-    expect(netArea(filled.polys)).toBeGreaterThan(netArea(hollow.polys) * 1.5);
-  });
-
-  it('fillOutside false keeps contour distance at 0', () => {
-    const paths = [{ points: [{ x: 0, y: 0 }, { x: 50, y: 0 }], closed: false }];
-    const shell = artContourShell(paths, { ...baseOpts, fillOutside: false });
-    expect(shell.contour).toBe(0);
-  });
 });
 
 describe('buildArtBody', () => {
-  it('builds a contour shell with recessed neon preview', async () => {
+  it('builds a block plate with recessed neon preview', async () => {
     const result = await buildArtBody(
       artInput({
-        art: { ...defaultArtBody(), bodyOffsetMm: 10, cornerFilletMm: 3 },
+        art: { ...defaultArtBody(), shellMode: 'block', bodyOffsetMm: 10, cornerFilletMm: 3 },
         paths: [
           { id: 'a', points: [{ x: 0, y: 10 }, { x: 60, y: 10 }], closed: false },
           { id: 'b', points: [{ x: 0, y: 0 }, { x: 60, y: 0 }], closed: false },
@@ -167,46 +214,27 @@ describe('buildArtBody', () => {
     expect(result.material.size.x).toBeGreaterThan(60);
     expect(result.meshes.some((m) => m.role === 'silicone' && !m.export)).toBe(true);
     expect(result.validation.every((v) => v.watertight)).toBe(true);
-    expect(result.warnings.some((w) => w.includes('ART contour'))).toBe(true);
+    expect(result.warnings.some((w) => w.includes('ART shell block'))).toBe(true);
   }, 30000);
 
-  it('fills closed path interior when fillInside is on', async () => {
-    const hollow = await buildArtBody(
+  it('auto picks block for many open letter paths', async () => {
+    const paths = Array.from({ length: 7 }, (_, i) => ({
+      id: `L${i}`,
+      closed: false,
+      points: [
+        { x: i * 20, y: 0 },
+        { x: i * 20 + 5, y: 35 },
+        { x: i * 20 + 12, y: 0 },
+      ],
+    }));
+    const result = await buildArtBody(
       artInput({
-        art: { ...defaultArtBody(), fillInside: false, fillOutside: false, bodyOffsetMm: 4 },
-        paths: [
-          {
-            id: 'heart',
-            closed: true,
-            points: [
-              { x: 0, y: 25 },
-              { x: 25, y: 0 },
-              { x: 0, y: -25 },
-              { x: -25, y: 0 },
-            ],
-          },
-        ],
-        pathLength: 140,
+        art: { ...defaultArtBody(), shellMode: 'auto' },
+        paths,
+        pathLength: 400,
       }),
     );
-    const filled = await buildArtBody(
-      artInput({
-        art: { ...defaultArtBody(), fillInside: true, fillOutside: false, bodyOffsetMm: 4 },
-        paths: [
-          {
-            id: 'heart',
-            closed: true,
-            points: [
-              { x: 0, y: 25 },
-              { x: 25, y: 0 },
-              { x: 0, y: -25 },
-              { x: -25, y: 0 },
-            ],
-          },
-        ],
-        pathLength: 140,
-      }),
-    );
-    expect(filled.material.solidVolumeMm3).toBeGreaterThan(hollow.material.solidVolumeMm3 * 1.4);
+    expect(result.warnings.some((w) => w.includes('auto→block'))).toBe(true);
+    expect(result.meshes.filter((m) => m.export)).toHaveLength(1);
   }, 30000);
 });

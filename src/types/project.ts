@@ -5,16 +5,21 @@ export type GenerationId = 1 | 2 | 3;
 export type BodyStyle = 'channel' | 'art';
 export type FitName = 'tight' | 'standard' | 'loose' | 'custom';
 
-/** Dolu Gövde ART — Corel-style contour shell around the design + recessed neon groove. */
+/** ART outer body strategy: filled plate, shape contour, or closed-shape fill. */
+export type ArtShellMode = 'auto' | 'block' | 'contour' | 'shape';
+
+/** Dolu Gövde ART — smart shell around the design + recessed neon groove. */
 export interface ArtBodyParams {
-  /** Contour distance beyond the neon footprint (mm) — shell follows the writing. */
+  /** Outer shell strategy (auto picks from SVG). */
+  shellMode: ArtShellMode;
+  /** Contour / plate margin beyond the design (mm). */
   bodyOffsetMm: number;
-  /** Soften sharp corners of the contour outline (mm). 0 = leave as-offset. */
+  /** Soften sharp corners of the shell outline (mm). 0 = leave as-offset. */
   cornerFilletMm: number;
-  /** Fill interiors of closed shapes (heart, logo loops) so they are not hollow. */
-  fillInside: boolean;
-  /** Grow an outer contour shell beyond the neon footprint. */
-  fillOutside: boolean;
+  /** @deprecated Migrated into shellMode — kept for old project JSON. */
+  fillInside?: boolean;
+  /** @deprecated Migrated into shellMode — kept for old project JSON. */
+  fillOutside?: boolean;
   /** @deprecated Migrated into bodyOffsetMm — kept for old project JSON. */
   bodyMarginXMm?: number;
   /** @deprecated Migrated into bodyOffsetMm — kept for old project JSON. */
@@ -420,10 +425,9 @@ export const SAMPLE_SVG = textToMonolineSvg(SAMPLE_SIGN_TEXT, {
 
 export function defaultArtBody(): ArtBodyParams {
   return {
+    shellMode: 'auto',
     bodyOffsetMm: 15,
     cornerFilletMm: 4,
-    fillInside: true,
-    fillOutside: true,
     bodyHeightMm: 15,
     channelWidthMm: 4.8,
     channelDepthMm: 11,
@@ -432,7 +436,22 @@ export function defaultArtBody(): ArtBodyParams {
   };
 }
 
-/** Normalize ART fields (legacy X/Y plate margins → single contour offset). */
+function migrateShellMode(raw: Partial<ArtBodyParams>): ArtShellMode {
+  const mode = raw.shellMode;
+  if (mode === 'auto' || mode === 'block' || mode === 'contour' || mode === 'shape') return mode;
+  // Legacy fill toggles → nearest shell mode.
+  if (typeof raw.fillInside === 'boolean' || typeof raw.fillOutside === 'boolean') {
+    const inside = raw.fillInside !== false;
+    const outside = raw.fillOutside !== false;
+    if (inside && outside) return 'shape';
+    if (!inside && outside) return 'contour';
+    if (inside && !outside) return 'shape';
+    return 'contour';
+  }
+  return 'auto';
+}
+
+/** Normalize ART fields (legacy margins / fill toggles → shellMode). */
 export function normalizeArtBody(raw?: Partial<ArtBodyParams> | null): ArtBodyParams {
   const base = defaultArtBody();
   if (!raw) return base;
@@ -456,10 +475,9 @@ export function normalizeArtBody(raw?: Partial<ArtBodyParams> | null): ArtBodyPa
   return {
     ...base,
     ...raw,
+    shellMode: migrateShellMode(raw),
     bodyOffsetMm: offset,
     cornerFilletMm: fillet,
-    fillInside: typeof raw.fillInside === 'boolean' ? raw.fillInside : base.fillInside,
-    fillOutside: typeof raw.fillOutside === 'boolean' ? raw.fillOutside : base.fillOutside,
     bottomFillMm: bottom === 1 || bottom === 1.5 || bottom === 2 ? bottom : base.bottomFillMm,
   };
 }
