@@ -50,10 +50,10 @@ function input(over: Partial<BuildInput> = {}): BuildInput {
       mergeGapMm: 0,
       fillCounters: true,
       shellJoin: 'round',
-      bodyHeightMm: 15,
+      bodyHeightMm: 12.4,
       channelWidthMm: 4.8,
-      channelDepthMm: 11,
-      bottomFillMm: 1.6,
+      channelDepthMm: 10,
+      bottomFillMm: 2.4,
       cableHoleMm: 3.8,
     },
     paths: line(100),
@@ -193,10 +193,13 @@ describe('channel remates', () => {
     expect(roundLen).toBeGreaterThan(miterLen * 0.98);
   });
 
-  it('defaults base flange to SignFlex 8×3', () => {
-    expect(defaultGen1().baseMargin).toBe(8);
+  it('defaults base margin to 0 with optional flange height', () => {
+    expect(defaultGen1().baseMargin).toBe(0);
     expect(defaultGen1().baseHeight).toBe(3);
-    expect(defaultGen2().baseMargin).toBe(8);
+    expect(defaultGen1().bottomThickness).toBe(2.4);
+    expect(defaultGen1().wallThickness).toBe(1.6);
+    expect(defaultGen1().channelDepth).toBe(10);
+    expect(defaultGen2().baseMargin).toBe(0);
     expect(defaultGen2().baseHeight).toBe(3);
   });
 });

@@ -244,7 +244,7 @@ describe('resolveArtShell', () => {
     });
     expect(size.widthMm).toBeCloseTo(140, 0);
     expect(size.heightMm).toBeCloseTo(80, 0);
-    expect(size.depthMm).toBeCloseTo(1.6 + 11, 5);
+    expect(size.depthMm).toBeCloseTo(2.4 + 10, 5);
   });
 
   it('shape records filled closed loops', () => {
