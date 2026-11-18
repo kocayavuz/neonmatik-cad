@@ -120,25 +120,28 @@ export function buildSection(generation: GenerationId, gen1: Gen1Params, gen2: G
 
 /**
  * Nominal dims + neon preview for Dolu Gövde ART.
- * Outer XY footprint is filled in by buildArtBody from the Corel-style contour shell.
+ * Z stack (same idea as Gen1): floor from Z=0 → floorZ, walls sit on top of the floor.
+ *   floorZ = bottomFill
+ *   wall/groove height = channelDepth
+ *   total body height = bottomFill + channelDepth
+ * Outer XY footprint is filled in by buildArtBody from the shell.
  */
 export function sectionArt(art: ArtBodyParams): Section {
   const warnings: string[] = [];
   const margin = clamp(art.bodyOffsetMm ?? art.bodyMarginXMm ?? 15, 0.5, 80);
-  const height = clamp(art.bodyHeightMm, 6, 50);
   const channelW = clamp(art.channelWidthMm, 3, 20);
   const bottom = ([0.8, 1.6, 2.4] as const).includes(art.bottomFillMm as 0.8 | 1.6 | 2.4)
     ? (art.bottomFillMm as 0.8 | 1.6 | 2.4)
     : 1.6;
-  let depth = clamp(art.channelDepthMm, 2, 48);
-  const maxDepth = Math.max(1, height - bottom);
-  if (depth > maxDepth) {
+  const depth = clamp(art.channelDepthMm, 2, 48);
+  // Walls are built on top of the floor — never steal height from the walls to fit a fixed body Z.
+  const floorZ = bottom;
+  const height = clamp(bottom + depth, 6, 60);
+  if (Math.abs((art.bodyHeightMm ?? height) - height) > 0.05) {
     warnings.push(
-      `Channel depth ${depth.toFixed(1)} mm exceeds body height − bottom fill; clamped to ${maxDepth.toFixed(1)} mm.`,
+      `ART body height set to ${(height).toFixed(1)} mm (= bottom ${bottom.toFixed(1)} + walls ${depth.toFixed(1)}).`,
     );
-    depth = maxDepth;
   }
-  const floorZ = height - depth;
   const neonH = Math.min(channelW * 0.95, Math.max(2, depth * 0.75));
   return {
     generation: 1,
@@ -149,7 +152,7 @@ export function sectionArt(art: ArtBodyParams): Section {
       outerWidth: margin * 2 + channelW,
       channelDepth: depth,
       outerHeight: height,
-      bottomThickness: floorZ,
+      bottomThickness: bottom,
       wallThickness: margin,
       openingWidth: channelW,
       insertionClearance: 0,

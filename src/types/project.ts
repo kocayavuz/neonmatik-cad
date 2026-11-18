@@ -450,10 +450,11 @@ export function defaultArtBody(): ArtBodyParams {
     mergeGapMm: 0,
     fillCounters: true,
     shellJoin: 'round',
-    bodyHeightMm: 15,
     channelWidthMm: 4.8,
     channelDepthMm: 11,
     bottomFillMm: 1.6,
+    // Total Z = bottom fill + wall/groove height (walls sit on the floor).
+    bodyHeightMm: 1.6 + 11,
     cableHoleMm: 3.8,
   };
 }
@@ -512,6 +513,12 @@ export function normalizeArtBody(raw?: Partial<ArtBodyParams> | null): ArtBodyPa
       ? Math.max(0, Math.min(40, raw.mergeGapMm))
       : base.mergeGapMm;
   const shellJoin = raw.shellJoin === 'miter' ? 'miter' : 'round';
+  const channelDepth =
+    typeof raw.channelDepthMm === 'number' && Number.isFinite(raw.channelDepthMm)
+      ? Math.max(2, Math.min(48, raw.channelDepthMm))
+      : base.channelDepthMm;
+  // Walls sit on the floor: total Z is always bottom + wall height.
+  const bodyHeightMm = Math.max(6, Math.min(60, bottom + channelDepth));
   return {
     ...base,
     ...raw,
@@ -526,6 +533,8 @@ export function normalizeArtBody(raw?: Partial<ArtBodyParams> | null): ArtBodyPa
     fillCounters: typeof raw.fillCounters === 'boolean' ? raw.fillCounters : base.fillCounters,
     shellJoin,
     bottomFillMm: bottom,
+    channelDepthMm: channelDepth,
+    bodyHeightMm,
   };
 }
 

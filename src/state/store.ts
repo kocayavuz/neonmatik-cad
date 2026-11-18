@@ -464,7 +464,11 @@ function flushDraftBucket() {
     if (bucket.gen1) next.gen1 = { ...state.gen1, ...bucket.gen1 };
     if (bucket.gen2) next.gen2 = { ...state.gen2, ...bucket.gen2 };
     if (bucket.gen3) next.gen3 = { ...state.gen3, ...bucket.gen3 };
-    if (bucket.art) next.art = { ...state.art, ...bucket.art };
+    if (bucket.art) {
+      const art = { ...state.art, ...bucket.art };
+      art.bodyHeightMm = Math.max(6, Math.min(60, art.bottomFillMm + art.channelDepthMm));
+      next.art = art;
+    }
     if (bucket.path) next.pathOptions = { ...state.pathOptions, ...bucket.path };
     return next;
   });
@@ -754,13 +758,20 @@ function createProjectStore() {
     get().requestRebuild();
   },
   patchArt: (patch, phase = 'commit') => {
+    const withSyncedZ = (art: ArtBodyParams, p: Partial<ArtBodyParams>): ArtBodyParams => {
+      const next = { ...art, ...p };
+      if (p.bottomFillMm != null || p.channelDepthMm != null || p.bodyHeightMm == null) {
+        next.bodyHeightMm = Math.max(6, Math.min(60, next.bottomFillMm + next.channelDepthMm));
+      }
+      return next;
+    };
     if (!isCommit(phase)) {
       scheduleDraftPatch({ art: patch });
       return;
     }
     flushDraftBeforeCommit();
     set((state) => ({
-      art: { ...state.art, ...patch },
+      art: withSyncedZ(state.art, patch),
       transient: state.transient ?? toProject(state),
     }));
     scheduleLiveHistory();

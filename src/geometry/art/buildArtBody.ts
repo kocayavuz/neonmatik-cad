@@ -471,7 +471,7 @@ export function estimateArtSignSize(
   return {
     widthMm: shell.width,
     heightMm: shell.height,
-    depthMm: art.bodyHeightMm,
+    depthMm: art.bottomFillMm + art.channelDepthMm,
     mode: shell.mode,
   };
 }

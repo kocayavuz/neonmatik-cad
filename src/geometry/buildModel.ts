@@ -391,13 +391,13 @@ function pathsOf(input: BuildInput, radius: number): Vec2[][] {
 
 function bridgeSolid(api: ManifoldApi, input: BuildInput, section: Section): ManifoldSolid | null {
   let solid: ManifoldSolid | null = null;
-  // Always floor-bound: entire bar stays inside the floor slab, top flush with floorZ
-  // (neon cavity start). Elevation is ignored so bars never climb into NeonFlex space.
+  // Bars share the floor slab’s Z0 (top of base flange / bed): underside = baseHeight,
+  // top ≤ floorZ so they stay united with the floor and never enter the NeonFlex cavity.
+  const z0 = Math.max(0, section.nominal.baseHeight);
   const floorZ = section.nominal.floorZ;
-  const maxThick = Math.max(0.6, floorZ - 0.15);
-  const thickness = Math.min(Math.max(0.6, input.bridgeThickness), maxThick);
-  const underside = floorZ - thickness;
-  const centerZ = underside + thickness / 2;
+  const slab = Math.max(0.6, floorZ - z0);
+  const thickness = Math.min(Math.max(0.6, input.bridgeThickness), slab);
+  const centerZ = z0 + thickness / 2;
   for (const segment of input.bridgeSegments) {
     const mesh = sweepProfile(
       [

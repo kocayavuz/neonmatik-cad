@@ -64,16 +64,16 @@ function netArea(polys: { x: number; y: number }[][]) {
 }
 
 describe('sectionArt', () => {
-  it('clamps channel depth to leave bottom fill', () => {
+  it('stacks walls on top of the floor (total = bottom + walls)', () => {
     const section = sectionArt({
       ...defaultArtBody(),
-      bodyHeightMm: 12,
-      channelDepthMm: 20,
+      channelDepthMm: 11,
       bottomFillMm: 2.4,
     });
-    expect(section.nominal.channelDepth).toBeCloseTo(9.6, 5);
     expect(section.nominal.floorZ).toBeCloseTo(2.4, 5);
-    expect(section.warnings.some((w) => w.includes('clamped'))).toBe(true);
+    expect(section.nominal.channelDepth).toBeCloseTo(11, 5);
+    expect(section.nominal.outerHeight).toBeCloseTo(13.4, 5);
+    expect(section.nominal.bottomThickness).toBeCloseTo(2.4, 5);
   });
 });
 
@@ -244,7 +244,7 @@ describe('resolveArtShell', () => {
     });
     expect(size.widthMm).toBeCloseTo(140, 0);
     expect(size.heightMm).toBeCloseTo(80, 0);
-    expect(size.depthMm).toBe(15);
+    expect(size.depthMm).toBeCloseTo(1.6 + 11, 5);
   });
 
   it('shape records filled closed loops', () => {

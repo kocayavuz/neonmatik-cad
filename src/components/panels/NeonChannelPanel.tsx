@@ -1,11 +1,6 @@
 import { estimateArtSignSize, suggestArtShellMode } from '../../geometry/art/buildArtBody';
 import { estimatePetgFilament } from '../../geometry/filamentEstimate';
-import {
-  MATERIAL_PRESETS,
-  type ArtShellMode,
-  type EndCapStyle,
-  type WallProfile,
-} from '../../types/project';
+import { MATERIAL_PRESETS, type ArtShellMode, type EndCapStyle } from '../../types/project';
 import { useT } from '../../i18n/useT';
 import { useProject } from '../../state/store';
 import { NeonColors } from '../controls/NeonColors';
@@ -57,22 +52,20 @@ export function NeonChannelPanel() {
   const baseMargin = generation === 2 ? gen2.baseMargin : gen1.baseMargin;
   const baseHeight = generation === 2 ? gen2.baseHeight : gen1.baseHeight;
   const endCap = (generation === 2 ? gen2.endCap : gen1.endCap) ?? 'round';
-  const wallProfile = (generation === 2 ? gen2.wallProfile : gen1.wallProfile) ?? 'straight';
 
   const setCavityWidth = (width: number, phase?: 'draft' | 'commit') => {
     if (generation === 2) patchGen2({ channelWidth: width, internalMode: 'manual' }, phase);
     else patchGen1({ internalChannelWidth: width, internalMode: 'manual' }, phase);
   };
 
-  const artEffectiveDepth = Math.min(art.channelDepthMm, Math.max(1, art.bodyHeightMm - art.bottomFillMm));
+  const artWallHeight = art.channelDepthMm;
+  const artTotalZ = art.bottomFillMm + art.channelDepthMm;
   const artPaths =
     drawing?.paths?.map((p) => ({ points: p.points, closed: p.closed })) ?? [];
   const artSuggested = artPaths.length
     ? suggestArtShellMode(artPaths, art.channelWidthMm / 2)
     : 'contour';
   const artResolvedShell = art.shellMode === 'auto' ? artSuggested : art.shellMode;
-  const artEnclosure: 'cloud' | 'rect' | 'square' =
-    artResolvedShell === 'block' ? (art.blockFit === 'square' ? 'square' : 'rect') : 'cloud';
   const artSignSize = artPaths.length ? estimateArtSignSize(artPaths, art) : null;
   const artPetg =
     result?.material?.solidVolumeMm3 != null && result.material.solidVolumeMm3 > 0
@@ -167,148 +160,50 @@ export function NeonChannelPanel() {
               </p>
             </div>
 
-            <div className="field">
-              <span title={t('artEnclosureTip')}>{t('artEnclosure')}</span>
-              <div className="gen-tabs gen-tabs-row" role="group" aria-label={t('artEnclosure')}>
-                <button
-                  type="button"
-                  className={artEnclosure === 'cloud' ? 'on' : ''}
-                  title={t('artEnclosureCloudTip')}
-                  onClick={() =>
-                    patchArt({
-                      shellMode: art.shellMode === 'shape' ? 'shape' : 'contour',
-                    })
-                  }
-                >
-                  {t('artEnclosureCloud')}
-                </button>
-                <button
-                  type="button"
-                  className={artEnclosure === 'rect' ? 'on' : ''}
-                  title={t('artEnclosureRectTip')}
-                  onClick={() => patchArt({ shellMode: 'block', blockFit: 'rect' })}
-                >
-                  {t('artEnclosureRect')}
-                </button>
-                <button
-                  type="button"
-                  className={artEnclosure === 'square' ? 'on' : ''}
-                  title={t('artEnclosureSquareTip')}
-                  onClick={() => patchArt({ shellMode: 'block', blockFit: 'square' })}
-                >
-                  {t('artEnclosureSquare')}
-                </button>
-              </div>
-              <p className="note">{t('artEnclosureHint')}</p>
-            </div>
-
             {artResolvedShell === 'block' ? (
-              <>
-                <div className="field">
-                  <Check
-                    label={t('artMarginLinked')}
-                    checked={art.marginLinked}
-                    tip={t('artMarginLinkedTip')}
-                    onChange={(marginLinked) => {
-                      if (marginLinked) {
-                        const v = art.bodyOffsetMm;
-                        patchArt({ marginLinked: true, bodyMarginXMm: v, bodyMarginYMm: v });
-                      } else {
-                        patchArt({ marginLinked: false });
-                      }
-                    }}
-                  />
-                </div>
-                {art.marginLinked ? (
-                  <SliderField
-                    label={t('artBodyOffset')}
-                    value={art.bodyOffsetMm}
-                    min={1}
-                    max={80}
-                    step={0.5}
-                    tip={t('artBodyOffsetTip')}
-                    onChange={(bodyOffsetMm, phase) =>
-                      patchArt({ bodyOffsetMm, bodyMarginXMm: bodyOffsetMm, bodyMarginYMm: bodyOffsetMm }, phase)
-                    }
-                  />
-                ) : (
-                  <>
-                    <SliderField
-                      label={t('artBodyMarginX')}
-                      value={art.bodyMarginXMm}
-                      min={1}
-                      max={80}
-                      step={0.5}
-                      tip={t('artBodyMarginXTip')}
-                      onChange={(bodyMarginXMm, phase) => patchArt({ bodyMarginXMm }, phase)}
-                    />
-                    <SliderField
-                      label={t('artBodyMarginY')}
-                      value={art.bodyMarginYMm}
-                      min={1}
-                      max={80}
-                      step={0.5}
-                      tip={t('artBodyMarginYTip')}
-                      onChange={(bodyMarginYMm, phase) => patchArt({ bodyMarginYMm }, phase)}
-                    />
-                  </>
-                )}
-              </>
-            ) : (
-              <>
-                <SliderField
-                  label={t('artBodyOffset')}
-                  value={art.bodyOffsetMm}
-                  min={1}
-                  max={80}
-                  step={0.5}
-                  tip={t('artBodyOffsetTip')}
-                  onChange={(bodyOffsetMm, phase) =>
-                    patchArt({ bodyOffsetMm, bodyMarginXMm: bodyOffsetMm, bodyMarginYMm: bodyOffsetMm }, phase)
-                  }
-                />
-                <SliderField
-                  label={t('artMergeGap')}
-                  value={art.mergeGapMm}
-                  min={0}
-                  max={40}
-                  step={0.5}
-                  tip={t('artMergeGapTip')}
-                  onChange={(mergeGapMm, phase) => patchArt({ mergeGapMm }, phase)}
-                />
-                <div className="field">
-                  <span title={t('artShellJoinTip')}>{t('artShellJoin')}</span>
-                  <div className="chip-row" role="group" aria-label={t('artShellJoin')}>
-                    <button
-                      type="button"
-                      className={art.shellJoin === 'round' ? 'on' : ''}
-                      onClick={() => patchArt({ shellJoin: 'round' })}
-                    >
-                      {t('artShellJoinRound')}
-                    </button>
-                    <button
-                      type="button"
-                      className={art.shellJoin === 'miter' ? 'on' : ''}
-                      onClick={() => patchArt({ shellJoin: 'miter' })}
-                    >
-                      {t('artShellJoinMiter')}
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {artResolvedShell === 'shape' ? (
               <div className="field">
-                <Check
-                  label={t('artFillCounters')}
-                  checked={art.fillCounters}
-                  tip={t('artFillCountersTip')}
-                  onChange={(fillCounters) => patchArt({ fillCounters })}
-                />
+                <span title={t('artBlockFitTip')}>{t('artBlockFit')}</span>
+                <div className="chip-row" role="group" aria-label={t('artBlockFit')}>
+                  <button
+                    type="button"
+                    className={art.blockFit === 'rect' ? 'on' : ''}
+                    onClick={() => patchArt({ shellMode: 'block', blockFit: 'rect' })}
+                  >
+                    {t('artBlockFitRect')}
+                  </button>
+                  <button
+                    type="button"
+                    className={art.blockFit === 'square' ? 'on' : ''}
+                    onClick={() => patchArt({ shellMode: 'block', blockFit: 'square' })}
+                  >
+                    {t('artBlockFitSquare')}
+                  </button>
+                </div>
               </div>
             ) : null}
 
+            <SliderField
+              label={t('artBodyOffset')}
+              value={art.bodyOffsetMm}
+              min={1}
+              max={80}
+              step={0.5}
+              tip={t('artBodyOffsetTip')}
+              onChange={(bodyOffsetMm, phase) =>
+                patchArt({ bodyOffsetMm, bodyMarginXMm: bodyOffsetMm, bodyMarginYMm: bodyOffsetMm }, phase)
+              }
+            />
+            {artResolvedShell !== 'block' ? (
+              <SliderField
+                label={t('artMergeGap')}
+                value={art.mergeGapMm}
+                min={0}
+                max={40}
+                step={0.5}
+                tip={t('artMergeGapTip')}
+                onChange={(mergeGapMm, phase) => patchArt({ mergeGapMm }, phase)}
+              />
+            ) : null}
             <SliderField
               label={t('artCornerFillet')}
               value={art.cornerFilletMm}
@@ -318,39 +213,6 @@ export function NeonChannelPanel() {
               tip={t('artCornerFilletTip')}
               onChange={(cornerFilletMm, phase) => patchArt({ cornerFilletMm }, phase)}
             />
-            <SliderField
-              label={t('artBodyHeight')}
-              value={art.bodyHeightMm}
-              min={6}
-              max={50}
-              step={0.5}
-              tip={t('artBodyHeightTip')}
-              onChange={(bodyHeightMm, phase) => patchArt({ bodyHeightMm }, phase)}
-            />
-            <SliderField
-              label={t('artChannelWidth')}
-              value={art.channelWidthMm}
-              min={4}
-              max={16}
-              step={0.1}
-              tip={t('artChannelWidthTip')}
-              onChange={(channelWidthMm, phase) => patchArt({ channelWidthMm }, phase)}
-            />
-            <SliderField
-              label={t('artChannelDepth')}
-              value={art.channelDepthMm}
-              min={2}
-              max={48}
-              step={0.5}
-              tip={t('artChannelDepthTip')}
-              onChange={(channelDepthMm, phase) => patchArt({ channelDepthMm }, phase)}
-            />
-            <p className="note">
-              {t('artEffectiveDepthNote', {
-                depth: artEffectiveDepth.toFixed(1),
-                floor: (art.bodyHeightMm - artEffectiveDepth).toFixed(1),
-              })}
-            </p>
             <div className="field">
               <span title={t('artBottomFillTip')}>{t('artBottomFill')}</span>
               <div className="chip-row" role="group" aria-label={t('artBottomFill')}>
@@ -366,6 +228,31 @@ export function NeonChannelPanel() {
                 ))}
               </div>
             </div>
+            <SliderField
+              label={t('artChannelDepth')}
+              value={art.channelDepthMm}
+              min={2}
+              max={48}
+              step={0.5}
+              tip={t('artChannelDepthTip')}
+              onChange={(channelDepthMm, phase) => patchArt({ channelDepthMm }, phase)}
+            />
+            <p className="note">
+              {t('artStackHeightNote', {
+                floor: art.bottomFillMm.toFixed(1),
+                walls: artWallHeight.toFixed(1),
+                total: artTotalZ.toFixed(1),
+              })}
+            </p>
+            <SliderField
+              label={t('artChannelWidth')}
+              value={art.channelWidthMm}
+              min={4}
+              max={16}
+              step={0.1}
+              tip={t('artChannelWidthTip')}
+              onChange={(channelWidthMm, phase) => patchArt({ channelWidthMm }, phase)}
+            />
             <SliderField
               label={t('artCableHole')}
               value={art.cableHoleMm}
@@ -465,6 +352,7 @@ export function NeonChannelPanel() {
               min={0.4}
               max={5}
               step={0.1}
+              tip={t('bottomThicknessTip')}
               onChange={(bottomThickness, phase) =>
                 generation === 2 ? patchGen2({ bottomThickness }, phase) : patchGen1({ bottomThickness }, phase)
               }
@@ -493,85 +381,18 @@ export function NeonChannelPanel() {
             <div className="field">
               <span title={t('endCapTip')}>{t('endCap')}</span>
               <div className="chip-row" role="group" aria-label={t('endCap')}>
-                {(['round', 'butt', 'bevel'] as EndCapStyle[]).map((style) => (
+                {(['round', 'butt'] as EndCapStyle[]).map((style) => (
                   <button
                     type="button"
                     key={style}
                     className={endCap === style ? 'on' : ''}
                     onClick={() => (generation === 2 ? patchGen2({ endCap: style }) : patchGen1({ endCap: style }))}
                   >
-                    {t(style === 'round' ? 'endCapRound' : style === 'butt' ? 'endCapButt' : 'endCapBevel')}
+                    {t(style === 'round' ? 'endCapRound' : 'endCapButt')}
                   </button>
                 ))}
               </div>
             </div>
-            <div className="field">
-              <span title={t('wallProfileTip')}>{t('wallProfile')}</span>
-              <div className="chip-row" role="group" aria-label={t('wallProfile')}>
-                {(['straight', 'rounded', 'bevel', 'taper'] as WallProfile[]).map((style) => (
-                  <button
-                    type="button"
-                    key={style}
-                    className={wallProfile === style ? 'on' : ''}
-                    onClick={() =>
-                      generation === 2 ? patchGen2({ wallProfile: style }) : patchGen1({ wallProfile: style })
-                    }
-                  >
-                    {t(
-                      style === 'straight'
-                        ? 'wallStraight'
-                        : style === 'rounded'
-                          ? 'wallRounded'
-                          : style === 'bevel'
-                            ? 'wallBevel'
-                            : 'wallTaper',
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="field">
-              <span title={t('parallelPassesTip')}>{t('parallelPasses')}</span>
-              <div className="parallel-sides">
-                <div className="chip-row neon-stroke-mode" role="group" aria-label={t('parallelInner')}>
-                  <span className="chip-label" title={t('parallelInnerTip')}>
-                    {t('parallelInner')}
-                  </span>
-                  {([0, 1, 2, 3] as const).map((count) => (
-                    <button
-                      type="button"
-                      key={`in-${count}`}
-                      className={(pathOptions.parallelInner ?? 0) === count ? 'on' : ''}
-                      onClick={() => patchPath({ parallelInner: count })}
-                    >
-                      {count}
-                    </button>
-                  ))}
-                </div>
-                <div className="chip-row neon-stroke-mode" role="group" aria-label={t('parallelOuter')}>
-                  <span className="chip-label" title={t('parallelOuterTip')}>
-                    {t('parallelOuter')}
-                  </span>
-                  {([0, 1, 2, 3] as const).map((count) => (
-                    <button
-                      type="button"
-                      key={`out-${count}`}
-                      className={(pathOptions.parallelOuter ?? 0) === count ? 'on' : ''}
-                      onClick={() => patchPath({ parallelOuter: count })}
-                    >
-                      {count}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <p className="note">{t('parallelPassesTip')}</p>
-            </div>
-            <Check
-              label={t('splitClosed')}
-              tip={t('splitClosedTip')}
-              checked={pathOptions.splitClosed}
-              onChange={(splitClosed) => patchPath({ splitClosed })}
-            />
           </section>
 
           <section className="sf-block">
