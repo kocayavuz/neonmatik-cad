@@ -73,7 +73,7 @@ interface State extends ProjectData {
   /** Toggle per-letter paint mode. Off → single global NeonFlex color. */
   setPaintByPath: (on: boolean) => void;
   /** Active viewport tool — select disables orbit rotate for reliable picking. */
-  uiTool: 'orbit' | 'select' | 'bridge' | 'hole' | 'cut' | 'pin';
+  uiTool: 'orbit' | 'select' | 'bridge' | 'hole' | 'cut' | 'pin' | 'tunnel';
   setUiTool: (tool: State['uiTool']) => void;
   /** Cut-plane axis for the cut tool (UI-only, no rebuild). */
   cutAxis: 'x' | 'y';
@@ -151,6 +151,10 @@ interface State extends ProjectData {
   updateManualBridge: (id: string, patch: Partial<{ x1: number; y1: number; x2: number; y2: number }>) => void;
   setBridgePlacement: (id: string, placement: { x1: number; y1: number; x2: number; y2: number }) => void;
   setBridgePlacing: (placing: boolean) => void;
+  setTunnelPlacing: (placing: boolean) => void;
+  addManualTunnel: (x1: number, y1: number, x2: number, y2: number) => void;
+  removeManualTunnel: (id: string) => void;
+  clearManualTunnels: () => void;
   selectBridge: (id: string | null) => void;
   removeManualBridge: (id: string) => void;
   /** Delete selected or given bar (manual remove / suggested dismiss). */
@@ -308,7 +312,11 @@ function hydrateProject(parsed: ProjectData): ProjectData {
         wiring: {
           ...base.manufacturing.wiring,
           ...(parsed.manufacturing as Manufacturing)?.wiring,
+          mode: (parsed.manufacturing as Manufacturing)?.wiring?.mode ?? 'auto',
           linkIds: (parsed.manufacturing as Manufacturing)?.wiring?.linkIds ?? base.manufacturing.wiring.linkIds,
+          manual: (parsed.manufacturing as Manufacturing)?.wiring?.manual ?? [],
+          placing: false,
+          showGuides: (parsed.manufacturing as Manufacturing)?.wiring?.showGuides ?? true,
         },
         split: {
           ...base.manufacturing.split,
@@ -550,12 +558,21 @@ function createProjectStore() {
   setUiTool: (tool) => {
     set((state) => ({
       uiTool: tool,
-      selectedBridgeId: tool === 'hole' || tool === 'cut' || tool === 'pin' ? null : state.selectedBridgeId,
-      selectedMountId: tool === 'bridge' || tool === 'cut' || tool === 'pin' ? null : state.selectedMountId,
+      selectedBridgeId:
+        tool === 'hole' || tool === 'cut' || tool === 'pin' || tool === 'tunnel' ? null : state.selectedBridgeId,
+      selectedMountId:
+        tool === 'bridge' || tool === 'cut' || tool === 'pin' || tool === 'tunnel' ? null : state.selectedMountId,
       manufacturing: {
         ...state.manufacturing,
         bridges: { ...state.manufacturing.bridges, placing: tool === 'bridge' },
         mountDefaults: { ...state.manufacturing.mountDefaults, placing: tool === 'hole' },
+        wiring: {
+          ...state.manufacturing.wiring,
+          placing: tool === 'tunnel' ? true : tool === 'bridge' || tool === 'hole' ? false : state.manufacturing.wiring.placing,
+          enabled: tool === 'tunnel' ? true : state.manufacturing.wiring.enabled,
+          mode: tool === 'tunnel' ? 'manual' : state.manufacturing.wiring.mode,
+          showGuides: tool === 'tunnel' ? true : state.manufacturing.wiring.showGuides,
+        },
       },
     }));
     if (tool === 'bridge' || tool === 'select') {
@@ -568,6 +585,12 @@ function createProjectStore() {
       const appearance = get().appearance;
       if (!appearance.show.mounts) {
         get().patchAppearance({ show: { ...appearance.show, mounts: true } });
+      }
+    }
+    if (tool === 'tunnel') {
+      const appearance = get().appearance;
+      if (!appearance.show.tunnels) {
+        get().patchAppearance({ show: { ...appearance.show, tunnels: true } });
       }
     }
   },
@@ -1118,6 +1141,52 @@ function createProjectStore() {
   },
   setBridgePlacing: (placing) => {
     get().setUiTool(placing ? 'bridge' : 'select');
+  },
+  setTunnelPlacing: (placing) => {
+    get().softPatchMfg((mfg) => ({
+      ...mfg,
+      wiring: {
+        ...mfg.wiring,
+        placing,
+        enabled: placing ? true : mfg.wiring.enabled,
+        mode: placing ? 'manual' : mfg.wiring.mode,
+        showGuides: placing ? true : mfg.wiring.showGuides,
+      },
+      bridges: { ...mfg.bridges, placing: placing ? false : mfg.bridges.placing },
+    }));
+    get().setUiTool(placing ? 'tunnel' : 'select');
+  },
+  addManualTunnel: (x1, y1, x2, y2) => {
+    const id = uid();
+    get().softPatchMfg((mfg) => ({
+      ...mfg,
+      wiring: {
+        ...mfg.wiring,
+        enabled: true,
+        mode: 'manual',
+        manual: [...(mfg.wiring.manual ?? []), { id, x1, y1, x2, y2 }],
+        placing: true,
+      },
+    }));
+    get().requestRebuild();
+    set({ uiTool: 'tunnel' });
+  },
+  removeManualTunnel: (id) => {
+    get().softPatchMfg((mfg) => ({
+      ...mfg,
+      wiring: {
+        ...mfg.wiring,
+        manual: (mfg.wiring.manual ?? []).filter((seg) => seg.id !== id),
+      },
+    }));
+    get().requestRebuild();
+  },
+  clearManualTunnels: () => {
+    get().softPatchMfg((mfg) => ({
+      ...mfg,
+      wiring: { ...mfg.wiring, manual: [], placing: false },
+    }));
+    get().requestRebuild();
   },
   selectBridge: (id) =>
     set({

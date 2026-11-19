@@ -419,13 +419,17 @@ function bridgeSolid(api: ManifoldApi, input: BuildInput, section: Section): Man
 }
 
 function tunnelSolid(api: ManifoldApi, input: BuildInput, section: Section, paths: BuildInput['paths'], warnings: string[]): ManifoldSolid | null {
-  if (!input.wiring.enabled && !input.linkSegments.length) return null;
+  const mode = input.wiring.mode ?? 'auto';
+  if (!input.wiring.enabled) return null;
+  // Manual mode: only drawn segments (linkSegments). Auto: path sweeps + bridge links.
+  if (mode === 'manual' && !input.linkSegments.length) return null;
   const radius = Math.max(0.4, input.wiring.diameter / 2);
   const floorSlab = section.nominal.bottomThickness;
   const z = input.wiring.centered
     ? section.nominal.baseHeight + floorSlab / 2
     : input.wiring.elevation;
-  if (input.wiring.enabled) {
+  const hasCuts = mode === 'manual' ? input.linkSegments.length > 0 : true;
+  if (hasCuts) {
     if (z - radius < 0.2) warnings.push('The cable tunnel breaks through the bottom face.');
     if (z + (input.wiring.shape === 'circle' ? radius : input.wiring.height / 2) > section.nominal.floorZ - 0.2) {
       warnings.push('The cable tunnel enters the NeonFlex cavity or leaves less than 0.2 mm of floor above it.');
@@ -445,7 +449,7 @@ function tunnelSolid(api: ManifoldApi, input: BuildInput, section: Section, path
       warnings.push('A cable tunnel could not be converted to a solid and was skipped.');
     }
   };
-  if (input.wiring.enabled) {
+  if (input.wiring.enabled && mode !== 'manual') {
     for (const path of paths) addMesh(sweepProfile(path.points, path.closed, [loop]));
   }
   for (const link of input.linkSegments) {
@@ -468,14 +472,22 @@ function neonFlexEndCableHoles(
   const height = Math.max(section.nominal.floorZ + radius + 1.2, section.nominal.bottomThickness + 2);
   let solid: ManifoldSolid | null = null;
   const seen: { x: number; y: number }[] = [];
+  const addEnd = (end: { x: number; y: number }) => {
+    if (seen.some((p) => Math.hypot(p.x - end.x, p.y - end.y) < radius * 1.5)) return;
+    seen.push({ x: end.x, y: end.y });
+    const hole = api.Manifold.cylinder(height, radius, radius, 18, false).translate([end.x, end.y, -0.25]);
+    solid = solid ? solid.add(hole) : hole;
+  };
   for (const path of paths) {
     if (path.closed || path.points.length < 2) continue;
-    const ends = [path.points[0]!, path.points[path.points.length - 1]!];
-    for (const end of ends) {
-      if (seen.some((p) => Math.hypot(p.x - end.x, p.y - end.y) < radius * 1.5)) continue;
-      seen.push({ x: end.x, y: end.y });
-      const hole = api.Manifold.cylinder(height, radius, radius, 18, false).translate([end.x, end.y, -0.25]);
-      solid = solid ? solid.add(hole) : hole;
+    addEnd(path.points[0]!);
+    addEnd(path.points[path.points.length - 1]!);
+  }
+  // Manual tunnel segment ends also need lead exits when routing DIY tunnels.
+  if ((input.wiring.mode ?? 'auto') === 'manual') {
+    for (const link of input.linkSegments) {
+      addEnd({ x: link.x1, y: link.y1 });
+      addEnd({ x: link.x2, y: link.y2 });
     }
   }
   return solid;

@@ -276,6 +276,38 @@ export function AppMenuBar({
           }
         />
         <Item label={t('bridgeTool')} tip={t('bridgeToolTip')} checked={uiTool === 'bridge'} onClick={() => setTool('bridge')} />
+        <Item
+          label={t('tunnelTool')}
+          tip={t('tunnelToolTip')}
+          checked={manufacturing.wiring.enabled || uiTool === 'tunnel'}
+          onClick={() =>
+            run(() => {
+              const state = useProject.getState();
+              if (state.manufacturing.wiring.enabled && state.uiTool !== 'tunnel') {
+                state.patchMfg((mfg) => ({
+                  ...mfg,
+                  wiring: { ...mfg.wiring, enabled: false, placing: false },
+                }));
+                state.setUiTool('select');
+                return;
+              }
+              state.patchMfg((mfg) => ({
+                ...mfg,
+                wiring: {
+                  ...mfg.wiring,
+                  enabled: true,
+                  entries: true,
+                  showGuides: true,
+                  linkIds: Array.from(new Set([...mfg.wiring.linkIds, ...mfg.bridges.enabledIds])),
+                },
+              }));
+              if (!state.appearance.show.tunnels) {
+                state.patchAppearance({ show: { ...state.appearance.show, tunnels: true } });
+              }
+              state.setUiTool('select');
+            })
+          }
+        />
         <Item label={t('holeTool')} tip={t('holeToolTip')} checked={uiTool === 'hole'} onClick={() => setTool('hole')} />
         <Item label={t('cutTool')} tip={t('cutToolTip')} checked={uiTool === 'cut'} onClick={() => setTool('cut')} />
         <Item label={t('pinTool')} tip={t('pinToolTip')} checked={uiTool === 'pin'} onClick={() => setTool('pin')} />
@@ -290,29 +322,6 @@ export function AppMenuBar({
                 ...mfg,
                 cover: { ...mfg.cover, mode: mfg.cover.mode === 'rear' ? 'none' : 'rear' },
               })),
-            )
-          }
-        />
-        <Item
-          label={t('cableTunnel')}
-          tip={t('cableTunnelTip')}
-          checked={manufacturing.wiring.enabled}
-          onClick={() =>
-            run(() =>
-              useProject.getState().patchMfg((mfg) => {
-                const enabled = !mfg.wiring.enabled;
-                return {
-                  ...mfg,
-                  wiring: {
-                    ...mfg.wiring,
-                    enabled,
-                    entries: enabled ? true : mfg.wiring.entries,
-                    linkIds: enabled
-                      ? Array.from(new Set([...mfg.wiring.linkIds, ...mfg.bridges.enabledIds]))
-                      : mfg.wiring.linkIds,
-                  },
-                };
-              }),
             )
           }
         />

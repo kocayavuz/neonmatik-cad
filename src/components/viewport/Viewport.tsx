@@ -13,6 +13,7 @@ import { AdaptiveBloom } from './AdaptiveBloom';
 import { BridgeBars } from './BridgeBars';
 import { LightDock } from './LightDock';
 import { ScreenshotCapture } from './ScreenshotCapture';
+import { TunnelGuides } from './TunnelGuides';
 import { ViewCube } from './ViewCube';
 
 /** Stable no-op so React doesn't thrash mesh.raycast every render. */
@@ -239,8 +240,16 @@ export function Viewport() {
   const background = useProject((state) => state.appearance.background);
   const appearance = useProject((state) => state.appearance);
 
+  const tunnelPlacing = useProject((state) => state.manufacturing.wiring.placing);
   const canOrbit =
-    uiTool !== 'bridge' && uiTool !== 'hole' && uiTool !== 'cut' && uiTool !== 'pin' && !placing && !bridgePlacing;
+    uiTool !== 'bridge' &&
+    uiTool !== 'tunnel' &&
+    uiTool !== 'hole' &&
+    uiTool !== 'cut' &&
+    uiTool !== 'pin' &&
+    !placing &&
+    !bridgePlacing &&
+    !tunnelPlacing;
   const mouseButtons = useMemo(
     () => ({
       LEFT: THREE.MOUSE.ROTATE,
@@ -294,7 +303,7 @@ export function Viewport() {
 
   return (
     <div
-      className={`viewport ${placing || bridgePlacing ? 'placing' : ''} ${uiTool === 'select' ? 'tool-select' : ''}`}
+      className={`viewport ${placing || bridgePlacing || tunnelPlacing ? 'placing' : ''} ${uiTool === 'select' ? 'tool-select' : ''}`}
       style={{ background: bg }}
     >
       <div className="viewport-brand-mark" aria-hidden />
@@ -546,6 +555,9 @@ function Scene({
       )}
       {!screenshotClean && placing && show.mounts !== false && <HoleCandidates z={designZ + 1.6} />}
       <BridgeBars z={bridgeZ} thickness={bridgeThick} />
+      {!screenshotClean && (
+        <TunnelGuides z={designZ + Math.max(0.6, (result?.nominal.bottomThickness ?? 1.2) * 0.5)} />
+      )}
 
       {/* Layer 2 + 3 — Physical meshes with light materials */}
       {(result?.meshes ?? []).map((mesh) => {

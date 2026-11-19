@@ -58,7 +58,20 @@ export function ChannelLightControls() {
           <NumberField label={t('channelDepth')} value={depth} min={1} max={40} step={0.1} tip={t('channelDepthTip')} onChange={setDepth} />
           <NumberField label={t('wallThickness')} value={wall} min={0.4} step={0.1} tip={t('wallThicknessTip')} onChange={setWall} />
           <NumberField label={t('bottomThickness')} value={bottom} min={0.4} step={0.1} onChange={setBottom} />
-          <p className="note">{t('outerHeightNote', { height: ((generation === 3 ? 0 : baseHeight) + bottom + depth).toFixed(1) })}</p>
+          <p className="note">
+            {generation !== 3 && baseHeight > 0.05
+              ? t('outerHeightNoteWithBase', {
+                  base: baseHeight.toFixed(1),
+                  floor: bottom.toFixed(1),
+                  walls: depth.toFixed(1),
+                  total: (baseHeight + bottom + depth).toFixed(1),
+                })
+              : t('outerHeightNote', {
+                  floor: bottom.toFixed(1),
+                  walls: depth.toFixed(1),
+                  total: ((generation === 3 ? 0 : baseHeight) + bottom + depth).toFixed(1),
+                })}
+          </p>
           {generation !== 3 && (
             <>
               <NumberField label={t('baseMargin')} value={baseMargin} min={0} step={0.5} tip={t('baseMarginTip')} onChange={setBaseMargin} />

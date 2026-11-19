@@ -332,9 +332,33 @@ export function NeonChannelPanel() {
                 generation === 2 ? patchGen2({ channelDepth }, phase) : patchGen1({ channelDepth }, phase)
               }
             />
-            <p className="note">
-              {t('outerHeightNote', { height: (baseHeight + floor + depth).toFixed(1) })}
-            </p>
+            {(() => {
+              const neonH = generation === 1 ? gen1.neonHeight : gen2.diffuserHeight;
+              const delta = depth - neonH;
+              const fitKey =
+                delta > 0.35 ? 'wallVsNeonDeep' : delta < -0.35 ? 'wallVsNeonShallow' : 'wallVsNeonOk';
+              return (
+                <>
+                  <p className="note">
+                    {t(fitKey, { walls: depth.toFixed(1), neon: neonH.toFixed(1) })}
+                  </p>
+                  <p className="note">
+                    {baseHeight > 0.05
+                      ? t('outerHeightNoteWithBase', {
+                          base: baseHeight.toFixed(1),
+                          floor: floor.toFixed(1),
+                          walls: depth.toFixed(1),
+                          total: (baseHeight + floor + depth).toFixed(1),
+                        })
+                      : t('outerHeightNote', {
+                          floor: floor.toFixed(1),
+                          walls: depth.toFixed(1),
+                          total: (floor + depth).toFixed(1),
+                        })}
+                  </p>
+                </>
+              );
+            })()}
             <SliderField
               label={t('wallThickness')}
               value={wall}

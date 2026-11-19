@@ -52,15 +52,24 @@ export function assembleBuildInput(drawing: PreparedDrawing, live: WorkerProject
       placed(bridge.id, bridge.x1, bridge.y1, bridge.x2, bridge.y2),
     ),
   ];
+  const wiringMode = live.manufacturing.wiring.mode ?? 'auto';
   const linked = new Set(live.manufacturing.wiring.linkIds);
-  const linkSegments = [
-    ...drawing.bridges
-      .filter((bridge) => linked.has(bridge.id) && enabled.has(bridge.id))
-      .map((bridge) => placed(bridge.id, bridge.x1, bridge.y1, bridge.x2, bridge.y2)),
-    ...live.manufacturing.bridges.manual
-      .filter((bridge) => linked.has(bridge.id) && enabled.has(bridge.id))
-      .map((bridge) => placed(bridge.id, bridge.x1, bridge.y1, bridge.x2, bridge.y2)),
-  ];
+  const linkSegments =
+    wiringMode === 'manual'
+      ? (live.manufacturing.wiring.manual ?? []).map((seg) => ({
+          x1: seg.x1,
+          y1: seg.y1,
+          x2: seg.x2,
+          y2: seg.y2,
+        }))
+      : [
+          ...drawing.bridges
+            .filter((bridge) => linked.has(bridge.id) && enabled.has(bridge.id))
+            .map((bridge) => placed(bridge.id, bridge.x1, bridge.y1, bridge.x2, bridge.y2)),
+          ...live.manufacturing.bridges.manual
+            .filter((bridge) => linked.has(bridge.id) && enabled.has(bridge.id))
+            .map((bridge) => placed(bridge.id, bridge.x1, bridge.y1, bridge.x2, bridge.y2)),
+        ];
   const printer = printerOf(live);
   return {
     generation: live.generation,

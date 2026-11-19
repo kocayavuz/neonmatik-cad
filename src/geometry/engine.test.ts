@@ -193,14 +193,18 @@ describe('channel remates', () => {
     expect(roundLen).toBeGreaterThan(miterLen * 0.98);
   });
 
-  it('defaults base margin to 0 with optional flange height', () => {
+  it('defaults base margin to 0 with walls on floor (no flange)', () => {
     expect(defaultGen1().baseMargin).toBe(0);
-    expect(defaultGen1().baseHeight).toBe(3);
+    expect(defaultGen1().baseHeight).toBe(0);
     expect(defaultGen1().bottomThickness).toBe(2.4);
     expect(defaultGen1().wallThickness).toBe(1.6);
     expect(defaultGen1().channelDepth).toBe(10);
     expect(defaultGen2().baseMargin).toBe(0);
-    expect(defaultGen2().baseHeight).toBe(3);
+    expect(defaultGen2().baseHeight).toBe(0);
+    const section = buildSection(1, defaultGen1(), defaultGen2(), defaultGen3());
+    expect(section.nominal.floorZ).toBeCloseTo(2.4, 5);
+    expect(section.nominal.channelDepth).toBe(10);
+    expect(section.nominal.outerHeight).toBeCloseTo(12.4, 5);
   });
 });
 
@@ -291,6 +295,22 @@ describe('solids', () => {
     }));
     expect(withEnds.material.solidVolumeMm3).toBeLessThan(noEnds.material.solidVolumeMm3);
     expect(withEnds.meshes.some((mesh) => mesh.id === 'cable-ends')).toBe(true);
+    const manual = await buildModel(
+      input({
+        wiring: {
+          ...defaultManufacturing().wiring,
+          enabled: true,
+          mode: 'manual',
+          diameter: 2.2,
+          centered: true,
+          entries: true,
+          manual: [{ id: 't1', x1: 10, y1: 0, x2: 90, y2: 0 }],
+        },
+        linkSegments: [{ x1: 10, y1: 0, x2: 90, y2: 0 }],
+      }),
+    );
+    expect(manual.meshes.some((mesh) => mesh.role === 'tunnel')).toBe(true);
+    expect(manual.material.solidVolumeMm3).toBeLessThan(plain.material.solidVolumeMm3);
   });
 });
 

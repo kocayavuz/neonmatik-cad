@@ -179,6 +179,8 @@ export interface Manufacturing {
   };
   wiring: {
     enabled: boolean;
+    /** auto = follow NeonFlex paths + linked bridges; manual = only drawn segments. */
+    mode: 'auto' | 'manual';
     shape: TunnelShape;
     diameter: number;
     height: number;
@@ -187,6 +189,11 @@ export interface Manufacturing {
     elevation: number;
     entries: boolean;
     linkIds: string[];
+    /** DIY tunnel centerlines (two-click segments). */
+    manual: { id: string; x1: number; y1: number; x2: number; y2: number }[];
+    placing: boolean;
+    /** Marker-pen guide overlay in the viewport. */
+    showGuides: boolean;
   };
   bridges: {
     enabledIds: string[];
@@ -557,9 +564,9 @@ export function defaultGen1(): Gen1Params {
     lipHeight: 1.2,
     openTop: true,
     topThickness: 1.2,
-    // SignFlex default flange (margen / altura).
+    // No flange by default: floor 2.4 + walls 10 = total 12.4. Walls start at floor top.
     baseMargin: 0,
-    baseHeight: 3,
+    baseHeight: 0,
     endCap: 'round',
     wallProfile: 'straight',
   };
@@ -590,7 +597,7 @@ export function defaultGen2(): Gen2Params {
     railSpacing: 5.6,
     railPosition: 0,
     baseMargin: 0,
-    baseHeight: 3,
+    baseHeight: 0,
     ledPitch: 16.7,
     endCap: 'round',
     wallProfile: 'straight',
@@ -626,6 +633,7 @@ export function defaultManufacturing(): Manufacturing {
     cover: { mode: 'none', thickness: 1.2, clearance: 0.3, wallHeight: 4, overhang: 1.2 },
     wiring: {
       enabled: false,
+      mode: 'auto',
       shape: 'circle',
       diameter: 2.2,
       height: 1.6,
@@ -634,6 +642,9 @@ export function defaultManufacturing(): Manufacturing {
       elevation: 1.1,
       entries: true,
       linkIds: [],
+      manual: [],
+      placing: false,
+      showGuides: true,
     },
     bridges: {
       enabledIds: [],

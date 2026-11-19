@@ -305,9 +305,75 @@ function ManufacturingFields() {
         tip={t('entryExitTip')}
         onChange={(diameter) => state.patchMfg((mfg) => ({ ...mfg, wiring: { ...mfg.wiring, diameter } }))}
       />
-      <Check label={t('cableTunnel')} checked={state.manufacturing.wiring.enabled} tip={t('cableTunnelTip')} onChange={(enabled) => state.patchMfg((mfg) => ({ ...mfg, wiring: { ...mfg.wiring, enabled } }))} />
+      <Check
+        label={t('cableTunnel')}
+        checked={state.manufacturing.wiring.enabled}
+        tip={t('cableTunnelTip')}
+        onChange={(enabled) =>
+          state.patchMfg((mfg) => ({
+            ...mfg,
+            wiring: {
+              ...mfg.wiring,
+              enabled,
+              entries: enabled ? true : mfg.wiring.entries,
+              showGuides: enabled ? true : mfg.wiring.showGuides,
+              linkIds: enabled
+                ? Array.from(new Set([...(mfg.wiring.linkIds ?? []), ...mfg.bridges.enabledIds]))
+                : mfg.wiring.linkIds,
+              placing: enabled ? mfg.wiring.placing : false,
+            },
+          }))
+        }
+      />
       {state.manufacturing.wiring.enabled && (
         <>
+          <Select
+            label={t('tunnelMode')}
+            value={state.manufacturing.wiring.mode ?? 'auto'}
+            onChange={(mode) =>
+              state.patchMfg((mfg) => ({
+                ...mfg,
+                wiring: {
+                  ...mfg.wiring,
+                  mode: mode as 'auto' | 'manual',
+                  placing: mode === 'manual' ? mfg.wiring.placing : false,
+                },
+              }))
+            }
+            options={[
+              { id: 'auto', label: t('tunnelModeAuto') },
+              { id: 'manual', label: t('tunnelModeManual') },
+            ]}
+          />
+          <p className="note">{t('tunnelModeTip')}</p>
+          <Check
+            label={t('tunnelGuides')}
+            tip={t('tunnelGuidesTip')}
+            checked={state.manufacturing.wiring.showGuides !== false}
+            onChange={(showGuides) => state.patchMfg((mfg) => ({ ...mfg, wiring: { ...mfg.wiring, showGuides } }), { rebuild: false })}
+          />
+          {(state.manufacturing.wiring.mode ?? 'auto') === 'manual' && (
+            <div className="row">
+              <button
+                type="button"
+                className={state.manufacturing.wiring.placing || state.uiTool === 'tunnel' ? 'on' : ''}
+                onClick={() => state.setTunnelPlacing(!(state.manufacturing.wiring.placing || state.uiTool === 'tunnel'))}
+              >
+                {t('drawTunnel')}
+              </button>
+              <button type="button" onClick={() => state.clearManualTunnels()} disabled={!state.manufacturing.wiring.manual?.length}>
+                {t('clearManualTunnels')}
+              </button>
+            </div>
+          )}
+          {(state.manufacturing.wiring.mode ?? 'auto') === 'manual' && (
+            <p className="note">
+              {t('drawTunnelTip')}{' '}
+              {(state.manufacturing.wiring.manual?.length ?? 0) > 0
+                ? t('manualTunnelCount', { n: state.manufacturing.wiring.manual!.length })
+                : ''}
+            </p>
+          )}
           <Select label={t('tunnelShape')} value={state.manufacturing.wiring.shape} onChange={(shape) => state.patchMfg((mfg) => ({ ...mfg, wiring: { ...mfg.wiring, shape: shape as 'circle' | 'rect' } }))} options={[{ id: 'circle', label: t('circular') }, { id: 'rect', label: t('rectangular') }]} />
           {state.manufacturing.wiring.shape === 'rect' && <NumberField label={t('tunnelHeight')} value={state.manufacturing.wiring.height} min={0.4} onChange={(height) => state.patchMfg((mfg) => ({ ...mfg, wiring: { ...mfg.wiring, height } }))} />}
           <NumberField label={t('lateralOffset')} value={state.manufacturing.wiring.lateral} onChange={(lateral) => state.patchMfg((mfg) => ({ ...mfg, wiring: { ...mfg.wiring, lateral } }))} />

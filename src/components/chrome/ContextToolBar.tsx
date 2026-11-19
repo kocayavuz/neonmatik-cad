@@ -14,6 +14,7 @@ export function ContextToolBar() {
   const pathColors = useProject((s) => s.appearance.pathColors);
   const led = useProject((s) => s.appearance.led);
   const bridges = useProject((s) => s.manufacturing.bridges);
+  const wiring = useProject((s) => s.manufacturing.wiring);
   const mounts = useProject((s) => s.manufacturing.mounts);
   const mountDefaults = useProject((s) => s.manufacturing.mountDefaults);
   const selectedBridge = useProject((s) => s.selectedBridgeId);
@@ -26,14 +27,28 @@ export function ContextToolBar() {
 
   const showPaint = paintByPath;
   const showHole =
-    uiTool === 'hole' || (!!selectedMount && uiTool !== 'bridge' && uiTool !== 'cut' && uiTool !== 'pin');
+    uiTool === 'hole' ||
+    (!!selectedMount && uiTool !== 'bridge' && uiTool !== 'cut' && uiTool !== 'pin' && uiTool !== 'tunnel');
   const showBridge =
     uiTool === 'bridge' ||
-    (!!selectedBridge && uiTool !== 'hole' && uiTool !== 'cut' && uiTool !== 'pin' && !showHole);
+    (!!selectedBridge &&
+      uiTool !== 'hole' &&
+      uiTool !== 'cut' &&
+      uiTool !== 'pin' &&
+      uiTool !== 'tunnel' &&
+      !showHole);
   const showCut = uiTool === 'cut';
   const showPin = uiTool === 'pin';
+  const showTunnel =
+    (wiring.enabled || uiTool === 'tunnel' || wiring.placing) &&
+    uiTool !== 'bridge' &&
+    uiTool !== 'hole' &&
+    uiTool !== 'cut' &&
+    uiTool !== 'pin' &&
+    !showBridge &&
+    !showHole;
   const showBed = bedMode === 'bed';
-  if (!showPaint && !showHole && !showBridge && !showCut && !showPin && !showBed) {
+  if (!showPaint && !showHole && !showBridge && !showTunnel && !showCut && !showPin && !showBed) {
     return null;
   }
 
@@ -199,6 +214,104 @@ export function ContextToolBar() {
               {bridges.enabledIds.includes(selectedBridge) ? t('bridgeInModel') : t('bridgeUse')}
             </button>
           )}
+        </div>
+      )}
+
+      {showTunnel && !showCut && !showPin && (
+        <div className="context-tool-group" role="group" aria-label={t('tunnelTool')}>
+          <span className="context-tool-title">{t('tunnelTool')}</span>
+          <button
+            type="button"
+            className={(wiring.mode ?? 'auto') === 'auto' ? 'on' : ''}
+            title={t('tunnelModeTip')}
+            onClick={() =>
+              useProject.getState().patchMfg((mfg) => ({
+                ...mfg,
+                wiring: { ...mfg.wiring, enabled: true, mode: 'auto', placing: false },
+              }))
+            }
+          >
+            {t('tunnelModeAuto')}
+          </button>
+          <button
+            type="button"
+            className={(wiring.mode ?? 'auto') === 'manual' ? 'on' : ''}
+            title={t('tunnelModeTip')}
+            onClick={() => {
+              useProject.getState().patchMfg((mfg) => ({
+                ...mfg,
+                wiring: { ...mfg.wiring, enabled: true, mode: 'manual', showGuides: true },
+              }));
+              useProject.getState().setTunnelPlacing(true);
+            }}
+          >
+            {t('tunnelModeManual')}
+          </button>
+          <button
+            type="button"
+            className={wiring.showGuides !== false ? 'on' : ''}
+            title={t('tunnelGuidesTip')}
+            onClick={() =>
+              useProject.getState().patchMfg(
+                (mfg) => ({
+                  ...mfg,
+                  wiring: { ...mfg.wiring, showGuides: mfg.wiring.showGuides === false },
+                }),
+                { rebuild: false },
+              )
+            }
+          >
+            {t('tunnelGuides')}
+          </button>
+          {(wiring.mode ?? 'auto') === 'manual' && (
+            <button
+              type="button"
+              className={wiring.placing || uiTool === 'tunnel' ? 'on' : ''}
+              title={t('drawTunnelTip')}
+              onClick={() =>
+                useProject.getState().setTunnelPlacing(!(wiring.placing || uiTool === 'tunnel'))
+              }
+            >
+              {t('drawTunnel')}
+            </button>
+          )}
+          <LiveRange
+            label="Ø"
+            title={t('tunnelDiameter')}
+            value={wiring.diameter}
+            min={0.8}
+            max={8}
+            step={0.2}
+            onChange={(diameter, phase) => {
+              const state = useProject.getState();
+              state.softPatchMfg((mfg) => ({
+                ...mfg,
+                wiring: { ...mfg.wiring, diameter },
+              }));
+              if (phase === 'commit') state.requestRebuild();
+            }}
+          />
+          {(wiring.manual?.length ?? 0) > 0 && (
+            <em className="context-tool-meta">{t('manualTunnelCount', { n: wiring.manual!.length })}</em>
+          )}
+          {(wiring.manual?.length ?? 0) > 0 && (
+            <button type="button" title={t('clearManualTunnels')} onClick={() => useProject.getState().clearManualTunnels()}>
+              {t('clearManualTunnels')}
+            </button>
+          )}
+          <button
+            type="button"
+            title={t('tunnelOff')}
+            onClick={() => {
+              useProject.getState().patchMfg((mfg) => ({
+                ...mfg,
+                wiring: { ...mfg.wiring, enabled: false, placing: false },
+              }));
+              useProject.getState().setUiTool('select');
+            }}
+          >
+            {t('tunnelOff')}
+          </button>
         </div>
       )}
 

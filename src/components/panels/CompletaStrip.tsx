@@ -35,8 +35,29 @@ export function CompletaStrip() {
     {
       id: 'tunnels',
       label: tr ? 'Tünel' : 'Tunnels',
-      on: appearance.show.tunnels,
-      onClick: () => toggleShow('tunnels'),
+      on: mfg.wiring.enabled,
+      onClick: () => {
+        const enabled = !mfg.wiring.enabled;
+        patchMfg((m) => ({
+          ...m,
+          wiring: {
+            ...m.wiring,
+            enabled,
+            entries: enabled ? true : m.wiring.entries,
+            showGuides: enabled ? true : m.wiring.showGuides,
+            linkIds: enabled
+              ? Array.from(new Set([...(m.wiring.linkIds ?? []), ...m.bridges.enabledIds]))
+              : m.wiring.linkIds,
+            placing: false,
+          },
+        }));
+        if (enabled && !appearance.show.tunnels) {
+          useProject.getState().patchAppearance({
+            show: { ...appearance.show, tunnels: true },
+          });
+        }
+        useProject.getState().setUiTool('select');
+      },
     },
     {
       id: 'split',
