@@ -3,6 +3,7 @@ import { AppMenuBar } from '../components/chrome/AppMenuBar';
 import { ContextToolBar } from '../components/chrome/ContextToolBar';
 import { LeftPanel } from '../components/panels/LeftPanel';
 import { ProjectsBar } from '../components/panels/ProjectsBar';
+import { runProductScreenshot } from '../components/viewport/ScreenshotCapture';
 import { Viewport } from '../components/viewport/Viewport';
 import { useModel } from '../hooks/useModel';
 import { useT } from '../i18n/useT';
@@ -117,17 +118,7 @@ export function App() {
               className="header-shot-btn"
               title={t('screenshotTip')}
               aria-label={t('screenshot')}
-              onClick={() => {
-                const store = useProject.getState();
-                // Unstick a failed previous capture so the button always starts a fresh shot.
-                if (store.screenshotClean) store.setScreenshotClean(false);
-                store.patchAppearance({
-                  screenshotNonce: (store.appearance.screenshotNonce ?? 0) + 1,
-                });
-                (
-                  globalThis as unknown as { __neonmatikR3F?: { invalidate: () => void } }
-                ).__neonmatikR3F?.invalidate?.();
-              }}
+              onClick={() => runProductScreenshot(useProject.getState().name)}
             >
               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path

@@ -422,9 +422,10 @@ export function Viewport() {
         />
         <ScreenshotCapture />
         <SelectionMissClear />
+        {/* Bloom off during screenshots — EffectComposer + DPR bump caused blank / missing solids. */}
         <AdaptiveBloom
-          enabled={ledOn}
-          beauty={screenshotClean && ledOn}
+          enabled={ledOn && !screenshotClean}
+          beauty={false}
           intensity={bloomIntensity}
         />
       </Canvas>
