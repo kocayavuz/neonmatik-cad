@@ -22,23 +22,18 @@ export function TunnelGuides({ z }: { z: number }) {
   const segs = useMemo((): Seg[] => {
     if (!wiring.enabled && !placing) return [];
     const out: Seg[] = [];
-    if (mode === 'manual' || placing) {
-      for (const m of wiring.manual ?? []) {
-        out.push({
-          id: m.id,
-          kind: 'manual',
-          points: [
-            { x: m.x1, y: m.y1 },
-            { x: m.x2, y: m.y2 },
-          ],
-        });
-      }
+    // Guides = short conduits only (manual draws + linked bars). Never the full neon path.
+    for (const m of wiring.manual ?? []) {
+      out.push({
+        id: m.id,
+        kind: 'manual',
+        points: [
+          { x: m.x1, y: m.y1 },
+          { x: m.x2, y: m.y2 },
+        ],
+      });
     }
-    if (mode === 'auto' && wiring.enabled) {
-      for (const path of drawing?.paths ?? []) {
-        if (path.points.length < 2) continue;
-        out.push({ id: `path-${path.id}`, kind: 'path', points: path.points });
-      }
+    if ((mode === 'auto' || mode === 'manual') && wiring.enabled) {
       const linked = new Set(wiring.linkIds);
       const enabled = new Set(bridges.enabledIds);
       const placements = bridges.placements ?? {};

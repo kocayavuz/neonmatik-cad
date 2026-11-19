@@ -373,6 +373,14 @@ function hydrateProject(parsed: ProjectData): ProjectData {
       pathOptions: {
         ...base.pathOptions,
         ...parsed.pathOptions,
+        scaleY:
+          typeof parsed.pathOptions?.scaleY === 'number' && Number.isFinite(parsed.pathOptions.scaleY)
+            ? parsed.pathOptions.scaleY
+            : parsed.pathOptions?.scale ?? base.pathOptions.scaleY,
+        aspectLocked:
+          typeof parsed.pathOptions?.aspectLocked === 'boolean'
+            ? parsed.pathOptions.aspectLocked
+            : base.pathOptions.aspectLocked,
         offsetZ: Number.isFinite(parsed.pathOptions?.offsetZ) ? parsed.pathOptions!.offsetZ : base.pathOptions.offsetZ,
         ...migrateParallelSides({
           parallelInner: parsed.pathOptions?.parallelInner,

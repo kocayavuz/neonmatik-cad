@@ -12,6 +12,8 @@ export type PrepDrawingInput = {
   minBendRadius: number;
   maxGap: number;
   scale: number;
+  scaleY: number;
+  aspectLocked: boolean;
   offsetX: number;
   offsetY: number;
   rotationDeg: number;
@@ -46,6 +48,8 @@ export function prepInputFromProject(state: ProjectData): PrepDrawingInput {
     minBendRadius: po.minBendRadius,
     maxGap: state.manufacturing.bridges.maxGap,
     scale: po.scale,
+    scaleY: po.scaleY ?? po.scale,
+    aspectLocked: po.aspectLocked !== false,
     offsetX: po.offsetX,
     offsetY: po.offsetY,
     rotationDeg: po.rotationDeg,

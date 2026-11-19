@@ -558,6 +558,8 @@ export function prepareDrawing(
     minBendRadius: number;
     maxGap: number;
     scale?: number;
+    scaleY?: number;
+    aspectLocked?: boolean;
     offsetX?: number;
     offsetY?: number;
     rotationDeg?: number;
@@ -682,13 +684,15 @@ export function prepareDrawing(
   // Keep anything with ≥2 points pre-scale; drop only after design-width scale.
   paths = paths.filter((path) => path.points.length >= 2);
 
-  const scale = Math.max(0.05, options.scale ?? 1);
+  const scaleX = Math.max(0.05, options.scale ?? 1);
+  const locked = options.aspectLocked !== false;
+  const scaleY = Math.max(0.05, locked ? scaleX : (options.scaleY ?? scaleX));
   const rotation = ((options.rotationDeg ?? 0) * Math.PI) / 180;
   const cos = Math.cos(rotation);
   const sin = Math.sin(rotation);
   const ox = options.offsetX ?? 0;
   const oy = options.offsetY ?? 0;
-  if (scale !== 1 || rotation !== 0 || ox || oy) {
+  if (scaleX !== 1 || scaleY !== 1 || rotation !== 0 || ox || oy) {
     let cx = 0;
     let cy = 0;
     let count = 0;
@@ -705,8 +709,8 @@ export function prepareDrawing(
       paths = paths.map((path) => ({
         ...path,
         points: path.points.map((point) => {
-          const dx = (point.x - cx) * scale;
-          const dy = (point.y - cy) * scale;
+          const dx = (point.x - cx) * scaleX;
+          const dy = (point.y - cy) * scaleY;
           return {
             x: cx + dx * cos - dy * sin + ox,
             y: cy + dx * sin + dy * cos + oy,

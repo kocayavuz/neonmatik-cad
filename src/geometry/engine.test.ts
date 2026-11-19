@@ -299,6 +299,7 @@ describe('solids', () => {
     expect(cover.coverOutline.length).toBeGreaterThan(0);
     const wired = await buildModel(input({
       wiring: { ...defaultManufacturing().wiring, enabled: true, diameter: 4, centered: true, entries: false },
+      linkSegments: [{ x1: 5, y1: 0, x2: 95, y2: 0 }],
     }));
     expect(wired.warnings.some((warning) => warning.toLowerCase().includes('tunnel'))).toBe(true);
     const withEnds = await buildModel(input({

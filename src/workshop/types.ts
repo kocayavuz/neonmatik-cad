@@ -34,7 +34,12 @@ export type WorkshopDoc = {
   ledRunMm: number;
   textValue: string;
   textFontId: string;
+  /** Letter height (mm). */
   textSizeMm: number;
+  /** Tracking between letters (em). */
+  textLetterSpacing: number;
+  /** Horizontal letter scale (1 = normal, <1 condensed, >1 wide). */
+  textLetterWidth: number;
 };
 
 export function uid(prefix = 's'): string {
@@ -55,6 +60,8 @@ export function emptyDoc(): WorkshopDoc {
     textValue: 'VIYOLED', // SAMPLE_SIGN_TEXT
     textFontId: 'mono-rounded',
     textSizeMm: 36,
+    textLetterSpacing: 0.08,
+    textLetterWidth: 1,
   };
 }
 

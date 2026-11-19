@@ -252,6 +252,8 @@ export function WorkshopPage() {
         fontId: doc.textFontId,
         sizeMm: doc.textSizeMm,
         origin: p,
+        letterSpacing: doc.textLetterSpacing,
+        letterWidth: doc.textLetterWidth,
       })
         .then((baked) => {
           if (!baked.length) return;
@@ -386,21 +388,26 @@ export function WorkshopPage() {
       ? { id: 'draft-pen', kind: 'path', points: cursor ? [...penPts, { x: snap(cursor.x), y: snap(cursor.y) }] : penPts, closed: false }
       : draft;
 
+  // Lean tool rail — shapes live under one button + bar chips.
   const tools: { id: WorkshopTool; key: string; label: string }[] = [
     { id: 'select', key: 'V', label: tr ? 'Seç' : 'Select' },
-    { id: 'shape', key: 'S', label: tr ? 'Şekil' : 'Shape' },
     { id: 'pen', key: 'P', label: tr ? 'Kalem' : 'Pen' },
     { id: 'text', key: 'T', label: tr ? 'Yazı' : 'Text' },
-    { id: 'line', key: 'L', label: tr ? 'Çizgi' : 'Line' },
-    { id: 'rect', key: 'R', label: tr ? 'Dikdörtgen' : 'Rectangle' },
-    { id: 'ellipse', key: 'E', label: tr ? 'Elips' : 'Ellipse' },
-    { id: 'polygon', key: 'G', label: tr ? 'Çokgen' : 'Polygon' },
+    { id: 'rect', key: 'R', label: tr ? 'Şekil' : 'Shape' },
     { id: 'measure', key: 'M', label: tr ? 'Ölçü' : 'Measure' },
-    { id: 'image', key: 'I', label: tr ? 'Referans görsel' : 'Reference image' },
-    { id: 'led', key: 'D', label: tr ? 'LED kesim' : 'LED runs' },
+    { id: 'image', key: 'I', label: tr ? 'Görsel' : 'Image' },
+    { id: 'led', key: 'D', label: tr ? 'LED' : 'LED' },
     { id: 'erase', key: 'X', label: tr ? 'Sil' : 'Erase' },
     { id: 'hand', key: 'H', label: tr ? 'El' : 'Hand' },
   ];
+  const shapeTools: { id: WorkshopTool; label: string }[] = [
+    { id: 'line', label: tr ? 'Çizgi' : 'Line' },
+    { id: 'rect', label: tr ? 'Dikdörtgen' : 'Rect' },
+    { id: 'ellipse', label: tr ? 'Elips' : 'Ellipse' },
+    { id: 'polygon', label: tr ? 'Çokgen' : 'Poly' },
+    { id: 'shape', label: tr ? 'Düğüm' : 'Nodes' },
+  ];
+  const shapeActive = shapeTools.some((s) => s.id === tool);
 
   return (
     <ProductShell
@@ -425,22 +432,26 @@ export function WorkshopPage() {
     >
       <div className={`workshop workshop-embedded ${fullscreen ? 'workshop-fs' : ''}`}>
         <aside className="workshop-tools" aria-label="Tools">
-          {tools.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={tool === item.id ? 'on' : ''}
-              title={`${item.label} (${item.key})`}
-              onClick={() => {
-                setTool(item.id);
-                setPenPts([]);
-                setDraft(null);
-                if (item.id === 'image') imageRef.current?.click();
-              }}
-            >
-              <span>{item.label}</span>
-            </button>
-          ))}
+          {tools.map((item) => {
+            const isShapeEntry = item.id === 'rect';
+            const on = isShapeEntry ? shapeActive : tool === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={on ? 'on' : ''}
+                title={`${item.label} (${item.key})`}
+                onClick={() => {
+                  setTool(item.id);
+                  setPenPts([]);
+                  setDraft(null);
+                  if (item.id === 'image') imageRef.current?.click();
+                }}
+              >
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
           <button type="button" onClick={() => { setZoom(1.2); setPan({ x: 40, y: 40 }); }}>
             <span>{tr ? 'Sığdır' : 'Fit'}</span>
           </button>
@@ -455,17 +466,30 @@ export function WorkshopPage() {
               <input type="number" min={1} max={20} step={0.1} value={doc.thicknessMm} onChange={(e) => setDoc({ ...doc, thicknessMm: Number(e.target.value) || 6.2 })} />
               <span>mm</span>
             </label>
-            <label className="workshop-thick">
-              <span>{tr ? 'Kenar' : 'Sides'}</span>
-              <input type="number" min={3} max={16} value={doc.polygonSides} onChange={(e) => setDoc({ ...doc, polygonSides: Number(e.target.value) || 6 })} />
-            </label>
-            <label className="workshop-thick">
-              <span>{tr ? 'LED run' : 'LED run'}</span>
-              <input type="number" min={50} max={5000} step={10} value={doc.ledRunMm} onChange={(e) => setDoc({ ...doc, ledRunMm: Number(e.target.value) || 500 })} />
-              <span>mm</span>
-            </label>
+            {shapeActive && (
+              <div className="workshop-text-panel" role="group" aria-label={tr ? 'Şekil' : 'Shape'}>
+                {shapeTools.map((s) => (
+                  <button key={s.id} type="button" className={tool === s.id ? 'on' : ''} onClick={() => setTool(s.id)}>
+                    {s.label}
+                  </button>
+                ))}
+                {tool === 'polygon' && (
+                  <label className="workshop-thick">
+                    <span>{tr ? 'Kenar' : 'Sides'}</span>
+                    <input type="number" min={3} max={16} value={doc.polygonSides} onChange={(e) => setDoc({ ...doc, polygonSides: Number(e.target.value) || 6 })} />
+                  </label>
+                )}
+              </div>
+            )}
+            {tool === 'led' && (
+              <label className="workshop-thick">
+                <span>{tr ? 'LED run' : 'LED run'}</span>
+                <input type="number" min={50} max={5000} step={10} value={doc.ledRunMm} onChange={(e) => setDoc({ ...doc, ledRunMm: Number(e.target.value) || 500 })} />
+                <span>mm</span>
+              </label>
+            )}
             {tool === 'text' && (
-              <>
+              <div className="workshop-text-panel" role="group" aria-label={tr ? 'Yazı' : 'Text'}>
                 <label className="workshop-thick workshop-text-input">
                   <span>{tr ? 'Metin' : 'Text'}</span>
                   <input
@@ -480,24 +504,48 @@ export function WorkshopPage() {
                   <select value={doc.textFontId} onChange={(e) => setDoc({ ...doc, textFontId: e.target.value })}>
                     {WORKSHOP_FONTS.map((f) => (
                       <option key={f.id} value={f.id}>
-                        {f.name}
+                        {f.monoline ? `◆ ${f.name}` : f.name}
                       </option>
                     ))}
                   </select>
                 </label>
                 <label className="workshop-thick">
-                  <span>{tr ? 'Boyut' : 'Size'}</span>
+                  <span>{tr ? 'Boy' : 'Height'}</span>
                   <input
                     type="number"
                     min={8}
-                    max={120}
+                    max={160}
                     step={1}
                     value={doc.textSizeMm}
                     onChange={(e) => setDoc({ ...doc, textSizeMm: Number(e.target.value) || 36 })}
                   />
                   <span>mm</span>
                 </label>
-              </>
+                <label className="workshop-thick">
+                  <span>{tr ? 'En' : 'Width'}</span>
+                  <input
+                    type="number"
+                    min={0.5}
+                    max={1.8}
+                    step={0.05}
+                    value={doc.textLetterWidth}
+                    onChange={(e) => setDoc({ ...doc, textLetterWidth: Number(e.target.value) || 1 })}
+                  />
+                  <span>×</span>
+                </label>
+                <label className="workshop-thick">
+                  <span>{tr ? 'Aralık' : 'Spacing'}</span>
+                  <input
+                    type="number"
+                    min={-0.1}
+                    max={0.6}
+                    step={0.02}
+                    value={doc.textLetterSpacing}
+                    onChange={(e) => setDoc({ ...doc, textLetterSpacing: Number(e.target.value) || 0 })}
+                  />
+                  <span>em</span>
+                </label>
+              </div>
             )}
             <div className="workshop-bar-spacer" />
             <button type="button" onClick={() => fileRef.current?.click()}>{tr ? 'SVG aç' : 'Open SVG'}</button>
@@ -595,7 +643,27 @@ export function WorkshopPage() {
           <button type="button" className="danger-ghost" disabled={!doc.strokes.length} onClick={() => { pushHistory({ ...doc, strokes: [], selectedId: null, bgImage: null }); setPenPts([]); setDraft(null); }}>
             {tr ? 'Tüm çizgileri sil' : 'Delete every stroke'}
           </button>
-          <p className="note">{tr ? 'LED run: yeşil noktalar kesim yeridir.' : 'LED runs: green dots mark cut points.'}</p>
+          {(() => {
+            const pts = doc.strokes.flatMap((s) => {
+              if (s.kind === 'path') return s.points;
+              if (s.kind === 'line') return [s.a, s.b];
+              if (s.kind === 'rect') return [{ x: s.x, y: s.y }, { x: s.x + s.w, y: s.y + s.h }];
+              if (s.kind === 'ellipse') return [{ x: s.cx - s.rx, y: s.cy - s.ry }, { x: s.cx + s.rx, y: s.cy + s.ry }];
+              if (s.kind === 'polygon') return polygonPoints(s.cx, s.cy, s.r, s.sides);
+              return [];
+            });
+            if (pts.length < 2) return null;
+            const xs = pts.map((p) => p.x);
+            const ys = pts.map((p) => p.y);
+            const w = Math.max(...xs) - Math.min(...xs);
+            const h = Math.max(...ys) - Math.min(...ys);
+            return (
+              <p className="note">
+                {tr ? 'En' : 'W'} {w.toFixed(0)} × {tr ? 'Boy' : 'H'} {h.toFixed(0)} mm
+              </p>
+            );
+          })()}
+          <p className="note">{tr ? 'LED: yeşil noktalar kesim yeridir.' : 'LED: green dots mark cut points.'}</p>
         </aside>
       </div>
     </ProductShell>

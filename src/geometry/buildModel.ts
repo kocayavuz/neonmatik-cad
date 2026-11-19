@@ -420,22 +420,19 @@ function bridgeSolid(api: ManifoldApi, input: BuildInput, section: Section): Man
   return solid;
 }
 
-function tunnelSolid(api: ManifoldApi, input: BuildInput, section: Section, paths: BuildInput['paths'], warnings: string[]): ManifoldSolid | null {
-  const mode = input.wiring.mode ?? 'auto';
+function tunnelSolid(api: ManifoldApi, input: BuildInput, section: Section, _paths: BuildInput['paths'], warnings: string[]): ManifoldSolid | null {
+  // Real cable tunnels = short floor conduits (drawn segments and/or linked bars).
+  // Never sweep the whole NeonFlex path — that looked like the letter floor was sliced open.
   if (!input.wiring.enabled) return null;
-  // Manual mode: only drawn segments (linkSegments). Auto: path sweeps + bridge links.
-  if (mode === 'manual' && !input.linkSegments.length) return null;
+  if (!input.linkSegments.length) return null;
   const radius = Math.max(0.4, input.wiring.diameter / 2);
   const floorSlab = section.nominal.bottomThickness;
   const z = input.wiring.centered
     ? section.nominal.baseHeight + floorSlab / 2
     : input.wiring.elevation;
-  const hasCuts = mode === 'manual' ? input.linkSegments.length > 0 : true;
-  if (hasCuts) {
-    if (z - radius < 0.2) warnings.push('The cable tunnel breaks through the bottom face.');
-    if (z + (input.wiring.shape === 'circle' ? radius : input.wiring.height / 2) > section.nominal.floorZ - 0.2) {
-      warnings.push('The cable tunnel enters the NeonFlex cavity or leaves less than 0.2 mm of floor above it.');
-    }
+  if (z - radius < 0.2) warnings.push('The cable tunnel breaks through the bottom face.');
+  if (z + (input.wiring.shape === 'circle' ? radius : input.wiring.height / 2) > section.nominal.floorZ - 0.2) {
+    warnings.push('The cable tunnel enters the NeonFlex cavity or leaves less than 0.2 mm of floor above it.');
   }
   const loop =
     input.wiring.shape === 'rect'
@@ -451,9 +448,6 @@ function tunnelSolid(api: ManifoldApi, input: BuildInput, section: Section, path
       warnings.push('A cable tunnel could not be converted to a solid and was skipped.');
     }
   };
-  if (input.wiring.enabled && mode !== 'manual') {
-    for (const path of paths) addMesh(sweepProfile(path.points, path.closed, [loop]));
-  }
   for (const link of input.linkSegments) {
     addMesh(sweepProfile([{ x: link.x1, y: link.y1 }, { x: link.x2, y: link.y2 }], false, [loop]));
   }

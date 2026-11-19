@@ -338,7 +338,12 @@ export interface PathOptions {
   minSegment: number;
   includeFilled: boolean;
   minBendRadius: number;
+  /** Uniform / X scale of the design. */
   scale: number;
+  /** Y scale when aspectLocked is false; ignored (uses scale) when locked. */
+  scaleY: number;
+  /** When true, En and Boy stay proportional (one scale). */
+  aspectLocked: boolean;
   offsetX: number;
   offsetY: number;
   /** Lift the whole sign along print Z (mm). Preview + exported solids. */
@@ -903,6 +908,8 @@ export function defaultPathOptions(): PathOptions {
     // Default NeonFlex/LED strip bend floor (override with product datasheet).
     minBendRadius: 10,
     scale: 1,
+    scaleY: 1,
+    aspectLocked: true,
     offsetX: 0,
     offsetY: 0,
     offsetZ: 0,

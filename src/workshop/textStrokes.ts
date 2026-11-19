@@ -1,3 +1,4 @@
+import { FONT_CATALOG } from '../design/fontCatalog';
 import { textToDesignSvg } from '../design/fontEngine';
 import { textToMonolineSvg, type TextStyle } from '../design/textToSvg';
 import { uid, type Pt, type Stroke } from './types';
@@ -8,15 +9,14 @@ const MONO: Record<string, TextStyle> = {
   'mono-condensed': 'condensed',
 };
 
-/** Neon-friendly fonts available in the workshop text tool. */
-export const WORKSHOP_FONTS: { id: string; name: string; monoline?: boolean }[] = [
-  { id: 'mono-block', name: 'Neonmatik Block', monoline: true },
-  { id: 'mono-rounded', name: 'Neonmatik Rounded', monoline: true },
-  { id: 'mono-condensed', name: 'Neonmatik Condensed', monoline: true },
-  { id: 'righteous', name: 'Righteous' },
-  { id: 'teko', name: 'Teko' },
-  { id: 'pacifico', name: 'Pacifico' },
-];
+/** Neon-friendly fonts for the workshop text tool (full catalog). */
+export const WORKSHOP_FONTS: { id: string; name: string; monoline?: boolean; category: string }[] =
+  FONT_CATALOG.map((f) => ({
+    id: f.id,
+    name: f.name,
+    monoline: f.monoline,
+    category: f.category,
+  }));
 
 /** Turn a text string into monoline path strokes at an origin (mm). */
 export async function bakeWorkshopText(options: {
@@ -24,26 +24,50 @@ export async function bakeWorkshopText(options: {
   fontId: string;
   sizeMm: number;
   origin: Pt;
+  letterSpacing?: number;
+  letterWidth?: number;
 }): Promise<Stroke[]> {
   const text = options.text.trim();
   if (!text) return [];
+  const spacing = Math.max(-0.2, Math.min(0.8, options.letterSpacing ?? 0.08));
+  const widthScale = Math.max(0.45, Math.min(1.8, options.letterWidth ?? 1));
   const style = MONO[options.fontId];
   let svg: string;
   if (style) {
-    svg = textToMonolineSvg(text, { sizeMm: options.sizeMm, style, letterSpacing: 0.08, gapMm: options.sizeMm * 0.08 });
+    svg = textToMonolineSvg(text, {
+      sizeMm: options.sizeMm,
+      style,
+      letterSpacing: spacing,
+      gapMm: options.sizeMm * Math.max(0.02, spacing),
+    });
   } else {
     const result = await textToDesignSvg({
       fontId: options.fontId,
       text,
       sizeMm: options.sizeMm,
-      letterSpacing: 0.06,
+      letterSpacing: spacing,
       lineHeight: 1.2,
       align: 'left',
       neonStrokeMode: 'single',
     });
     svg = result.svg;
   }
-  return svgPathsToStrokes(svg, options.origin.x, options.origin.y);
+  const strokes = svgPathsToStrokes(svg, options.origin.x, options.origin.y);
+  if (Math.abs(widthScale - 1) < 0.01) return strokes;
+  return scaleStrokesX(strokes, options.origin.x, widthScale);
+}
+
+function scaleStrokesX(strokes: Stroke[], originX: number, scaleX: number): Stroke[] {
+  return strokes.map((stroke) => {
+    if (stroke.kind !== 'path') return stroke;
+    return {
+      ...stroke,
+      points: stroke.points.map((p) => ({
+        x: originX + (p.x - originX) * scaleX,
+        y: p.y,
+      })),
+    };
+  });
 }
 
 function svgPathsToStrokes(svg: string, ox: number, oy: number): Stroke[] {
