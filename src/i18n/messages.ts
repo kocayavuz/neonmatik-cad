@@ -346,9 +346,14 @@ const en = {
   bottomThickness: 'Bottom thickness',
   bottomThicknessTip: 'Floor slab from Z0 (or on top of the base flange). Walls start at the top of this floor.',
   baseMargin: 'Base margin',
-  baseMarginTip: 'Extra flange width beyond each outer wall for bed adhesion and mounting.',
+  baseMarginTip:
+    'Extra flange width beyond each outer wall. Works on its own (uses floor thickness as lip height) or with base height for a taller flange.',
   baseHeight: 'Base height',
-  baseHeightTip: 'Height of the print-bed flange under the channel floor.',
+  baseHeightTip:
+    'Height of the print-bed flange under the channel floor. Pair with base margin — without margin this only lifts the floor stack.',
+  baseFlangeNote: 'Flange lip active: {margin} mm wide × {height} mm tall.',
+  baseMarginNeedsHeight: 'Set a base margin above 0 to grow a visible floor lip.',
+  petgOnly: 'Channel material: PETG (preview density).',
   channelWall: 'Channel walls',
   channelWallHint: 'Straight vertical walls. Set wall height and thickness here — no formulas.',
   outerHeight: 'Outer height',
@@ -1058,9 +1063,14 @@ const tr: Record<MessageKey, string> = {
   bottomThickness: 'Taban kalınlığı',
   bottomThicknessTip: 'Z0’dan (veya flanş üstünden) taban plakası. Duvarlar bu tabanın üstünden başlar.',
   baseMargin: 'Taban payı',
-  baseMarginTip: 'Her dış duvarın dışına baskı tablası flanşı genişliği.',
+  baseMarginTip:
+    'Her dış duvarın dışına flanş genişliği. Tek başına da çalışır (dudak yüksekliği = taban kalınlığı); taban yüksekliğiyle daha kalın flanş olur.',
   baseHeight: 'Taban yüksekliği',
-  baseHeightTip: 'Kanal tabanının altındaki baskı flanşı yüksekliği.',
+  baseHeightTip:
+    'Kanal tabanının altındaki baskı flanşı yüksekliği. Taban payı olmadan yalnızca Z yığınını yükseltir — görünür dudak için pay > 0 olmalı.',
+  baseFlangeNote: 'Flanş dudağı aktif: {margin} mm en × {height} mm yükseklik.',
+  baseMarginNeedsHeight: 'Görünür taban dudağı için taban payını 0’ın üstüne alın.',
+  petgOnly: 'Kanal malzemesi: PETG (önizleme yoğunluğu).',
   channelWall: 'Kanal duvarları',
   channelWallHint: 'Dümdüz dikey duvarlar. Duvar yüksekliği ve kalınlığı buradan ayarlanır — formül yok.',
   outerHeight: 'Dış yükseklik',

@@ -206,6 +206,20 @@ describe('channel remates', () => {
     expect(section.nominal.channelDepth).toBe(10);
     expect(section.nominal.outerHeight).toBeCloseTo(12.4, 5);
   });
+
+  it('builds a floor lip from base margin alone (no flange height)', () => {
+    const section = buildSection(
+      1,
+      { ...defaultGen1(), baseMargin: 6, baseHeight: 0, bottomThickness: 2.4 },
+      defaultGen2(),
+      defaultGen3(),
+    );
+    expect(section.nominal.baseMargin).toBe(6);
+    expect(section.nominal.baseHeight).toBe(0);
+    const ys = section.loops[0]!.map((p) => p.y);
+    const halfOuter = section.nominal.outerWidth / 2;
+    expect(Math.max(...ys)).toBeGreaterThan(halfOuter + 5);
+  });
 });
 
 describe('solids', () => {

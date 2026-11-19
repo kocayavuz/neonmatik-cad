@@ -4,39 +4,79 @@ import { useProject } from '../../state/store';
 export function CompletaStrip() {
   const locale = useProject((s) => s.locale);
   const tr = locale === 'tr';
+  const bodyStyle = useProject((s) => s.bodyStyle ?? 'channel');
+  const art = useProject((s) => s.art);
   const mfg = useProject((s) => s.manufacturing);
   const patchMfg = useProject((s) => s.patchMfg);
+  const patchArt = useProject((s) => s.patchArt);
   const appearance = useProject((s) => s.appearance);
   const toggleShow = useProject((s) => s.toggleShow);
+  const isArt = bodyStyle === 'art';
 
-  const items: { id: string; label: string; on: boolean; onClick: () => void }[] = [
+  type Item = {
+    id: string;
+    label: string;
+    on: boolean;
+    title?: string;
+    disabled?: boolean;
+    onClick: () => void;
+  };
+
+  const channelOnlyTip = tr
+    ? 'Yalnızca standart kanal gövdesinde etkili'
+    : 'Only applies to standard channel body';
+
+  const items: Item[] = [
     {
       id: 'mounts',
       label: tr ? 'Ankraj' : 'Anchors',
       on: appearance.show.mounts,
-      onClick: () => toggleShow('mounts'),
+      disabled: isArt,
+      title: isArt ? channelOnlyTip : undefined,
+      onClick: () => {
+        if (isArt) return;
+        toggleShow('mounts');
+      },
     },
     {
       id: 'bridges',
       label: tr ? 'Köprü' : 'Bridges',
       on: appearance.show.bridges,
-      onClick: () => toggleShow('bridges'),
+      disabled: isArt,
+      title: isArt ? channelOnlyTip : undefined,
+      onClick: () => {
+        if (isArt) return;
+        toggleShow('bridges');
+      },
     },
     {
       id: 'cables',
       label: tr ? 'Kablo' : 'Cables',
-      on: mfg.wiring.entries !== false,
-      onClick: () =>
+      on: isArt ? art.cableHoleMm > 0.05 : mfg.wiring.entries !== false,
+      title: isArt
+        ? tr
+          ? 'ART kablo deliği (Ø)'
+          : 'ART cable hole (Ø)'
+        : undefined,
+      onClick: () => {
+        if (isArt) {
+          patchArt({ cableHoleMm: art.cableHoleMm > 0.05 ? 0 : 3.8 });
+          return;
+        }
         patchMfg((m) => ({
           ...m,
           wiring: { ...m.wiring, entries: m.wiring.entries === false },
-        })),
+        }));
+      },
     },
     {
       id: 'tunnels',
       label: tr ? 'Tünel' : 'Tunnels',
       on: mfg.wiring.enabled,
+      disabled: isArt,
+      title: isArt ? channelOnlyTip : undefined,
       onClick: () => {
+        if (isArt) return;
         const enabled = !mfg.wiring.enabled;
         patchMfg((m) => ({
           ...m,
@@ -62,34 +102,59 @@ export function CompletaStrip() {
     {
       id: 'split',
       label: tr ? 'Elle kes' : 'Manual cut',
-      on: mfg.split.enabled && ((mfg.split.cutsX?.length ?? 0) > 0 || (mfg.split.cutsY?.length ?? 0) > 0),
-      onClick: () =>
+      on: mfg.split.enabled,
+      disabled: isArt,
+      title: isArt
+        ? channelOnlyTip
+        : tr
+          ? 'Açınca kesim aracına geçin; düzlem ekleyin'
+          : 'Turns on split — use Cut tool to place planes',
+      onClick: () => {
+        if (isArt) return;
+        const enabled = !mfg.split.enabled;
         patchMfg((m) => ({
           ...m,
           split: {
             ...m.split,
-            enabled: !m.split.enabled,
+            enabled,
             keys: true,
             cutsX: m.split.cutsX ?? [],
             cutsY: m.split.cutsY ?? [],
           },
-        })),
+        }));
+        if (enabled) useProject.getState().setUiTool('cut');
+      },
     },
     {
       id: 'cover',
       label: tr ? 'Kapak' : 'Cover',
       on: mfg.cover.mode !== 'none',
-      onClick: () =>
+      disabled: isArt,
+      title: isArt ? channelOnlyTip : undefined,
+      onClick: () => {
+        if (isArt) return;
         patchMfg((m) => ({
           ...m,
           cover: { ...m.cover, mode: m.cover.mode === 'none' ? 'rear' : 'none' },
-        })),
+        }));
+      },
     },
     {
       id: 'pins',
       label: tr ? 'Pim' : 'Pins',
       on: mfg.separatorPins,
-      onClick: () => patchMfg((m) => ({ ...m, separatorPins: !m.separatorPins })),
+      disabled: isArt || !mfg.split.enabled,
+      title: isArt
+        ? channelOnlyTip
+        : !mfg.split.enabled
+          ? tr
+            ? 'Önce elle kesim açın'
+            : 'Enable manual cut first'
+          : undefined,
+      onClick: () => {
+        if (isArt || !mfg.split.enabled) return;
+        patchMfg((m) => ({ ...m, separatorPins: !m.separatorPins }));
+      },
     },
     {
       id: 'channel',
@@ -102,7 +167,14 @@ export function CompletaStrip() {
   return (
     <div className="completa-strip" role="toolbar" aria-label={tr ? 'Completa araçları' : 'Completa tools'}>
       {items.map((item) => (
-        <button key={item.id} type="button" className={item.on ? 'on' : ''} title={item.label} onClick={item.onClick}>
+        <button
+          key={item.id}
+          type="button"
+          className={item.on ? 'on' : ''}
+          title={item.title ?? item.label}
+          disabled={item.disabled}
+          onClick={item.onClick}
+        >
           {item.label}
         </button>
       ))}

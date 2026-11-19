@@ -229,6 +229,7 @@ export function Viewport() {
   const screenshotClean = useProject((state) => state.screenshotClean);
   const cutAxis = useProject((state) => state.cutAxis);
   const generation = useProject((state) => state.generation);
+  const bodyStyle = useProject((state) => state.bodyStyle ?? 'channel');
   const setGeneration = useProject((state) => state.setGeneration);
   const uiTheme = useProject((state) => state.uiTheme);
   const ledOn = useProject((state) => state.appearance.ledOn);
@@ -324,14 +325,16 @@ export function Viewport() {
               : t('noSolidHint')}
         </div>
       )}
-      <div className="viewport-gen-rail" role="group" aria-label={t('generation')}>
-        <button type="button" className={generation === 1 ? 'on' : ''} onClick={() => setGeneration(1)} title={t('gen1')}>
-          1
-        </button>
-        <button type="button" className={generation === 2 ? 'on' : ''} onClick={() => setGeneration(2)} title={t('gen2')}>
-          2
-        </button>
-      </div>
+      {bodyStyle !== 'art' && (
+        <div className="viewport-gen-rail" role="group" aria-label={t('generation')}>
+          <button type="button" className={generation === 1 ? 'on' : ''} onClick={() => setGeneration(1)} title={t('gen1')}>
+            1
+          </button>
+          <button type="button" className={generation === 2 ? 'on' : ''} onClick={() => setGeneration(2)} title={t('gen2')}>
+            2
+          </button>
+        </div>
+      )}
       <Canvas
         key="viewport-live-v1"
         dpr={dpr}

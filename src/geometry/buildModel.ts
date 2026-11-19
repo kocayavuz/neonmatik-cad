@@ -296,11 +296,13 @@ async function buildChannel(
   if (!body) throw new Error('The channel outline is empty. The path may be shorter than the channel is wide.');
   let solid = body;
 
-  if (baseM > 0.05 && baseH > 0.05) {
+  // Taban payı alone still adds a floor lip (height = flange or floor slab).
+  const flangeH = baseM > 0.05 ? (baseH > 0.05 ? baseH : section.nominal.bottomThickness) : 0;
+  if (flangeH > 0.05) {
     const baseOuters: Vec2[][] = [];
     for (const path of paths) baseOuters.push(...offsetStroke(path.points, oh + baseM, path.closed, endCap));
-    const flange = extrude(api, baseOuters, baseH);
-    const cut = extrude(api, outers, baseH + 0.02);
+    const flange = extrude(api, baseOuters, flangeH);
+    const cut = extrude(api, outers, flangeH + 0.02);
     if (flange && cut) solid = solid.add(flange.subtract(cut));
     else if (flange) solid = solid.add(flange);
   }

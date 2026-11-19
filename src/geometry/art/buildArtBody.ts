@@ -516,7 +516,8 @@ export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
   const height = section.nominal.outerHeight;
   const depth = section.nominal.channelDepth;
   const floorZ = section.nominal.floorZ;
-  const holeD = Math.max(2.5, Math.min(6, input.art.cableHoleMm || 3.8));
+  const holeRaw = input.art.cableHoleMm ?? 3.8;
+  const holeD = holeRaw > 0.05 ? Math.max(2.5, Math.min(6, holeRaw)) : 0;
   const holeR = holeD / 2;
 
   const shell = resolveArtShell(paths, input.art, grooveR);
@@ -552,26 +553,28 @@ export async function buildArtBody(input: BuildInput): Promise<BuildResult> {
   else warnings.push('Could not cut the recessed neon channel. Check path sharpness vs channel width.');
 
   let cableSolid: ManifoldSolid | null = null;
-  const seen: { x: number; y: number }[] = [];
-  const addHole = (x: number, y: number) => {
-    if (seen.some((p) => Math.hypot(p.x - x, p.y - y) < holeR * 1.4)) return;
-    seen.push({ x, y });
-    const h = floorZ + holeR + 1.5;
-    const hole = api.Manifold.cylinder(h, holeR, holeR, 18, false).translate([x, y, -0.3]);
-    cableSolid = cableSolid ? cableSolid.add(hole) : hole;
-  };
-  for (const path of paths) {
-    if (path.points.length < 2) continue;
-    if (path.closed) {
-      const p = path.points[0]!;
-      addHole(p.x, p.y);
-    } else {
-      addHole(path.points[0]!.x, path.points[0]!.y);
-      const last = path.points[path.points.length - 1]!;
-      addHole(last.x, last.y);
+  if (holeD > 0.05) {
+    const seen: { x: number; y: number }[] = [];
+    const addHole = (x: number, y: number) => {
+      if (seen.some((p) => Math.hypot(p.x - x, p.y - y) < holeR * 1.4)) return;
+      seen.push({ x, y });
+      const h = floorZ + holeR + 1.5;
+      const hole = api.Manifold.cylinder(h, holeR, holeR, 18, false).translate([x, y, -0.3]);
+      cableSolid = cableSolid ? cableSolid.add(hole) : hole;
+    };
+    for (const path of paths) {
+      if (path.points.length < 2) continue;
+      if (path.closed) {
+        const p = path.points[0]!;
+        addHole(p.x, p.y);
+      } else {
+        addHole(path.points[0]!.x, path.points[0]!.y);
+        const last = path.points[path.points.length - 1]!;
+        addHole(last.x, last.y);
+      }
     }
+    if (cableSolid) body = body.subtract(cableSolid);
   }
-  if (cableSolid) body = body.subtract(cableSolid);
 
   const oz = input.offsetZ ?? 0;
   if (Math.abs(oz) > 1e-4) body = body.translate([0, 0, oz]);

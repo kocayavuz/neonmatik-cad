@@ -160,15 +160,21 @@ function Gen1Fields() {
         <NumberField label={t('internalWidth')} value={gen.internalMode === 'auto' ? gen.neonWidth + gen.insertionClearance + gen.printingTolerance : gen.internalChannelWidth} onChange={(internalChannelWidth) => patch({ internalChannelWidth, internalMode: 'manual' })} />
       </Section>
       <Section title={t('advanced')} open={false}>
-        <Check label={t('openTop')} checked={gen.openTop} tip={t('openTopTip')} onChange={(openTop) => patch({ openTop })} />
+        <Check label={t('openTop')} checked={gen.openTop} tip={t('openTopTip')} onChange={(openTop) => patch({ openTop, lips: openTop ? gen.lips : false })} />
         {!gen.openTop && <NumberField label={t('topThickness')} value={gen.topThickness} min={0.4} onChange={(topThickness) => patch({ topThickness })} />}
-        <Check label={t('retentionLips')} checked={gen.lips} onChange={(lips) => patch({ lips })} />
+        <Check
+          label={t('retentionLips')}
+          checked={gen.lips}
+          onChange={(lips) => patch({ lips: gen.openTop ? lips : false })}
+        />
         {gen.lips && gen.openTop && (
           <>
             <NumberField label={t('lipWidth')} value={gen.lipWidth} min={0} onChange={(lipWidth) => patch({ lipWidth })} />
             <NumberField label={t('lipHeight')} value={gen.lipHeight} min={0} onChange={(lipHeight) => patch({ lipHeight })} />
           </>
         )}
+        <NumberField label={t('baseMargin')} value={gen.baseMargin} min={0} tip={t('baseMarginTip')} onChange={(baseMargin) => patch({ baseMargin })} />
+        <NumberField label={t('baseHeight')} value={gen.baseHeight} min={0} tip={t('baseHeightTip')} onChange={(baseHeight) => patch({ baseHeight })} />
         <button type="button" onClick={() => useProject.getState().resetGeneration()}>{t('resetGeneration')}</button>
       </Section>
     </>
@@ -206,6 +212,8 @@ function Gen2Fields() {
             <NumberField label={t('railPosition')} value={gen.railPosition} tip={t('railPositionTip')} onChange={(railPosition) => patch({ railPosition })} />
           </>
         )}
+        <NumberField label={t('baseMargin')} value={gen.baseMargin} min={0} tip={t('baseMarginTip')} onChange={(baseMargin) => patch({ baseMargin })} />
+        <NumberField label={t('baseHeight')} value={gen.baseHeight} min={0} tip={t('baseHeightTip')} onChange={(baseHeight) => patch({ baseHeight })} />
         <button type="button" onClick={() => useProject.getState().resetGeneration()}>{t('resetGeneration')}</button>
       </Section>
     </>

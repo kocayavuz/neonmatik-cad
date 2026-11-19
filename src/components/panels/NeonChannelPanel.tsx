@@ -443,6 +443,14 @@ export function NeonChannelPanel() {
                 generation === 2 ? patchGen2({ baseHeight: value }, phase) : patchGen1({ baseHeight: value }, phase)
               }
             />
+            <p className="note">
+              {baseMargin > 0.05
+                ? t('baseFlangeNote', {
+                    margin: baseMargin.toFixed(1),
+                    height: (baseHeight > 0.05 ? baseHeight : floor).toFixed(1),
+                  })
+                : t('baseMarginNeedsHeight')}
+            </p>
           </section>
 
           <section className="sf-block">
@@ -475,11 +483,7 @@ export function NeonChannelPanel() {
                 onChange={(event) => patchAppearance({ channel: event.target.value })}
               />
             </label>
-            <div className="chip-row" role="group" aria-label={t('channelMaterial')}>
-              <button type="button" className="on" disabled title="PETG">
-                PETG
-              </button>
-            </div>
+            <p className="note">{t('petgOnly')}</p>
           </section>
 
           <section className="sf-block">

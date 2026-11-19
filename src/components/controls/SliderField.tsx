@@ -94,7 +94,22 @@ export function SliderField({
             const next = Number(event.target.value);
             setLocal(next);
             latest.current = next;
-            emit(next, 'draft');
+            emit(next, dragging.current ? 'draft' : 'commit');
+          }}
+          onKeyUp={(event) => {
+            if (
+              event.key === 'ArrowLeft' ||
+              event.key === 'ArrowRight' ||
+              event.key === 'ArrowUp' ||
+              event.key === 'ArrowDown' ||
+              event.key === 'Home' ||
+              event.key === 'End' ||
+              event.key === 'PageUp' ||
+              event.key === 'PageDown'
+            ) {
+              dragging.current = false;
+              emit(latest.current, 'commit');
+            }
           }}
         />
         <span className="field-input slider-field-num">

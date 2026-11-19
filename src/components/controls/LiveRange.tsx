@@ -42,6 +42,15 @@ export function LiveRange({
     onChangeRef.current(clamped, phase);
   };
 
+  useEffect(
+    () => () => {
+      if (!dragging.current) return;
+      dragging.current = false;
+      onChangeRef.current(Math.min(max, Math.max(min, latest.current)), 'commit');
+    },
+    [min, max],
+  );
+
   const shown = Math.round(local * 1000) / 1000;
 
   return (
@@ -76,7 +85,22 @@ export function LiveRange({
           const next = Number(event.target.value);
           setLocal(next);
           latest.current = next;
-          emit(next, 'draft');
+          emit(next, dragging.current ? 'draft' : 'commit');
+        }}
+        onKeyUp={(event) => {
+          if (
+            event.key === 'ArrowLeft' ||
+            event.key === 'ArrowRight' ||
+            event.key === 'ArrowUp' ||
+            event.key === 'ArrowDown' ||
+            event.key === 'Home' ||
+            event.key === 'End' ||
+            event.key === 'PageUp' ||
+            event.key === 'PageDown'
+          ) {
+            dragging.current = false;
+            emit(latest.current, 'commit');
+          }
         }}
       />
       <em>

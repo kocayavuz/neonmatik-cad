@@ -201,13 +201,15 @@ function sectionGen1(p: Gen1Params): Section {
   const ih = inner / 2;
   const oh = outer / 2;
   const bh = oh + baseM;
+  // Margin alone still builds a floor lip: use flange height, else the floor slab thickness.
+  const flangeH = baseM > 0.05 ? (baseH > 0.05 ? baseH : bottom) : 0;
   const mouth = Math.max(0.4, opening / 2);
   const points: ProfilePoint[] = [];
-  if (baseH > 0.05 && baseM > 0.05) {
+  if (flangeH > 0.05) {
     pushUnique(points, { y: -bh, z: 0 });
     pushUnique(points, { y: bh, z: 0 });
-    pushUnique(points, { y: bh, z: baseH });
-    pushUnique(points, { y: oh, z: baseH });
+    pushUnique(points, { y: bh, z: flangeH });
+    pushUnique(points, { y: oh, z: flangeH });
   } else {
     pushUnique(points, { y: -oh, z: 0 });
     pushUnique(points, { y: oh, z: 0 });
@@ -228,9 +230,9 @@ function sectionGen1(p: Gen1Params): Section {
     pushUnique(points, { y: -mouth, z: height });
   }
   pushUnique(points, { y: -oh, z: height });
-  if (baseH > 0.05 && baseM > 0.05) {
-    pushUnique(points, { y: -oh, z: baseH });
-    pushUnique(points, { y: -bh, z: baseH });
+  if (flangeH > 0.05) {
+    pushUnique(points, { y: -oh, z: flangeH });
+    pushUnique(points, { y: -bh, z: flangeH });
   }
   const shaped = applyWallProfile(points, p.wallProfile ?? 'straight', oh, height, wall);
   const loops = [shaped];
@@ -308,14 +310,15 @@ function sectionGen2(p: Gen2Params): Section {
   const ih = inner / 2;
   const oh = outer / 2;
   const bh = oh + baseM;
+  const flangeH = baseM > 0.05 ? (baseH > 0.05 ? baseH : bottom) : 0;
   const lipTop = floorZ + fromFloor + lipH / 2;
   const lipBot = floorZ + fromFloor - lipH / 2;
   const points: ProfilePoint[] = [];
-  if (baseH > 0.05 && baseM > 0.05) {
+  if (flangeH > 0.05) {
     pushUnique(points, { y: -bh, z: 0 });
     pushUnique(points, { y: bh, z: 0 });
-    pushUnique(points, { y: bh, z: baseH });
-    pushUnique(points, { y: oh, z: baseH });
+    pushUnique(points, { y: bh, z: flangeH });
+    pushUnique(points, { y: oh, z: flangeH });
   } else {
     pushUnique(points, { y: -oh, z: 0 });
     pushUnique(points, { y: oh, z: 0 });
@@ -343,9 +346,9 @@ function sectionGen2(p: Gen2Params): Section {
   }
   pushUnique(points, { y: -ih, z: height });
   pushUnique(points, { y: -oh, z: height });
-  if (baseH > 0.05 && baseM > 0.05) {
-    pushUnique(points, { y: -oh, z: baseH });
-    pushUnique(points, { y: -bh, z: baseH });
+  if (flangeH > 0.05) {
+    pushUnique(points, { y: -oh, z: flangeH });
+    pushUnique(points, { y: -bh, z: flangeH });
   }
   const shaped = applyWallProfile(points, p.wallProfile ?? 'straight', oh, height, wall);
   const fitClear = Math.max(0.12, Math.min(0.35, extra || 0.2));
