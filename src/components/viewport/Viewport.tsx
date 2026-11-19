@@ -692,6 +692,18 @@ function PrinterBedOutline() {
   );
 }
 
+/** Shared unit box — DimSeg only scales/rotates; avoids allocating geometry every overlay render. */
+const DIM_BOX = new THREE.BoxGeometry(1, 1, 1);
+const dimMatCache = new Map<string, THREE.MeshBasicMaterial>();
+function dimMaterial(color: string) {
+  let mat = dimMatCache.get(color);
+  if (!mat) {
+    mat = new THREE.MeshBasicMaterial({ color, toneMapped: false, depthTest: false });
+    dimMatCache.set(color, mat);
+  }
+  return mat;
+}
+
 /** Solid XY segment — mesh boxes survive bloom/DPR better than drei Line in product PNGs. */
 function DimSeg({
   ax,
@@ -717,14 +729,14 @@ function DimSeg({
   const angle = Math.atan2(dy, dx);
   return (
     <mesh
+      geometry={DIM_BOX}
+      material={dimMaterial(color)}
       position={[(ax + bx) / 2, (ay + by) / 2, z]}
       rotation={[0, 0, angle]}
+      scale={[len, thick, thick * 0.35]}
       renderOrder={18}
       raycast={noopRaycast}
-    >
-      <boxGeometry args={[len, thick, thick * 0.35]} />
-      <meshBasicMaterial color={color} toneMapped={false} depthTest={false} />
-    </mesh>
+    />
   );
 }
 
