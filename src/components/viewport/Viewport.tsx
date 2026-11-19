@@ -358,21 +358,22 @@ export function Viewport() {
           useProject.getState().selectPath(null);
         }}
       >
-        <ToneExposure value={screenshotClean ? litPreset.exposure * 1.1 : litPreset.exposure} />
+        <ToneExposure value={screenshotClean ? litPreset.exposure * 1.05 : litPreset.exposure} />
         <ClearColorSync color={screenshotClean ? '#0b0d11' : bg} opaque={false} />
         <RenderLoopGuard />
-        <ambientLight intensity={screenshotClean ? (ledOn ? 0.14 : 0.42) : ledOn ? 0.22 : 0.48} />
+        {/* Product PNGs keep fill light so the printed channel body stays readable next to neon. */}
+        <ambientLight intensity={screenshotClean ? (ledOn ? 0.38 : 0.5) : ledOn ? 0.22 : 0.48} />
         <hemisphereLight
-          args={['#c5d0dc', '#10141a', screenshotClean ? (ledOn ? 0.16 : 0.45) : ledOn ? 0.2 : 0.48]}
+          args={['#c5d0dc', '#10141a', screenshotClean ? (ledOn ? 0.42 : 0.5) : ledOn ? 0.2 : 0.48]}
         />
         <directionalLight
           position={[90, -70, 140]}
-          intensity={screenshotClean ? (ledOn ? 0.32 : 0.85) : ledOn ? 0.45 : 0.85}
+          intensity={screenshotClean ? (ledOn ? 0.72 : 0.95) : ledOn ? 0.45 : 0.85}
           castShadow={false}
         />
         <directionalLight
           position={[-70, 50, 90]}
-          intensity={screenshotClean ? (ledOn ? 0.12 : 0.32) : ledOn ? 0.18 : 0.35}
+          intensity={screenshotClean ? (ledOn ? 0.28 : 0.4) : ledOn ? 0.18 : 0.35}
         />
         {showGrid && (
           <gridHelper args={[600, 40, gridMajor, gridMinor]} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.05]} />
@@ -422,8 +423,8 @@ export function Viewport() {
         <ScreenshotCapture />
         <SelectionMissClear />
         <AdaptiveBloom
-          enabled={ledOn || screenshotClean}
-          beauty={screenshotClean}
+          enabled={ledOn}
+          beauty={screenshotClean && ledOn}
           intensity={bloomIntensity}
         />
       </Canvas>
@@ -508,8 +509,10 @@ function Scene({
 
       {!screenshotClean && (appearance.bedMode ?? 'modelo') === 'bed' && <PrinterBedOutline />}
 
-      {/* Cotas stay on during product screenshots (drei Text → WebGL, not CSS Html). */}
-      {(appearance.viewLayout === 'cotas' || appearance.viewLayout === '2d') &&
+      {/* Cotas + product screenshots: W×H bake into WebGL (drei Text, not CSS Html). */}
+      {(screenshotClean ||
+        appearance.viewLayout === 'cotas' ||
+        appearance.viewLayout === '2d') &&
         result?.material && (
           <DimensionOverlay
             origin={origin}
@@ -689,6 +692,42 @@ function PrinterBedOutline() {
   );
 }
 
+/** Solid XY segment — mesh boxes survive bloom/DPR better than drei Line in product PNGs. */
+function DimSeg({
+  ax,
+  ay,
+  bx,
+  by,
+  z,
+  color,
+  thick = 0.55,
+}: {
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  z: number;
+  color: string;
+  thick?: number;
+}) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-4) return null;
+  const angle = Math.atan2(dy, dx);
+  return (
+    <mesh
+      position={[(ax + bx) / 2, (ay + by) / 2, z]}
+      rotation={[0, 0, angle]}
+      renderOrder={18}
+      raycast={noopRaycast}
+    >
+      <boxGeometry args={[len, thick, thick * 0.35]} />
+      <meshBasicMaterial color={color} toneMapped={false} depthTest={false} />
+    </mesh>
+  );
+}
+
 /** Width × height on the sign plane (XY). Text is WebGL so it bakes into screenshots. */
 function DimensionOverlay({
   origin,
@@ -704,95 +743,56 @@ function DimensionOverlay({
   const x1 = origin.x + size.x;
   const y1 = origin.y + size.y;
   const span = Math.max(size.x, size.y, 40);
-  const pad = Math.max(10, Math.min(28, span * 0.06));
-  const tick = Math.max(3.5, Math.min(8, pad * 0.45));
-  const fontSize = Math.max(4.2, Math.min(11, span * 0.045));
-  const labelGap = fontSize * 1.15;
+  const pad = Math.max(12, Math.min(32, span * 0.07));
+  const tick = Math.max(4, Math.min(9, pad * 0.45));
+  const fontSize = Math.max(5, Math.min(12, span * 0.048));
+  const labelGap = fontSize * 1.35;
   const color = '#f5c84a';
   const outline = '#0b0d11';
-
-  const widthMain = useMemo(
-    () => [new THREE.Vector3(x0, y0 - pad, z), new THREE.Vector3(x1, y0 - pad, z)],
-    [x0, x1, y0, z, pad],
-  );
-  const widthTickL = useMemo(
-    () => [new THREE.Vector3(x0, y0 - pad - tick / 2, z), new THREE.Vector3(x0, y0 - pad + tick / 2, z)],
-    [x0, y0, z, pad, tick],
-  );
-  const widthTickR = useMemo(
-    () => [new THREE.Vector3(x1, y0 - pad - tick / 2, z), new THREE.Vector3(x1, y0 - pad + tick / 2, z)],
-    [x1, y0, z, pad, tick],
-  );
-  const widthExtL = useMemo(
-    () => [new THREE.Vector3(x0, y0, z), new THREE.Vector3(x0, y0 - pad, z)],
-    [x0, y0, z, pad],
-  );
-  const widthExtR = useMemo(
-    () => [new THREE.Vector3(x1, y0, z), new THREE.Vector3(x1, y0 - pad, z)],
-    [x1, y0, z, pad],
-  );
-
-  const heightMain = useMemo(
-    () => [new THREE.Vector3(x0 - pad, y0, z), new THREE.Vector3(x0 - pad, y1, z)],
-    [x0, y0, y1, z, pad],
-  );
-  const heightTickB = useMemo(
-    () => [new THREE.Vector3(x0 - pad - tick / 2, y0, z), new THREE.Vector3(x0 - pad + tick / 2, y0, z)],
-    [x0, y0, z, pad, tick],
-  );
-  const heightTickT = useMemo(
-    () => [new THREE.Vector3(x0 - pad - tick / 2, y1, z), new THREE.Vector3(x0 - pad + tick / 2, y1, z)],
-    [x0, y1, z, pad, tick],
-  );
-  const heightExtB = useMemo(
-    () => [new THREE.Vector3(x0, y0, z), new THREE.Vector3(x0 - pad, y0, z)],
-    [x0, y0, z, pad],
-  );
-  const heightExtT = useMemo(
-    () => [new THREE.Vector3(x0, y1, z), new THREE.Vector3(x0 - pad, y1, z)],
-    [x0, y1, z, pad],
-  );
+  const zLine = z + 0.2;
 
   const wLabel = `${size.x.toFixed(1)} mm`;
   const hLabel = `${size.y.toFixed(1)} mm`;
 
   return (
     <group>
-      <Line points={widthExtL} color={color} lineWidth={1.2} />
-      <Line points={widthExtR} color={color} lineWidth={1.2} />
-      <Line points={widthMain} color={color} lineWidth={2} />
-      <Line points={widthTickL} color={color} lineWidth={2} />
-      <Line points={widthTickR} color={color} lineWidth={2} />
+      <DimSeg ax={x0} ay={y0} bx={x0} by={y0 - pad} z={zLine} color={color} thick={0.4} />
+      <DimSeg ax={x1} ay={y0} bx={x1} by={y0 - pad} z={zLine} color={color} thick={0.4} />
+      <DimSeg ax={x0} ay={y0 - pad} bx={x1} by={y0 - pad} z={zLine} color={color} thick={0.7} />
+      <DimSeg ax={x0} ay={y0 - pad - tick / 2} bx={x0} by={y0 - pad + tick / 2} z={zLine} color={color} />
+      <DimSeg ax={x1} ay={y0 - pad - tick / 2} bx={x1} by={y0 - pad + tick / 2} z={zLine} color={color} />
       <Text
-        position={[(x0 + x1) / 2, y0 - pad - labelGap, z + 0.15]}
+        position={[(x0 + x1) / 2, y0 - pad - labelGap, zLine + 0.2]}
         fontSize={fontSize}
         color={color}
         anchorX="center"
         anchorY="middle"
-        outlineWidth={fontSize * 0.08}
+        outlineWidth={fontSize * 0.1}
         outlineColor={outline}
         renderOrder={20}
-        depthOffset={-2}
+        depthTest={false}
+        toneMapped={false}
       >
         {wLabel}
       </Text>
 
-      <Line points={heightExtB} color={color} lineWidth={1.2} />
-      <Line points={heightExtT} color={color} lineWidth={1.2} />
-      <Line points={heightMain} color={color} lineWidth={2} />
-      <Line points={heightTickB} color={color} lineWidth={2} />
-      <Line points={heightTickT} color={color} lineWidth={2} />
+      <DimSeg ax={x0} ay={y0} bx={x0 - pad} by={y0} z={zLine} color={color} thick={0.4} />
+      <DimSeg ax={x0} ay={y1} bx={x0 - pad} by={y1} z={zLine} color={color} thick={0.4} />
+      <DimSeg ax={x0 - pad} ay={y0} bx={x0 - pad} by={y1} z={zLine} color={color} thick={0.7} />
+      <DimSeg ax={x0 - pad - tick / 2} ay={y0} bx={x0 - pad + tick / 2} by={y0} z={zLine} color={color} />
+      <DimSeg ax={x0 - pad - tick / 2} ay={y1} bx={x0 - pad + tick / 2} by={y1} z={zLine} color={color} />
+      {/* Sit in the extension gap (not outside the dim line) so landscape PNGs don't clip it. */}
       <Text
-        position={[x0 - pad - labelGap, (y0 + y1) / 2, z + 0.15]}
+        position={[x0 - pad * 0.5, (y0 + y1) / 2, zLine + 0.25]}
         fontSize={fontSize}
         color={color}
         anchorX="center"
         anchorY="middle"
-        rotation={[0, 0, Math.PI / 2]}
-        outlineWidth={fontSize * 0.08}
+        outlineWidth={fontSize * 0.1}
         outlineColor={outline}
         renderOrder={20}
-        depthOffset={-2}
+        depthTest={false}
+        toneMapped={false}
       >
         {hLabel}
       </Text>
@@ -1411,7 +1411,21 @@ function frameCamera(
   const cx = origin.x + size.x / 2;
   const cy = origin.y + size.y / 2;
   const cz = origin.z + size.z / 2;
-  const span = Math.max(size.x, size.y, size.z, 40);
+  const layout = state.appearance.viewLayout;
+  const showDims =
+    state.screenshotClean || layout === 'cotas' || layout === '2d';
+  // Cotas hang outside the solid; landscape viewports clip the height label unless
+  // we fit against the camera aspect (width needs more world span than height).
+  const dimHang = showDims ? Math.max(40, Math.max(size.x, size.y) * 0.18) : 0;
+  const frameW = size.x + dimHang * 2;
+  const frameH = size.y + dimHang * 2;
+  const ortho = (camera as THREE.OrthographicCamera).isOrthographicCamera
+    ? (camera as THREE.OrthographicCamera)
+    : null;
+  const aspect = ortho
+    ? Math.max(0.5, Math.abs((ortho.right - ortho.left) / Math.max(1e-6, ortho.top - ortho.bottom)))
+    : 1.35;
+  const span = Math.max(frameH, frameW / aspect, size.z, 40);
   const dist = span * 1.35;
   const positions = {
     top: [cx, cy, cz + dist] as const,
@@ -1426,8 +1440,7 @@ function frameCamera(
 
   camera.up.set(0, 0, 1);
   camera.position.set(next[0], next[1], next[2]);
-  if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
-    const ortho = camera as THREE.OrthographicCamera;
+  if (ortho) {
     ortho.zoom = 280 / span;
     ortho.updateProjectionMatrix();
   }

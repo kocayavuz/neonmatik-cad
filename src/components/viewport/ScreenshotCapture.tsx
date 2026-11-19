@@ -122,10 +122,14 @@ export function ScreenshotCapture() {
     gl.setPixelRatio(screenshotPixelRatio(restorePr.current));
     gl.setSize(w, h, false);
 
-    useProject.getState().setScreenshotClean(true);
-    // Extra frames when cotas Text labels need a settle after DPR bump.
-    const layout = useProject.getState().appearance.viewLayout;
-    waitFrames.current = layout === 'cotas' || layout === '2d' ? 12 : 8;
+    const store = useProject.getState();
+    store.setScreenshotClean(true);
+    // Reframe with dimension padding so W×H labels are inside the PNG.
+    store.patchAppearance({
+      fitNonce: (store.appearance.fitNonce || 0) + 1,
+    });
+    // Cotas Text + EffectComposer need settle time after DPR bump.
+    waitFrames.current = 16;
     invalidate();
   }, [nonce, invalidate, gl, scene, size.width, size.height]);
 
@@ -157,7 +161,12 @@ export function ScreenshotCapture() {
       scene.background = null;
       gl.setClearColor(new THREE.Color(liveClearColor()), 0);
       gl.setClearAlpha(0);
-      useProject.getState().setScreenshotClean(false);
+      const store = useProject.getState();
+      store.setScreenshotClean(false);
+      // Restore live framing (drops temporary dimension padding).
+      store.patchAppearance({
+        fitNonce: (store.appearance.fitNonce || 0) + 1,
+      });
       busy.current = false;
       invalidate();
     };
