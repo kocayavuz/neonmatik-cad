@@ -41,6 +41,7 @@ function solidPropsEqual(
     ledOn: boolean;
     brightness: number;
     glowIntensity?: number;
+    productShot?: boolean;
     clipping: THREE.Plane[];
     position: [number, number, number];
     pickMode?: SolidPickMode;
@@ -86,6 +87,7 @@ function solidPropsEqual(
     if (prev.ledOn !== next.ledOn) return false;
     if (prev.brightness !== next.brightness) return false;
     if ((prev.glowIntensity ?? 1) !== (next.glowIntensity ?? 1)) return false;
+    if (!!prev.productShot !== !!next.productShot) return false;
   }
   return true;
 }
@@ -361,19 +363,19 @@ export function Viewport() {
         <ToneExposure value={screenshotClean ? litPreset.exposure * 1.05 : litPreset.exposure} />
         <ClearColorSync color={screenshotClean ? '#0b0d11' : bg} opaque={false} />
         <RenderLoopGuard />
-        {/* Product PNGs keep fill light so the printed channel body stays readable next to neon. */}
-        <ambientLight intensity={screenshotClean ? (ledOn ? 0.38 : 0.5) : ledOn ? 0.22 : 0.48} />
+        {/* Product PNGs: enough fill for the channel, not so much that neon emissive clips to white. */}
+        <ambientLight intensity={screenshotClean ? (ledOn ? 0.28 : 0.5) : ledOn ? 0.22 : 0.48} />
         <hemisphereLight
-          args={['#c5d0dc', '#10141a', screenshotClean ? (ledOn ? 0.42 : 0.5) : ledOn ? 0.2 : 0.48]}
+          args={['#c5d0dc', '#10141a', screenshotClean ? (ledOn ? 0.3 : 0.5) : ledOn ? 0.2 : 0.48]}
         />
         <directionalLight
           position={[90, -70, 140]}
-          intensity={screenshotClean ? (ledOn ? 0.72 : 0.95) : ledOn ? 0.45 : 0.85}
+          intensity={screenshotClean ? (ledOn ? 0.55 : 0.95) : ledOn ? 0.45 : 0.85}
           castShadow={false}
         />
         <directionalLight
           position={[-70, 50, 90]}
-          intensity={screenshotClean ? (ledOn ? 0.28 : 0.4) : ledOn ? 0.18 : 0.35}
+          intensity={screenshotClean ? (ledOn ? 0.2 : 0.4) : ledOn ? 0.18 : 0.35}
         />
         {showGrid && (
           <gridHelper args={[600, 40, gridMajor, gridMinor]} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.05]} />
@@ -606,6 +608,7 @@ function Scene({
               ledOn={appearance.ledOn}
               brightness={appearance.brightness * (pathSelected ? 1.15 : 1)}
               glowIntensity={appearance.glowIntensity * (pathSelected ? 1.25 : 1)}
+              productShot={screenshotClean}
               clipping={clip}
               position={[0, 0, zLift]}
               transparentHoles={appearance.transparentHoles}
@@ -625,7 +628,7 @@ function Scene({
             appearance.brightness *
             Math.max(0.35, appearance.glowIntensity) *
             litPreset.pointMul *
-            (screenshotClean ? 1.25 : 1)
+            (screenshotClean ? 0.55 : 1)
           }
           distance={Math.max(160, size.x * 1.15)}
           color={appearance.led}
@@ -1175,6 +1178,7 @@ const Solid = memo(function Solid({
   ledOn,
   brightness,
   glowIntensity = 1,
+  productShot = false,
   clipping,
   position,
   pickMode = null,
@@ -1195,6 +1199,8 @@ const Solid = memo(function Solid({
   ledOn: boolean;
   brightness: number;
   glowIntensity?: number;
+  /** Product PNG: no bloom — keep neon saturated instead of HDR-white. */
+  productShot?: boolean;
   clipping: THREE.Plane[];
   position: [number, number, number];
   pickMode?: SolidPickMode;
@@ -1264,33 +1270,57 @@ const Solid = memo(function Solid({
     const halo = Boolean(meshId?.includes('halo'));
     materialColor = look.glow;
     emissive = look.glow;
-    emissiveIntensity = glow * (halo ? 0.7 : 1.85);
-    opacity = halo ? 0.1 : 0.26;
+    // Product shots skip bloom: keep a tinted halo, not a white flash.
+    emissiveIntensity = productShot
+      ? (halo ? 0.35 : 0.85)
+      : glow * (halo ? 0.7 : 1.85);
+    opacity = productShot ? (halo ? 0.08 : 0.22) : halo ? 0.1 : 0.26;
     roughness = 0.45;
     toneMapped = false;
   } else if (isSilicone) {
     // Lit tube: bright core + translucent silicone body that reads as neon.
     const isDiffuser = meshId === 'silicone' || Boolean(meshId?.startsWith('silicone:'));
-    materialColor = lit ? look.core : look.off;
-    emissive = lit ? look.glow : selected ? look.glow : '#d8dde4';
-    emissiveIntensity = lit
-      ? Math.max(2.8, glow * 3.2) * (selected ? 1.2 : 1)
-      : selected
-        ? 0.35
-        : 0.04;
-    opacity = lit ? (isDiffuser ? 0.82 : 0.92) : isDiffuser ? 0.42 : 0.92;
-    roughness = lit ? 0.14 : 0.62;
-    metalness = 0;
-    toneMapped = !lit;
+    if (lit && productShot) {
+      // No bloom → use saturated glow as albedo+emissive; cap intensity so ACES doesn't crush to white.
+      materialColor = look.glow;
+      emissive = look.glow;
+      emissiveIntensity = Math.min(1.65, Math.max(0.95, glow * 1.15)) * (selected ? 1.1 : 1);
+      opacity = isDiffuser ? 0.9 : 0.96;
+      roughness = 0.22;
+      metalness = 0;
+      toneMapped = false;
+    } else {
+      materialColor = lit ? look.core : look.off;
+      emissive = lit ? look.glow : selected ? look.glow : '#d8dde4';
+      emissiveIntensity = lit
+        ? Math.max(2.8, glow * 3.2) * (selected ? 1.2 : 1)
+        : selected
+          ? 0.35
+          : 0.04;
+      opacity = lit ? (isDiffuser ? 0.82 : 0.92) : isDiffuser ? 0.42 : 0.92;
+      roughness = lit ? 0.14 : 0.62;
+      metalness = 0;
+      toneMapped = !lit;
+    }
   } else if (isChip) {
     // Unlit: cream SMD package + phosphor window. Lit: package becomes the emitter.
-    materialColor = lit ? look.core : '#E8E4D8';
-    emissive = lit ? look.glow : '#C8B896';
-    emissiveIntensity = lit ? Math.max(3.6, glow * 4.2) : 0.08;
-    opacity = 1;
-    roughness = lit ? 0.12 : 0.48;
-    metalness = lit ? 0 : 0.04;
-    toneMapped = !lit;
+    if (lit && productShot) {
+      materialColor = look.glow;
+      emissive = look.glow;
+      emissiveIntensity = Math.min(1.8, Math.max(1.0, glow * 1.25));
+      opacity = 1;
+      roughness = 0.2;
+      metalness = 0;
+      toneMapped = false;
+    } else {
+      materialColor = lit ? look.core : '#E8E4D8';
+      emissive = lit ? look.glow : '#C8B896';
+      emissiveIntensity = lit ? Math.max(3.6, glow * 4.2) : 0.08;
+      opacity = 1;
+      roughness = lit ? 0.12 : 0.48;
+      metalness = lit ? 0 : 0.04;
+      toneMapped = !lit;
+    }
   } else if (isLed) {
     // FR4 / solder-mask PCB — always a circuit board, never a glowing tube.
     materialColor = '#1B2A22';
