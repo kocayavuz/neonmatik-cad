@@ -770,8 +770,7 @@ function DimensionOverlay({
         outlineWidth={fontSize * 0.1}
         outlineColor={outline}
         renderOrder={20}
-        depthTest={false}
-        toneMapped={false}
+        depthOffset={-2}
       >
         {wLabel}
       </Text>
@@ -791,8 +790,7 @@ function DimensionOverlay({
         outlineWidth={fontSize * 0.1}
         outlineColor={outline}
         renderOrder={20}
-        depthTest={false}
-        toneMapped={false}
+        depthOffset={-2}
       >
         {hLabel}
       </Text>
