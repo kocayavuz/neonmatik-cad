@@ -259,45 +259,40 @@ async function buildChannel(
   paths: BuildInput['paths'],
   warnings: string[],
 ): Promise<ManifoldSolid> {
-  // Gen 2/3: sweep the YZ profile so mid beads / rails stay wall-local on sharp
-  // letters (N, M, …). Clipper cavity rings spike at acute corners.
-  if (input.generation === 2 || input.generation === 3) {
+  if (input.generation === 3) {
     const solids: ManifoldSolid[] = [];
-    const label = input.generation === 2 ? 'Generation 2' : 'Generation 3';
-    // Gen2: allow corner bevels (preserveSection false) so N/M diagonals don't
-    // stretch the bead; Gen3 keeps a rigid custom section.
-    const preserveSection = input.generation === 3;
     for (const path of paths) {
       const dense = densifyPath(path.points, path.closed, 1.25);
-      const mesh = sweepProfile(dense, path.closed, section.loops, { preserveSection });
+      const mesh = sweepProfile(dense, path.closed, section.loops, { preserveSection: true });
       if (mesh.indices.length < 3) continue;
       try {
         solids.push(await meshToSolid(mesh));
       } catch (error) {
         warnings.push(
-          `${label} profile sweep could not be converted to a solid (${error instanceof Error ? error.message : 'not manifold'}). Simplify the path or increase the corner radius.`,
+          `Generation 3 profile sweep could not be converted to a solid (${error instanceof Error ? error.message : 'not manifold'}). Simplify the path or increase the corner radius.`,
         );
       }
     }
-    if (!solids.length) throw new Error(`${label} did not produce a solid.`);
+    if (!solids.length) throw new Error('Generation 3 did not produce a solid.');
     return solids.reduce((sum, solid) => sum.add(solid));
   }
 
+  // Gen 1 / Gen 2: Clipper stroke (closed remate ends) + wall-flush add-ons.
   const oh = section.nominal.outerWidth / 2;
   const ih = section.nominal.innerWidth / 2;
   const height = section.nominal.outerHeight;
   const floorZ = section.nominal.floorZ;
   const baseH = section.nominal.baseHeight;
   const baseM = section.nominal.baseMargin;
-  // Gen 2/3 returned above — this path is Gen 1 only.
-  const endCap = input.gen1.endCap ?? 'round';
+  const endCap =
+    input.generation === 2 ? input.gen2.endCap ?? 'round' : input.gen1.endCap ?? 'round';
   const outers: Vec2[][] = [];
   const inners: Vec2[][] = [];
   const lipInners: Vec2[][] = [];
   for (const path of paths) {
     outers.push(...offsetStroke(path.points, oh, path.closed, endCap));
     inners.push(...offsetStroke(path.points, ih, path.closed, endCap));
-    if (section.lip?.style === 'top') {
+    if (section.lip && (section.lip.style === 'top' || section.lip.style === 'mid')) {
       lipInners.push(
         ...offsetStroke(path.points, Math.max(0.3, ih - section.lip.width), path.closed, endCap),
       );
@@ -319,7 +314,23 @@ async function buildChannel(
   }
 
   const punch = section.closedTop ? 0 : 0.08;
-  if (section.lip?.style === 'top' && lipInners.length) {
+  if (section.lip?.style === 'mid' && section.lip.width > 0.05 && section.lip.height > 0.05 && lipInners.length) {
+    // Full cavity first (keeps remate ends closed), then add a Clipper ring flush
+    // to the inner wall — bead grows from the wall, not as a free-floating ribbon.
+    const cavityH = height - floorZ + punch;
+    const cavity = extrude(api, inners, cavityH);
+    if (cavity) solid = solid.subtract(cavity.translate([0, 0, floorZ]));
+    else warnings.push('The internal cavity could not be offset. Reduce the NeonFlex width or increase the corner radius.');
+
+    const lipH = section.lip.height;
+    const fromFloor = section.lip.fromFloor ?? Math.max(lipH, height - floorZ - lipH);
+    const zBead = floorZ + fromFloor - lipH / 2;
+    const wallBand = extrude(api, inners, lipH);
+    const freeBand = extrude(api, lipInners, lipH + 0.04);
+    if (wallBand && freeBand) {
+      solid = solid.add(wallBand.subtract(freeBand).translate([0, 0, zBead]));
+    }
+  } else if (section.lip?.style === 'top' && lipInners.length) {
     const lowerH = Math.max(0.2, height - floorZ - section.lip.height);
     const lower = extrude(api, inners, lowerH + 0.02);
     const upper = extrude(api, lipInners, section.lip.height + punch);
@@ -330,6 +341,25 @@ async function buildChannel(
     const cavity = extrude(api, inners, cavityH);
     if (cavity) solid = solid.subtract(cavity.translate([0, 0, floorZ]));
     else warnings.push('The internal cavity could not be offset. Reduce the NeonFlex width or increase the corner radius.');
+  }
+
+  if (section.rails) {
+    // Floor rails as Clipper rings flush to the cavity floor (both sides at once).
+    const half = section.rails.spacing / 2 + section.rails.position;
+    const rNear = Math.max(0.2, half - section.rails.width / 2);
+    const rFar = half + section.rails.width / 2;
+    if (rFar > rNear + 0.15 && rFar < ih - 0.05) {
+      const farPolys: Vec2[][] = [];
+      const nearPolys: Vec2[][] = [];
+      for (const path of paths) {
+        farPolys.push(...offsetStroke(path.points, rFar, path.closed, endCap));
+        nearPolys.push(...offsetStroke(path.points, rNear, path.closed, endCap));
+      }
+      const far = extrude(api, farPolys, section.rails.height + 0.08);
+      const near = extrude(api, nearPolys, section.rails.height + 0.12);
+      if (far && near) solid = solid.add(far.subtract(near).translate([0, 0, floorZ - 0.04]));
+      else if (far) solid = solid.add(far.translate([0, 0, floorZ - 0.04]));
+    }
   }
   return solid;
 }
