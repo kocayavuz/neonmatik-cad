@@ -261,6 +261,46 @@ describe('solids', () => {
     expect(validateMesh('gen2', gen2.meshes.find((mesh) => mesh.role === 'channel')!).watertight).toBe(true);
     expect(gen2.meshes.some((mesh) => mesh.role === 'led')).toBe(true);
     expect(gen2.meshes.some((mesh) => mesh.role === 'silicone')).toBe(true);
+    // Sharp "N" diagonal — bead must stay wall-local (no Clipper spike past outer half-width).
+    const nPaths: BuildInput['paths'] = [
+      {
+        id: 'n',
+        points: [
+          { x: 0, y: 0 },
+          { x: 0, y: 60 },
+          { x: 36, y: 0 },
+          { x: 36, y: 60 },
+        ],
+        closed: false,
+      },
+    ];
+    const gen2N = await buildModel(
+      input({
+        generation: 2,
+        paths: nPaths,
+        pathLength: 60 + Math.hypot(36, 60) + 60,
+        gen2: { ...defaultGen2(), rails: true, lipWidth: 0.7, lipHeight: 0.8 },
+      }),
+    );
+    const nChannel = gen2N.meshes.find((mesh) => mesh.role === 'channel')!;
+    expect(validateMesh('gen2-n', nChannel).watertight).toBe(true);
+    const pos = nChannel.positions;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < pos.length; i += 3) {
+      minX = Math.min(minX, pos[i]!);
+      maxX = Math.max(maxX, pos[i]!);
+      minY = Math.min(minY, pos[i + 1]!);
+      maxY = Math.max(maxY, pos[i + 1]!);
+    }
+    const oh = gen2N.nominal.outerWidth / 2;
+    // Path bbox is 0..36 × 0..60; allow outer half-width + small bevel slack only.
+    expect(minX).toBeGreaterThan(-oh - 1.5);
+    expect(maxX).toBeLessThan(36 + oh + 1.5);
+    expect(minY).toBeGreaterThan(-oh - 1.5);
+    expect(maxY).toBeLessThan(60 + oh + 1.5);
     const gen3 = await buildModel(input({ generation: 3, paths: line(80), pathLength: 80 }));
     expect(validateMesh('gen3', gen3.meshes.find((mesh) => mesh.export)!).watertight).toBe(true);
     expect(gen3.nominal.outerWidth).not.toBe(input().gen1.neonWidth + 2.4);
