@@ -438,7 +438,7 @@ export const MATERIAL_PRESETS: { name: string; hex: string; finish: ChannelFinis
   { name: 'Transparent-like', hex: '#D5DDE2', finish: 'clear', material: 'petg' },
 ];
 
-/** Default demo copy for neon / letters / workshop samples. */
+/** Default demo copy for neon / letters samples. */
 export const SAMPLE_SIGN_TEXT = 'VIYOLED';
 
 /** Built-in monoline sample — always spells SAMPLE_SIGN_TEXT. */

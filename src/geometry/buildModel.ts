@@ -1,6 +1,6 @@
 import { buildArtBody } from './art/buildArtBody';
 import { mergeMeshes, polylineLength, type MeshData, type Vec2 } from './math';
-import { offsetStroke, ribbon } from './channel/offset';
+import { offsetStroke } from './channel/offset';
 import { circleLoop, diffuserLoop, ledChipLoop, neonBodyLoop, rectLoop, samplePathPitch, sweepProfile } from './channel/sweep';
 import { getManifold, meshToSolid, type ManifoldApi, type ManifoldSolid } from './manifold/runtime';
 import { buildSection, type Section } from './profiles/section';
@@ -288,8 +288,10 @@ async function buildChannel(
   for (const path of paths) {
     outers.push(...offsetStroke(path.points, oh, path.closed, endCap));
     inners.push(...offsetStroke(path.points, ih, path.closed, endCap));
-    if (section.lip?.style === 'top') {
-      lipInners.push(...offsetStroke(path.points, Math.max(0.3, ih - section.lip.width), path.closed, endCap));
+    if (section.lip && (section.lip.style === 'top' || section.lip.style === 'mid')) {
+      lipInners.push(
+        ...offsetStroke(path.points, Math.max(0.3, ih - section.lip.width), path.closed, endCap),
+      );
     }
   }
   const body = extrude(api, outers, height);
@@ -308,23 +310,23 @@ async function buildChannel(
   }
 
   const punch = section.closedTop ? 0 : 0.08;
-  if (section.lip?.style === 'mid' && section.lip.width > 0.05 && section.lip.height > 0.05) {
-    const cavityH = height - floorZ + punch;
-    const cavity = extrude(api, inners, cavityH);
-    if (cavity) solid = solid.subtract(cavity.translate([0, 0, floorZ]));
-    else warnings.push('The internal cavity could not be offset. Reduce the NeonFlex width or increase the corner radius.');
-    const lipW = section.lip.width;
+  if (section.lip?.style === 'mid' && section.lip.width > 0.05 && section.lip.height > 0.05 && lipInners.length) {
+    // Mid retention bead = wall material left by tiered cavities (Clipper offsets),
+    // not a separate full-path ribbon (which drifted off the wall on curves).
     const lipH = section.lip.height;
     const fromFloor = section.lip.fromFloor ?? Math.max(lipH, height - floorZ - lipH);
-    const zBead = floorZ + fromFloor - lipH / 2;
-    for (const path of paths) {
-      for (const side of [-1, 1] as const) {
-        const yWall = side * ih;
-        const yIn = side * (ih - lipW);
-        const band = ribbon(path.points, yWall, yIn, path.closed);
-        const bead = extrude(api, band, lipH);
-        if (bead) solid = solid.add(bead.translate([0, 0, zBead]));
-      }
+    const lipBot = floorZ + fromFloor - lipH / 2;
+    const lipTop = floorZ + fromFloor + lipH / 2;
+    const lowerH = Math.max(0.05, lipBot - floorZ);
+    const upperH = Math.max(0.05, height - lipTop + punch);
+    const lower = extrude(api, inners, lowerH + 0.02);
+    const mid = extrude(api, lipInners, lipH + 0.02);
+    const upper = extrude(api, inners, upperH);
+    if (lower) solid = solid.subtract(lower.translate([0, 0, floorZ]));
+    if (mid) solid = solid.subtract(mid.translate([0, 0, lipBot]));
+    if (upper) solid = solid.subtract(upper.translate([0, 0, lipTop]));
+    if (!lower && !mid && !upper) {
+      warnings.push('The internal cavity could not be offset. Reduce the NeonFlex width or increase the corner radius.');
     }
   } else if (section.lip?.style === 'top' && lipInners.length) {
     const lowerH = Math.max(0.2, height - floorZ - section.lip.height);
@@ -339,13 +341,21 @@ async function buildChannel(
     else warnings.push('The internal cavity could not be offset. Reduce the NeonFlex width or increase the corner radius.');
   }
   if (section.rails) {
-    for (const path of paths) {
-      for (const side of [-1, 1]) {
-        const center = side * (section.rails.spacing / 2) + section.rails.position;
-        const band = ribbon(path.points, center + section.rails.width / 2, center - section.rails.width / 2, path.closed);
-        const rail = extrude(api, band, section.rails.height + 0.08);
-        if (rail) solid = solid.add(rail.translate([0, 0, floorZ - 0.04]));
+    // Floor LED rails as Clipper rings (both sides at once) so they follow wall corners.
+    const half = section.rails.spacing / 2 + section.rails.position;
+    const rNear = Math.max(0.2, half - section.rails.width / 2);
+    const rFar = half + section.rails.width / 2;
+    if (rFar > rNear + 0.15 && rFar < ih - 0.05) {
+      const farPolys: Vec2[][] = [];
+      const nearPolys: Vec2[][] = [];
+      for (const path of paths) {
+        farPolys.push(...offsetStroke(path.points, rFar, path.closed, endCap));
+        nearPolys.push(...offsetStroke(path.points, rNear, path.closed, endCap));
       }
+      const far = extrude(api, farPolys, section.rails.height + 0.08);
+      const near = extrude(api, nearPolys, section.rails.height + 0.12);
+      if (far && near) solid = solid.add(far.subtract(near).translate([0, 0, floorZ - 0.04]));
+      else if (far) solid = solid.add(far.translate([0, 0, floorZ - 0.04]));
     }
   }
   return solid;

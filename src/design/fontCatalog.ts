@@ -61,7 +61,7 @@ export const FONT_CATALOG: FontEntry[] = [
   { id: 'playfair', name: 'Playfair Display', category: 'retro', url: 'https://cdn.jsdelivr.net/fontsource/fonts/playfair-display@5.2.5/latin-400-normal.ttf', license: 'OFL', note: 'Elegant high-contrast serif.', neonSuitability: 'caution' },
 
   // Industrial
-  { id: 'roboto-condensed', name: 'Roboto Condensed', category: 'industrial', url: 'https://cdn.jsdelivr.net/fontsource/fonts/roboto-condensed@5.2.5/latin-400-normal.ttf', license: 'Apache-2.0', note: 'Workshop-style condensed sans.', neonSuitability: 'excellent' },
+  { id: 'roboto-condensed', name: 'Roboto Condensed', category: 'industrial', url: 'https://cdn.jsdelivr.net/fontsource/fonts/roboto-condensed@5.2.5/latin-400-normal.ttf', license: 'Apache-2.0', note: 'Condensed industrial sans.', neonSuitability: 'excellent' },
   { id: 'teko', name: 'Teko', category: 'industrial', url: 'https://cdn.jsdelivr.net/fontsource/fonts/teko@5.2.5/latin-400-normal.ttf', license: 'OFL', note: 'Square industrial display.', neonSuitability: 'excellent' },
 
   // Minimal

@@ -147,7 +147,6 @@ const en = {
   stageProfile: 'Build',
   stageExport: 'Export',
   stageDesignHint: 'Import a single-line SVG, then position and size the design.',
-  openWorkshop: 'Sign workshop',
   monolineOnlyHint:
     'Best: a single-line stroke SVG (fill none). Filled outline pairs are auto-collapsed to a centerline; unpaired outlines need “Use filled outlines”.',
   logoSvgHint:
@@ -870,7 +869,6 @@ const tr: Record<MessageKey, string> = {
   stageProfile: 'İnşa',
   stageExport: 'Dışa aktar',
   stageDesignHint: 'Monoline SVG yükleyin, ardından konum ve ölçüyü ayarlayın.',
-  openWorkshop: 'Çizim atölyesi',
   monolineOnlyHint:
     'En iyisi: tek çizgi stroke SVG (fill none). Dolu kontur çiftleri otomatik merkez çizgisine iner; tek kalan kontur için “Dolu konturları kullan” gerekir.',
   logoSvgHint:

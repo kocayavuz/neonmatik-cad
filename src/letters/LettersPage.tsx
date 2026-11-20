@@ -349,19 +349,9 @@ export function LettersPage() {
                     if (f) f.text().then((t) => state.loadSvg(t));
                   }}
                 />
-                <div className="letra-draw-card">
-                  <strong>Neonmatik Draw</strong>
-                  <p>
-                    {tr
-                      ? 'Vektör atölyesi: logo çizin, font yazın ve buraya gönderin.'
-                      : 'Vector atelier: draw the logo, type fonts, and send here.'}
-                  </p>
-                  <a className="letra-cta secondary" href="#/workshop">
-                    {tr ? 'Draw’ı aç' : 'Open Draw'}
-                  </a>
-                </div>
                 <button
                   type="button"
+                  className="letra-cta secondary wide"
                   onClick={() => {
                     state.set({ text: SAMPLE_SIGN_TEXT, sourceMode: 'text' }, 'draft');
                     setSourceTab('text');
@@ -370,6 +360,9 @@ export function LettersPage() {
                 >
                   {tr ? `Örnek: ${SAMPLE_SIGN_TEXT}` : `Sample: ${SAMPLE_SIGN_TEXT}`}
                 </button>
+                <a className="letra-cta secondary wide" href="#/generator">
+                  {tr ? 'Neon jeneratöre git' : 'Open neon generator'}
+                </a>
               </>
             ) : (
               <>
@@ -445,18 +438,13 @@ export function LettersPage() {
                 >
                   {tr ? '3D oluştur' : 'Generate 3D'}
                 </button>
-
-                <div className="letra-draw-card">
-                  <strong>Neonmatik Draw</strong>
-                  <p>
-                    {tr
-                      ? 'Vektör atölyesi: logo çizin, font yazın ve buraya gönderin.'
-                      : 'Vector atelier: draw the logo, type fonts, and send here.'}
-                  </p>
-                  <a className="letra-cta secondary" href="#/workshop">
-                    {tr ? 'Draw’ı aç' : 'Open Draw'}
-                  </a>
-                </div>
+                <button
+                  type="button"
+                  className="letra-cta secondary wide"
+                  onClick={() => setSourceTab('svg')}
+                >
+                  {tr ? 'SVG yükle' : 'Load SVG'}
+                </button>
               </>
             )}
           </>

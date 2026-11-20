@@ -116,20 +116,20 @@ export function LetraEditorShell({
     >
       <div className="letra-app letra-in-shell">
         <div className="letra-subbar">
-          <div className="letra-mode-toggle" role="radiogroup" aria-label={tr ? 'Mod' : 'Mode'}>
+          <div className="letra-mode-toggle" role="radiogroup" aria-label={tr ? 'Ürün' : 'Product'}>
             <a href="#/letters" className="on" aria-current="page">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8">
                 <path d="M4 17V7l8-3 8 3v10l-8 3z" />
                 <path d="M12 4v16M4 7l8 3 8-3" />
               </svg>
-              3D Model
+              {tr ? '3D harfler' : '3D letters'}
             </a>
-            <a href="#/workshop">
+            <a href="#/generator">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8">
                 <path d="M5 19c4-8 6-12 14-14-2 6-4 9-8 12" />
                 <path d="M8 16l2 2" />
               </svg>
-              Draw 2D
+              {tr ? 'Neon jeneratör' : 'Neon generator'}
             </a>
           </div>
         </div>

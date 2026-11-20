@@ -8,7 +8,6 @@ applyTheme(readStoredTheme());
 
 const App = lazy(() => import('./app/App').then((m) => ({ default: m.App })));
 const LettersPage = lazy(() => import('./letters/LettersPage').then((m) => ({ default: m.LettersPage })));
-const WorkshopPage = lazy(() => import('./workshop/WorkshopPage').then((m) => ({ default: m.WorkshopPage })));
 
 function BootFallback() {
   return (
@@ -32,9 +31,14 @@ function Root() {
   const [route, setRoute] = useState<AppRoute>(() => routeFromHash());
 
   useEffect(() => {
-    // Legacy lightbox bookmarks land on generator (product removed in v1).
+    // Legacy bookmarks for removed products land on generator.
     const hash = window.location.hash.replace(/^#/, '') || '/';
-    if (hash.startsWith('/lightbox') || hash.startsWith('/luminosos')) {
+    if (
+      hash.startsWith('/lightbox') ||
+      hash.startsWith('/luminosos') ||
+      hash.startsWith('/workshop') ||
+      hash.startsWith('/taller')
+    ) {
       window.location.hash = '#/generator';
       return;
     }
@@ -45,9 +49,6 @@ function Root() {
 
   let page;
   switch (route) {
-    case 'workshop':
-      page = <WorkshopPage />;
-      break;
     case 'letters':
       page = <LettersPage />;
       break;
