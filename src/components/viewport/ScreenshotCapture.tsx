@@ -8,7 +8,8 @@ import { THEMES } from '../../theme/themes';
 
 /**
  * Product screenshot — module-level runner (not tied to useFrame / rAF).
- * Always forces neon light ON for the bake, then restores the user's lighting.
+ * Forces neon ON, keeps EffectComposer bloom (parıldama), then restores lighting.
+ * Never call raw gl.render while bloom is mounted — it wipes the glow buffer.
  */
 
 const BG = '#0b0d11';
@@ -23,6 +24,8 @@ type R3F = {
   controls: unknown;
   invalidate: () => void;
   size: { width: number; height: number };
+  /** R3F root advance — runs EffectComposer; do not replace with raw gl.render. */
+  advance?: (timestamp?: number, runGlobalEffects?: boolean) => void;
 };
 
 type CamSnap = {
@@ -252,6 +255,15 @@ function restoreShot(id: number, kind: 'generator' | 'letters') {
   capturing = false;
 }
 
+function composeFrame(r3f: R3F) {
+  // EffectComposer owns the frame while bloom is mounted — raw gl.render would wipe the glow.
+  try {
+    r3f.advance?.(performance.now(), true);
+  } catch {
+    r3f.invalidate();
+  }
+}
+
 function bakeAndFinish(id: number, projectName: string, kind: 'generator' | 'letters') {
   if (id !== shotSeq) return;
   const r3f = kind === 'generator' ? getGeneratorR3F() : getLettersR3F();
@@ -261,14 +273,14 @@ function bakeAndFinish(id: number, projectName: string, kind: 'generator' | 'let
   }
 
   try {
-    r3f.gl.render(r3f.scene, r3f.camera);
+    composeFrame(r3f);
     const url = bakePng(r3f.gl);
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const safe = (projectName || 'neonmatik').replace(/[^\w\-]+/g, '_').slice(0, 40);
     downloadPng(url, `${safe}-${stamp}.png`);
   } catch {
     try {
-      r3f.gl.render(r3f.scene, r3f.camera);
+      composeFrame(r3f);
       downloadPng(r3f.gl.domElement.toDataURL('image/png'), 'neonmatik.png');
     } catch {
       /* still restore */
@@ -312,7 +324,9 @@ function bumpPixelRatio(r3f: R3F) {
   if (savedPr == null) savedPr = gl.getPixelRatio();
   const w = Math.max(1, size?.width || gl.domElement.clientWidth);
   const h = Math.max(1, size?.height || gl.domElement.clientHeight);
-  gl.setPixelRatio(shotPixelRatio(w, h, savedPr));
+  // Keep DPR modest with bloom — large bumps + EffectComposer historically blanked the buffer.
+  const pr = Math.min(shotPixelRatio(w, h, savedPr), Math.max(1, savedPr), 1.35);
+  gl.setPixelRatio(pr);
   gl.setSize(w, h, false);
 }
 
@@ -321,8 +335,8 @@ function settleThenBake(id: number, name: string, kind: 'generator' | 'letters')
   const step = () => {
     if (shotSeq !== id) return;
     const r3f = kind === 'generator' ? getGeneratorR3F() : getLettersR3F();
-    r3f?.invalidate();
-    // Generator: only bake once clean+lit are actually on (React caught up).
+    if (r3f) composeFrame(r3f);
+    // Wait until lit (+ clean chrome) actually landed so bloom has emissive neon to bloom.
     if (kind === 'generator') {
       const a = useProject.getState().appearance;
       const clean = useProject.getState().screenshotClean;
@@ -338,7 +352,8 @@ function settleThenBake(id: number, name: string, kind: 'generator' | 'letters')
       setTimeout(step, SETTLE_MS);
       return;
     }
-    setTimeout(() => bakeAndFinish(id, name, kind), SETTLE_MS);
+    // One last composed frame, then read the canvas (no raw gl.render).
+    afterPaint(() => bakeAndFinish(id, name, kind));
   };
   afterPaint(() => {
     if (shotSeq !== id) return;

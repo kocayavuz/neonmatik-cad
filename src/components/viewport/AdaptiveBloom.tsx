@@ -17,18 +17,18 @@ export const AdaptiveBloom = memo(
     beauty?: boolean;
   }) {
     if (!enabled) return null;
-    // Beauty shots: keep neon glow but raise the threshold so dark channel plastic stays solid.
+    // Beauty shots: stronger bloom halo (parıldama) for product PNGs.
     const strength = beauty
-      ? Math.max(0.75, Math.min(1.25, intensity * 0.95))
+      ? Math.max(1.05, Math.min(1.85, intensity * 1.15))
       : Math.max(0.7, Math.min(1.55, intensity * 0.9));
     return (
-      <EffectComposer multisampling={0} enabled resolutionScale={beauty ? 0.85 : 0.6}>
+      <EffectComposer multisampling={0} enabled resolutionScale={beauty ? 0.9 : 0.6}>
         <Bloom
           intensity={strength}
-          luminanceThreshold={beauty ? 0.38 : 0.26}
-          luminanceSmoothing={0.65}
+          luminanceThreshold={beauty ? 0.22 : 0.26}
+          luminanceSmoothing={0.55}
           mipmapBlur
-          radius={beauty ? 0.7 : 0.65}
+          radius={beauty ? 0.85 : 0.65}
         />
       </EffectComposer>
     );

@@ -436,10 +436,10 @@ export function Viewport() {
         />
         <ScreenshotCapture />
         <SelectionMissClear />
-        {/* Bloom off during screenshots — EffectComposer + DPR bump caused blank / missing solids. */}
+        {/* Product shots keep bloom (parıldama); beauty mode raises threshold so channel plastic stays solid. */}
         <AdaptiveBloom
-          enabled={ledOn && !screenshotClean}
-          beauty={false}
+          enabled={ledOn}
+          beauty={screenshotClean}
           intensity={bloomIntensity}
         />
       </Canvas>
@@ -623,7 +623,7 @@ function Scene({
               ledOn={appearance.ledOn}
               brightness={appearance.brightness * (pathSelected ? 1.15 : 1)}
               glowIntensity={appearance.glowIntensity * (pathSelected ? 1.25 : 1)}
-              productShot={screenshotClean}
+              productShot={false}
               clipping={clip}
               position={[0, 0, zLift]}
               transparentHoles={appearance.transparentHoles}
@@ -643,7 +643,7 @@ function Scene({
             appearance.brightness *
             Math.max(0.35, appearance.glowIntensity) *
             litPreset.pointMul *
-            (screenshotClean ? 0.55 : 1)
+            (screenshotClean ? 1.05 : 1)
           }
           distance={Math.max(160, size.x * 1.15)}
           color={appearance.led}
