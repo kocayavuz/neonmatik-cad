@@ -1,18 +1,19 @@
 import { useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { useLetters } from '../../letters/lettersStore';
 import { useProject } from '../../state/store';
+import { LIT_LEVEL, type Appearance, type LitLevel } from '../../types/project';
 import { THEMES } from '../../theme/themes';
 
 /**
  * Product screenshot — module-level runner (not tied to useFrame / rAF).
- * Fixes: blank PNG (async gap before read), dead 2nd click (stale restore / remount),
- * background-tab stalls (rAF throttling).
+ * Always forces neon light ON for the bake, then restores the user's lighting.
  */
 
 const BG = '#0b0d11';
-const SETTLE_MS = 40;
-const SETTLE_STEPS = 8;
+const SETTLE_MS = 48;
+const SETTLE_STEPS = 10;
 const MAX_EDGE = 1600;
 
 type R3F = {
@@ -32,10 +33,22 @@ type CamSnap = {
   isOrtho: boolean;
 };
 
+type LitSnap = {
+  ledOn: boolean;
+  brightness: number;
+  glowIntensity: number;
+  litLevel: LitLevel | undefined;
+  silicone: boolean;
+};
+
 let watermark: HTMLImageElement | null = null;
 let shotSeq = 0;
+/** True while a shot is mid-flight — remount must not clear screenshotClean. */
+let capturing = false;
 let savedPr: number | null = null;
 let camSnap: CamSnap | null = null;
+let litSnap: LitSnap | null = null;
+let lettersLitSnap: { ledOn: boolean; brightness: number } | null = null;
 let safetyTimer: ReturnType<typeof setTimeout> | null = null;
 
 function preloadWatermark() {
@@ -72,10 +85,12 @@ function liveClearColor(): string {
   return studio ? theme['--bg'] : theme['--surface'];
 }
 
-function getR3F(): R3F | null {
-  return (
-    (globalThis as unknown as { __neonmatikR3F?: R3F }).__neonmatikR3F ?? null
-  );
+function getGeneratorR3F(): R3F | null {
+  return (globalThis as unknown as { __neonmatikR3F?: R3F }).__neonmatikR3F ?? null;
+}
+
+function getLettersR3F(): R3F | null {
+  return (globalThis as unknown as { __neonmatikLettersR3F?: R3F }).__neonmatikLettersR3F ?? null;
 }
 
 function shotPixelRatio(cssW: number, cssH: number, current: number): number {
@@ -121,10 +136,69 @@ function clearSafety() {
   }
 }
 
-function restoreShot(id: number) {
+function afterPaint(cb: () => void) {
+  // Two rAFs ≈ after React commit + browser paint, then a short settle.
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      setTimeout(cb, SETTLE_MS);
+    });
+  });
+}
+
+function forceGeneratorLit() {
+  const appearance = useProject.getState().appearance;
+  litSnap = {
+    ledOn: appearance.ledOn,
+    brightness: appearance.brightness,
+    glowIntensity: appearance.glowIntensity,
+    litLevel: appearance.litLevel,
+    silicone: appearance.show.silicone !== false,
+  };
+  const mid = LIT_LEVEL.mid;
+  const patch: Partial<Appearance> = {
+    ledOn: true,
+    litLevel: 'mid',
+    brightness: Math.max(appearance.brightness || 0, mid.brightness),
+    glowIntensity: Math.max(appearance.glowIntensity || 0, mid.glowIntensity),
+    show: { ...appearance.show, silicone: true, led: true, channel: true },
+  };
+  useProject.getState().patchAppearance(patch);
+}
+
+function restoreGeneratorLit() {
+  if (!litSnap) return;
+  const appearance = useProject.getState().appearance;
+  useProject.getState().patchAppearance({
+    ledOn: litSnap.ledOn,
+    brightness: litSnap.brightness,
+    glowIntensity: litSnap.glowIntensity,
+    litLevel: litSnap.litLevel,
+    show: { ...appearance.show, silicone: litSnap.silicone },
+  });
+  litSnap = null;
+}
+
+function forceLettersLit() {
+  const look = useLetters.getState().look;
+  lettersLitSnap = { ledOn: look.ledOn, brightness: look.brightness };
+  if (!look.ledOn || look.brightness < 40) {
+    useLetters.getState().setLook({
+      ledOn: true,
+      brightness: Math.max(55, look.brightness || 0),
+    });
+  }
+}
+
+function restoreLettersLit() {
+  if (!lettersLitSnap) return;
+  useLetters.getState().setLook(lettersLitSnap);
+  lettersLitSnap = null;
+}
+
+function restoreShot(id: number, kind: 'generator' | 'letters') {
   if (id !== shotSeq) return;
   clearSafety();
-  const r3f = getR3F();
+  const r3f = kind === 'generator' ? getGeneratorR3F() : getLettersR3F();
 
   try {
     if (r3f && savedPr != null) {
@@ -136,9 +210,11 @@ function restoreShot(id: number) {
     savedPr = null;
 
     if (r3f) {
-      r3f.scene.background = null;
-      r3f.gl.setClearColor(new THREE.Color(liveClearColor()), 0);
-      r3f.gl.setClearAlpha(0);
+      if (kind === 'generator') {
+        r3f.scene.background = null;
+        r3f.gl.setClearColor(new THREE.Color(liveClearColor()), 0);
+        r3f.gl.setClearAlpha(0);
+      }
 
       const snap = camSnap;
       camSnap = null;
@@ -167,14 +243,20 @@ function restoreShot(id: number) {
     camSnap = null;
   }
 
-  useProject.getState().setScreenshotClean(false);
+  if (kind === 'generator') {
+    restoreGeneratorLit();
+    useProject.getState().setScreenshotClean(false);
+  } else {
+    restoreLettersLit();
+  }
+  capturing = false;
 }
 
-function bakeAndFinish(id: number, projectName: string) {
+function bakeAndFinish(id: number, projectName: string, kind: 'generator' | 'letters') {
   if (id !== shotSeq) return;
-  const r3f = getR3F();
+  const r3f = kind === 'generator' ? getGeneratorR3F() : getLettersR3F();
   if (!r3f) {
-    restoreShot(id);
+    restoreShot(id, kind);
     return;
   }
 
@@ -192,25 +274,11 @@ function bakeAndFinish(id: number, projectName: string) {
       /* still restore */
     }
   }
-  restoreShot(id);
+  restoreShot(id, kind);
 }
 
-/** Public entry — also used if you bump screenshotNonce from the header button. */
-export function runProductScreenshot(projectName?: string) {
-  const r3f = getR3F();
-  if (!r3f?.gl) return;
-
-  const id = ++shotSeq;
-  clearSafety();
-  preloadWatermark();
-
-  const { gl, scene, camera, controls, invalidate, size } = r3f;
-  const name = projectName ?? useProject.getState().name;
-
-  scene.background = null;
-  gl.setClearColor(new THREE.Color(BG), 0);
-  gl.setClearAlpha(0);
-
+function frameCamera(r3f: R3F) {
+  const { camera, controls } = r3f;
   const ctrl = controls as { target?: THREE.Vector3 } | null;
   const target = ctrl?.target?.clone?.() ?? new THREE.Vector3();
   const isOrtho = !!(camera as THREE.OrthographicCamera).isOrthographicCamera;
@@ -237,33 +305,89 @@ export function runProductScreenshot(projectName?: string) {
   } catch {
     /* framing optional */
   }
+}
 
+function bumpPixelRatio(r3f: R3F) {
+  const { gl, size } = r3f;
   if (savedPr == null) savedPr = gl.getPixelRatio();
   const w = Math.max(1, size?.width || gl.domElement.clientWidth);
   const h = Math.max(1, size?.height || gl.domElement.clientHeight);
   gl.setPixelRatio(shotPixelRatio(w, h, savedPr));
   gl.setSize(w, h, false);
+}
 
-  useProject.getState().setScreenshotClean(true);
-  invalidate();
-
-  safetyTimer = setTimeout(() => {
-    if (shotSeq === id) restoreShot(id);
-  }, 4000);
-
-  // setTimeout settle — works in background tabs (rAF does not).
+function settleThenBake(id: number, name: string, kind: 'generator' | 'letters') {
   let left = SETTLE_STEPS;
   const step = () => {
     if (shotSeq !== id) return;
-    getR3F()?.invalidate();
+    const r3f = kind === 'generator' ? getGeneratorR3F() : getLettersR3F();
+    r3f?.invalidate();
+    // Generator: only bake once clean+lit are actually on (React caught up).
+    if (kind === 'generator') {
+      const a = useProject.getState().appearance;
+      const clean = useProject.getState().screenshotClean;
+      if (!clean || !a.ledOn) {
+        left = Math.max(left, 4);
+      }
+    } else {
+      const look = useLetters.getState().look;
+      if (!look.ledOn) left = Math.max(left, 4);
+    }
     left -= 1;
     if (left > 0) {
       setTimeout(step, SETTLE_MS);
       return;
     }
-    setTimeout(() => bakeAndFinish(id, name), SETTLE_MS);
+    setTimeout(() => bakeAndFinish(id, name, kind), SETTLE_MS);
   };
-  setTimeout(step, SETTLE_MS);
+  afterPaint(() => {
+    if (shotSeq !== id) return;
+    step();
+  });
+}
+
+function beginShot(kind: 'generator' | 'letters', projectName?: string) {
+  const r3f = kind === 'generator' ? getGeneratorR3F() : getLettersR3F();
+  if (!r3f?.gl) return;
+
+  const id = ++shotSeq;
+  capturing = true;
+  clearSafety();
+  preloadWatermark();
+
+  const name =
+    projectName ??
+    (kind === 'generator' ? useProject.getState().name : 'letters');
+
+  if (kind === 'generator') {
+    r3f.scene.background = null;
+    r3f.gl.setClearColor(new THREE.Color(BG), 0);
+    r3f.gl.setClearAlpha(0);
+    forceGeneratorLit();
+    useProject.getState().setScreenshotClean(true);
+  } else {
+    forceLettersLit();
+  }
+
+  frameCamera(r3f);
+  bumpPixelRatio(r3f);
+  r3f.invalidate();
+
+  safetyTimer = setTimeout(() => {
+    if (shotSeq === id) restoreShot(id, kind);
+  }, 5000);
+
+  settleThenBake(id, name, kind);
+}
+
+/** Generator product PNG — forces neon light on for the bake. */
+export function runProductScreenshot(projectName?: string) {
+  beginShot('generator', projectName);
+}
+
+/** 3D letters viewport PNG — forces LED on for the bake. */
+export function runLettersScreenshot(projectName?: string) {
+  beginShot('letters', projectName ?? 'letters');
 }
 
 /**
@@ -275,7 +399,6 @@ export function ScreenshotCapture() {
   const three = useThree();
   const lastNonce = useRef(0);
 
-  // Publish live R3F handle (CameraRig / button also use this).
   useEffect(() => {
     (globalThis as unknown as { __neonmatikR3F?: unknown }).__neonmatikR3F = three;
     (window as unknown as { __runProductScreenshot?: typeof runProductScreenshot }).__runProductScreenshot =
@@ -284,13 +407,12 @@ export function ScreenshotCapture() {
 
   useEffect(() => {
     preloadWatermark();
-    // Clear a leftover clean flag from a previous crashed session only.
-    if (useProject.getState().screenshotClean) {
+    // Only clear a leftover clean flag when no shot is running (remount mid-shot used to kill light).
+    if (!capturing && useProject.getState().screenshotClean) {
       useProject.getState().setScreenshotClean(false);
     }
   }, []);
 
-  // Keep nonce bridge for any old callers that still bump screenshotNonce.
   useEffect(() => {
     const next = nonce ?? 0;
     if (next <= 0 || next === lastNonce.current) return;
@@ -298,5 +420,14 @@ export function ScreenshotCapture() {
     runProductScreenshot(name);
   }, [nonce, name]);
 
+  return null;
+}
+
+/** Publish letters Canvas R3F handle for runLettersScreenshot. */
+export function LettersScreenshotBridge() {
+  const three = useThree();
+  useEffect(() => {
+    (globalThis as unknown as { __neonmatikLettersR3F?: unknown }).__neonmatikLettersR3F = three;
+  });
   return null;
 }

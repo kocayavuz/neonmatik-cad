@@ -2296,6 +2296,30 @@ a.button-link:hover {
   align-items: center;
   gap: 6px;
 }
+.product-actions .header-shot-btn,
+.generator-subtop .header-shot-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  background: var(--inset);
+  color: var(--muted);
+  cursor: pointer;
+}
+.product-actions .header-shot-btn:hover:not(:disabled),
+.generator-subtop .header-shot-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line-soft));
+  color: var(--accent);
+}
+.product-actions .header-shot-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .product-body {
   height: 100%;
   min-height: 0;
@@ -2340,23 +2364,8 @@ a.button-link:hover {
   justify-content: flex-end;
 }
 .generator-subtop .header-shot-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--line-soft);
-  border-radius: 6px;
-  background: var(--inset);
-  color: var(--text);
-  cursor: pointer;
   flex-shrink: 0;
-}
-.generator-subtop .header-shot-btn:hover {
-  background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--line-soft));
-  color: var(--accent);
+  color: var(--text);
 }
 .generator-subtop .name {
   max-width: 160px;

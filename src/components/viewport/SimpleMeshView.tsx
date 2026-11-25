@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { MeshData } from '../../geometry/math';
 import { meshBounds } from '../../geometry/math';
+import { LettersScreenshotBridge } from './ScreenshotCapture';
 
 export type ViewPart = {
   id: string;
@@ -244,6 +245,7 @@ export function SimpleMeshView({
         </group>
         <FitCamera parts={parts} bed={bed} mode={slicer ? 'slicer' : 'assembly'} />
         <OrbitControls makeDefault />
+        <LettersScreenshotBridge />
         <EffectComposer multisampling={0} enabled={!slicer && lit}>
           <Bloom intensity={bloomI} luminanceThreshold={0.35} luminanceSmoothing={0.7} mipmapBlur />
         </EffectComposer>

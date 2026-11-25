@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SliderField } from '../components/controls/SliderField';
+import { runLettersScreenshot } from '../components/viewport/ScreenshotCapture';
 import { SimpleMeshView } from '../components/viewport/SimpleMeshView';
 import { FONT_CATALOG } from '../design/fontCatalog';
 import { download, meshTo3mf, meshToStl, toOrigin } from '../geometry/export/files';
@@ -218,9 +219,26 @@ export function LettersPage() {
         </>
       }
       actions={
-        <button type="button" className="letra-cta" disabled={!state.result} onClick={exportAll}>
-          {tr ? 'İndir' : 'Download'}
-        </button>
+        <>
+          <button
+            type="button"
+            className="header-shot-btn"
+            title={tr ? 'Ekran fotoğrafı' : 'Screenshot'}
+            aria-label={tr ? 'Ekran fotoğrafı' : 'Screenshot'}
+            disabled={!state.result}
+            onClick={() => runLettersScreenshot(state.text?.trim() || 'letters')}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path
+                fill="currentColor"
+                d="M9 3.5 7.8 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2.8L15 3.5H9Zm3 4.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 1.75a2.75 2.75 0 1 0 0 5.5 2.75 2.75 0 0 0 0-5.5Z"
+              />
+            </svg>
+          </button>
+          <button type="button" className="letra-cta" disabled={!state.result} onClick={exportAll}>
+            {tr ? 'İndir' : 'Download'}
+          </button>
+        </>
       }
       stageBar={
         <>
