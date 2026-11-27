@@ -14,8 +14,11 @@ import { THEMES } from '../../theme/themes';
 
 const BG = '#0b0d11';
 const SETTLE_MS = 48;
-const SETTLE_STEPS = 10;
-const MAX_EDGE = 1600;
+const SETTLE_STEPS = 12;
+/** Full-HD floor: short edge ≥1080, long edge ≥1920 when aspect allows. */
+const MIN_SHORT_EDGE = 1080;
+const MIN_LONG_EDGE = 1920;
+const MAX_EDGE = 3840;
 
 type R3F = {
   gl: THREE.WebGLRenderer;
@@ -96,10 +99,17 @@ function getLettersR3F(): R3F | null {
   return (globalThis as unknown as { __neonmatikLettersR3F?: R3F }).__neonmatikLettersR3F ?? null;
 }
 
+/** Pixel ratio so the drawing buffer is at least 1080p (≈1920×1080). */
 function shotPixelRatio(cssW: number, cssH: number, current: number): number {
+  const w = Math.max(1, cssW);
+  const h = Math.max(1, cssH);
+  const short = Math.min(w, h);
+  const long = Math.max(w, h);
+  const needShort = MIN_SHORT_EDGE / short;
+  const needLong = MIN_LONG_EDGE / long;
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  const want = Math.min(1.75, Math.max(1, Math.max(current, dpr * 0.9)));
-  return Math.min(want, MAX_EDGE / Math.max(cssW, cssH, 1));
+  const want = Math.max(1, needShort, needLong, current, dpr * 0.9);
+  return Math.min(want, MAX_EDGE / long);
 }
 
 function bakePng(gl: THREE.WebGLRenderer): string {
@@ -324,8 +334,7 @@ function bumpPixelRatio(r3f: R3F) {
   if (savedPr == null) savedPr = gl.getPixelRatio();
   const w = Math.max(1, size?.width || gl.domElement.clientWidth);
   const h = Math.max(1, size?.height || gl.domElement.clientHeight);
-  // Keep DPR modest with bloom — large bumps + EffectComposer historically blanked the buffer.
-  const pr = Math.min(shotPixelRatio(w, h, savedPr), Math.max(1, savedPr), 1.35);
+  const pr = shotPixelRatio(w, h, savedPr);
   gl.setPixelRatio(pr);
   gl.setSize(w, h, false);
 }
