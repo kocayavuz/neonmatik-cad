@@ -31,10 +31,16 @@ export interface TextDesignOptions {
   neonStrokeMode?: NeonStrokeMode;
 }
 
+function resolveAssetUrl(url: string): string {
+  if (!url || url.startsWith('http') || url.startsWith('data:') || url.startsWith('blob:')) return url;
+  const base = import.meta.env.BASE_URL || '/';
+  return `${base}${url.replace(/^\//, '')}`;
+}
+
 export async function loadCatalogFont(entry: FontEntry): Promise<Font | null> {
   if (entry.monoline || !entry.url) return null;
   if (cache.has(entry.id)) return cache.get(entry.id)!;
-  const buffer = await fetch(entry.url).then((response) => {
+  const buffer = await fetch(resolveAssetUrl(entry.url)).then((response) => {
     if (!response.ok) throw new Error(`Could not download font ${entry.name}`);
     return response.arrayBuffer();
   });
