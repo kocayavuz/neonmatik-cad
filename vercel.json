@@ -18,16 +18,11 @@
       ]
     },
     {
-      "source": "/workbox-(.*).js",
+      "source": "/workbox-:file.js",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
       ]
     }
   ],
-  "rewrites": [
-    {
-      "source": "/((?!sw\\.js|workbox-|manifest\\.webmanifest|icon-.*\\.png|apple-touch-icon\\.png|brand-watermark\\.(png|webp)|fonts/|assets/).*)",
-      "destination": "/index.html"
-    }
-  ]
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
 }
