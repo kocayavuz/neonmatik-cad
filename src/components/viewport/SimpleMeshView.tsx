@@ -1,7 +1,7 @@
 import { Line, OrbitControls } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer } from '@react-three/postprocessing';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type ComponentProps } from 'react';
 import * as THREE from 'three';
 import type { MeshData } from '../../geometry/math';
 import { meshBounds } from '../../geometry/math';
@@ -140,7 +140,7 @@ function fitKey(parts: ViewPart[], bed?: BedView | null): string {
 }
 
 function FitCamera({ parts, bed, mode }: { parts: ViewPart[]; bed?: BedView | null; mode: 'assembly' | 'slicer' }) {
-  const { camera, controls } = useThree();
+  const { camera, controls, invalidate } = useThree();
   const key = fitKey(parts, bed);
   const fitted = useRef('');
   useEffect(() => {
@@ -195,8 +195,23 @@ function FitCamera({ parts, bed, mode }: { parts: ViewPart[]; bed?: BedView | nu
       orbit.target.set(cx, cy, Math.max(0, cz * 0.15));
       orbit.update?.();
     }
-  }, [key, parts, bed, mode, camera, controls]);
+    invalidate();
+  }, [key, parts, bed, mode, camera, controls, invalidate]);
   return null;
+}
+
+/** Demand-loop wake on orbit — same pattern as the main Viewport. */
+function OrbitControlsLive(props: ComponentProps<typeof OrbitControls>) {
+  const invalidate = useThree((s) => s.invalidate);
+  return (
+    <OrbitControls
+      {...props}
+      onChange={(e) => {
+        props.onChange?.(e);
+        invalidate();
+      }}
+    />
+  );
 }
 
 export function SimpleMeshView({
@@ -222,13 +237,35 @@ export function SimpleMeshView({
   const bloomI = !slicer && lit ? 0.25 + t * 0.9 : 0;
   const exposure = slicer ? 1.05 : lit ? 0.95 + t * 0.2 : 0.95;
   const bg = slicer ? '#0e1116' : '#12161c';
+  const dpr = useMemo((): [number, number] => {
+    if (typeof window === 'undefined') return [1, 1];
+    return [1, Math.min(1.5, window.devicePixelRatio || 1)];
+  }, []);
+
+  useEffect(() => {
+    const r3f = (globalThis as unknown as { __neonmatikLettersR3F?: { invalidate: () => void } }).__neonmatikLettersR3F;
+    r3f?.invalidate();
+  }, [parts, lit, brightness, bed, mode, bg]);
 
   return (
     <div className={`simple-mesh-view ${slicer ? 'simple-mesh-slicer' : ''}`}>
       <Canvas
+        dpr={dpr}
+        frameloop="demand"
         camera={{ position: [200, -240, 160], fov: 40, near: 0.1, far: 8000 }}
         style={{ width: '100%', height: '100%' }}
-        gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: exposure }}
+        gl={{
+          antialias: false,
+          powerPreference: 'high-performance',
+          preserveDrawingBuffer: false,
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: exposure,
+        }}
+        onCreated={(state) => {
+          state.setFrameloop('demand');
+          (globalThis as unknown as { __neonmatikLettersR3F?: typeof state }).__neonmatikLettersR3F = state;
+          state.invalidate();
+        }}
       >
         <color attach="background" args={[bg]} />
         <ambientLight intensity={slicer ? 0.85 : lit ? 0.16 : 0.7} />
@@ -244,11 +281,17 @@ export function SimpleMeshView({
           ))}
         </group>
         <FitCamera parts={parts} bed={bed} mode={slicer ? 'slicer' : 'assembly'} />
-        <OrbitControls makeDefault />
+        <OrbitControlsLive
+          makeDefault
+          enableDamping
+          dampingFactor={0.14}
+        />
         <LettersScreenshotBridge />
-        <EffectComposer multisampling={0} enabled={!slicer && lit}>
-          <Bloom intensity={bloomI} luminanceThreshold={0.35} luminanceSmoothing={0.7} mipmapBlur />
-        </EffectComposer>
+        {!slicer && lit && (
+          <EffectComposer multisampling={0} enabled>
+            <Bloom intensity={bloomI} luminanceThreshold={0.35} luminanceSmoothing={0.7} mipmapBlur />
+          </EffectComposer>
+        )}
       </Canvas>
     </div>
   );

@@ -408,7 +408,8 @@ export function Viewport() {
         <OrbitControlsLive
           makeDefault
           enableDamping
-          dampingFactor={0.08}
+          // Faster settle → fewer bloom multipass frames while the camera coasts.
+          dampingFactor={0.14}
           enableRotate={canOrbit}
           enablePan
           enableZoom

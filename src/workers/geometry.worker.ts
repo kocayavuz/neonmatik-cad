@@ -6,6 +6,8 @@ import type { GeometryWorkerRequest, GeometryWorkerResponse } from '../geometry/
 
 /** Newest accepted job id — older completions are dropped (soft-cancel). */
 let latestId = 0;
+/** Serialize builds so rapid commits don't run Manifold CSG in parallel. */
+let chain: Promise<void> = Promise.resolve();
 
 function post(response: GeometryWorkerResponse, transfer: Transferable[] = []) {
   self.postMessage(response, transfer);
@@ -22,29 +24,33 @@ self.onmessage = (event: MessageEvent<GeometryWorkerRequest>) => {
   const { id } = msg;
   latestId = id;
 
-  const run = async () => {
-    if (msg.kind === 'prepAndBuild') {
-      const drawing = prepareDrawing(msg.prep.svgText, msg.prep);
+  chain = chain
+    .then(async () => {
+      // Superseded while waiting for the previous job — skip without WASM work.
       if (id !== latestId) return;
-      if (!drawing.paths.length) {
-        post({ id, drawing, error: 'No paths found in the SVG.' });
+
+      if (msg.kind === 'prepAndBuild') {
+        const drawing = prepareDrawing(msg.prep.svgText, msg.prep);
+        if (id !== latestId) return;
+        if (!drawing.paths.length) {
+          post({ id, drawing, error: 'No paths found in the SVG.' });
+          return;
+        }
+        const input = assembleBuildInput(drawing, msg.project);
+        if (id !== latestId) return;
+        const result = await buildModel(input);
+        if (id !== latestId) return;
+        post({ id, drawing, result }, transferMeshes(result));
         return;
       }
-      const input = assembleBuildInput(drawing, msg.project);
-      const result = await buildModel(input);
+
+      // kind === 'build'
+      const result = await buildModel(msg.input);
       if (id !== latestId) return;
-      post({ id, drawing, result }, transferMeshes(result));
-      return;
-    }
-
-    // kind === 'build'
-    const result = await buildModel(msg.input);
-    if (id !== latestId) return;
-    post({ id, result }, transferMeshes(result));
-  };
-
-  run().catch((error: unknown) => {
-    if (id !== latestId) return;
-    post({ id, error: error instanceof Error ? error.message : String(error) });
-  });
+      post({ id, result }, transferMeshes(result));
+    })
+    .catch((error: unknown) => {
+      if (id !== latestId) return;
+      post({ id, error: error instanceof Error ? error.message : String(error) });
+    });
 };
