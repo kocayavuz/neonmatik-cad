@@ -292,6 +292,10 @@ function hydrateProject(parsed: ProjectData): ProjectData {
         })(),
         costing: { ...base.manufacturing.costing, ...(parsed.manufacturing as Manufacturing)?.costing },
         fdm: { ...base.manufacturing.fdm, ...(parsed.manufacturing as Manufacturing)?.fdm },
+        backWall: {
+          ...base.manufacturing.backWall,
+          ...((parsed.manufacturing as Manufacturing)?.backWall ?? {}),
+        },
         scaleAccessories: (parsed.manufacturing as Manufacturing)?.scaleAccessories ?? base.manufacturing.scaleAccessories,
         separatorPins: (parsed.manufacturing as Manufacturing)?.separatorPins ?? base.manufacturing.separatorPins,
         paintByPath: (parsed.manufacturing as Manufacturing)?.paintByPath ?? base.manufacturing.paintByPath,

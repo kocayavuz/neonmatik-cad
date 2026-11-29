@@ -28,11 +28,13 @@ export function NeonChannelPanel() {
   const setGeneration = useProject((state) => state.setGeneration);
   const gen1 = useProject((state) => state.gen1);
   const gen2 = useProject((state) => state.gen2);
+  const backWall = useProject((state) => state.manufacturing.backWall);
   const appearance = useProject((state) => state.appearance);
   const pathOptions = useProject((state) => state.pathOptions);
   const patchGen1 = useProject((state) => state.patchGen1);
   const patchGen2 = useProject((state) => state.patchGen2);
   const patchPath = useProject((state) => state.patchPath);
+  const patchMfg = useProject((state) => state.patchMfg);
   const patchAppearance = useProject((state) => state.patchAppearance);
 
   const isArt = bodyStyle === 'art';
@@ -451,6 +453,59 @@ export function NeonChannelPanel() {
                   })
                 : t('baseMarginNeedsHeight')}
             </p>
+          </section>
+
+          <section className="sf-block">
+            <h2 className="sf-block-title">{t('backWall')}</h2>
+            <Check
+              label={t('backWallEnable')}
+              checked={backWall.enabled}
+              onChange={(enabled) => patchMfg((mfg) => ({ ...mfg, backWall: { ...mfg.backWall, enabled } }))}
+            />
+            {backWall.enabled ? (
+              <>
+                <div className="field">
+                  <span>{t('backWallShape')}</span>
+                  <div className="chip-row" role="group" aria-label={t('backWallShape')}>
+                    <button
+                      type="button"
+                      className={backWall.shape === 'rect' ? 'on' : ''}
+                      onClick={() => patchMfg((mfg) => ({ ...mfg, backWall: { ...mfg.backWall, shape: 'rect' } }))}
+                    >
+                      {t('backWallRect')}
+                    </button>
+                    <button
+                      type="button"
+                      className={backWall.shape === 'square' ? 'on' : ''}
+                      onClick={() => patchMfg((mfg) => ({ ...mfg, backWall: { ...mfg.backWall, shape: 'square' } }))}
+                    >
+                      {t('backWallSquare')}
+                    </button>
+                  </div>
+                </div>
+                <SliderField
+                  label={t('backWallMargin')}
+                  value={backWall.margin}
+                  min={0}
+                  max={120}
+                  step={0.5}
+                  tip={t('backWallMarginTip')}
+                  onChange={(margin, phase) => patchMfg((mfg) => ({ ...mfg, backWall: { ...mfg.backWall, margin } }), { rebuild: phase !== 'draft' })}
+                />
+                <SliderField
+                  label={t('backWallThickness')}
+                  value={backWall.thickness}
+                  min={0.6}
+                  max={12}
+                  step={0.1}
+                  tip={t('backWallThicknessTip')}
+                  onChange={(thickness, phase) =>
+                    patchMfg((mfg) => ({ ...mfg, backWall: { ...mfg.backWall, thickness } }), { rebuild: phase !== 'draft' })
+                  }
+                />
+                <p className="note">{t('backWallHint')}</p>
+              </>
+            ) : null}
           </section>
 
           <section className="sf-block">

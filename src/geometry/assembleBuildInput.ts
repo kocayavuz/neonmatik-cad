@@ -88,6 +88,7 @@ export function assembleBuildInput(drawing: PreparedDrawing, live: WorkerProject
     ],
     cover: live.manufacturing.cover,
     wiring: live.manufacturing.wiring,
+    backWall: live.manufacturing.backWall,
     bridgeSegments,
     linkSegments,
     bridgeWidth: live.manufacturing.bridges.width,

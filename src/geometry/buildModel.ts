@@ -100,6 +100,10 @@ export async function buildModel(input: BuildInput): Promise<BuildResult> {
   }
 
   let channel = await buildChannel(api, input, section, paths, warnings);
+  const backWall = buildBackWall(api, input, section, paths);
+  if (backWall) {
+    channel = channel.add(backWall);
+  }
   const coverOutline = coverPolygons(input, section, paths);
   let cover = buildCover(api, input, section, coverOutline, warnings);
   let coverParts: ManifoldSolid[] | null = null;
@@ -375,6 +379,51 @@ function coverPolygons(input: BuildInput, section: Section, paths: BuildInput['p
   const endCap =
     input.generation === 2 ? input.gen2.endCap ?? 'round' : input.generation === 1 ? input.gen1.endCap ?? 'round' : 'round';
   return paths.flatMap((path) => offsetStroke(path.points, radius, path.closed, endCap));
+}
+
+function buildBackWall(api: ManifoldApi, input: BuildInput, section: Section, paths: BuildInput['paths']): ManifoldSolid | null {
+  const cfg = input.backWall;
+  if (!cfg?.enabled) return null;
+  const thickness = Math.max(0.6, cfg.thickness || 0);
+  const margin = Math.max(0, cfg.margin || 0);
+  const outer = section.nominal.outerWidth / 2;
+  const endCap =
+    input.generation === 2 ? input.gen2.endCap ?? 'round' : input.generation === 1 ? input.gen1.endCap ?? 'round' : 'round';
+  const outlines = paths.flatMap((path) => offsetStroke(path.points, outer, path.closed, endCap));
+  if (!outlines.length) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const poly of outlines) {
+    for (const p of poly) {
+      minX = Math.min(minX, p.x);
+      minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x);
+      maxY = Math.max(maxY, p.y);
+    }
+  }
+  if (!Number.isFinite(minX) || !Number.isFinite(minY) || !Number.isFinite(maxX) || !Number.isFinite(maxY)) return null;
+
+  let halfW = (maxX - minX) / 2 + margin;
+  let halfH = (maxY - minY) / 2 + margin;
+  if (cfg.shape === 'square') {
+    const side = Math.max(halfW, halfH);
+    halfW = side;
+    halfH = side;
+  }
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  const rect: Vec2[] = [
+    { x: -halfW, y: -halfH },
+    { x: halfW, y: -halfH },
+    { x: halfW, y: halfH },
+    { x: -halfW, y: halfH },
+  ];
+  const plate = extrude(api, [rect], thickness);
+  if (!plate) return null;
+  // Rear wall sits fully behind the floor at Z <= 0.
+  return plate.translate([cx, cy, -thickness]);
 }
 
 function buildCover(api: ManifoldApi, input: BuildInput, section: Section, outline: Vec2[][], warnings: string[]): ManifoldSolid | null {

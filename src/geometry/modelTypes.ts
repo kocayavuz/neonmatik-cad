@@ -24,6 +24,7 @@ export interface BuildInput {
   warnings: string[];
   cover: Manufacturing['cover'];
   wiring: Manufacturing['wiring'];
+  backWall?: Manufacturing['backWall'];
   bridgeSegments: { x1: number; y1: number; x2: number; y2: number }[];
   linkSegments: { x1: number; y1: number; x2: number; y2: number }[];
   bridgeWidth: number;

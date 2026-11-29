@@ -62,6 +62,7 @@ export type WallProfile = 'straight' | 'rounded' | 'bevel' | 'taper';
 /** Viewport presentation extras for Completa shell. */
 export type ViewLayoutMode = '3d' | '2d' | 'cotas';
 export type BedMode = 'modelo' | 'bed';
+export type BackWallShape = 'rect' | 'square';
 
 export interface Gen1Params {
   neonWidth: number;
@@ -262,6 +263,14 @@ export interface Manufacturing {
     nozzleDiameter: number;
     layerHeight: number;
     minWallThickness: number;
+  };
+  backWall: {
+    enabled: boolean;
+    shape: BackWallShape;
+    /** Extra XY margin around the sign AABB (mm). */
+    margin: number;
+    /** Rear wall thickness (mm). */
+    thickness: number;
   };
 }
 
@@ -703,6 +712,12 @@ export function defaultManufacturing(): Manufacturing {
       nozzleDiameter: 0.4,
       layerHeight: 0.2,
       minWallThickness: 0.8,
+    },
+    backWall: {
+      enabled: false,
+      shape: 'rect',
+      margin: 20,
+      thickness: 2.4,
     },
     scaleAccessories: true,
     separatorPins: false,
