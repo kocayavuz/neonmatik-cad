@@ -19,7 +19,7 @@ function getWorker(): Worker | null {
   return worker;
 }
 
-export function useModel() {
+export function useModel(visualOnly = false) {
   const revision = useProject((state) => state.revision);
   const svgText = useProject((state) => state.svgText);
   const maxGap = useProject((state) => state.manufacturing.bridges.maxGap);
@@ -50,6 +50,12 @@ export function useModel() {
   }, [svgText, pathPrepKey, maxGap]);
 
   useEffect(() => {
+    if (visualOnly) {
+      const state = useProject.getState();
+      state.setResult(null);
+      state.setStatus('ready');
+      return;
+    }
     const state = useProject.getState();
     const drawing = state.drawing ?? refreshDrawing(state);
     const enabled = new Set(state.manufacturing.bridges.enabledIds);
@@ -184,5 +190,5 @@ export function useModel() {
       window.clearTimeout(handle);
       removeWorkerListeners();
     };
-  }, [revision]);
+  }, [revision, visualOnly]);
 }
