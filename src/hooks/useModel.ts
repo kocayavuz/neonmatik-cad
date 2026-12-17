@@ -9,7 +9,12 @@ let seq = 0;
 function getWorker(): Worker | null {
   if (typeof Worker === 'undefined') return null;
   if (!worker) {
-    worker = new Worker(new URL('../workers/geometry.worker.ts', import.meta.url), { type: 'module' });
+    try {
+      worker = new Worker(new URL('../workers/geometry.worker.ts', import.meta.url), { type: 'module' });
+    } catch {
+      // Older browsers or restrictive environments may not support module workers.
+      return null;
+    }
   }
   return worker;
 }
@@ -80,11 +85,11 @@ export function useModel() {
       gen3: state.gen3,
       pathLength: drawing.length,
       warnings: [
-      ...drawing.warnings.map((warning) => warning.message),
-      ...([...linked].some((id) => !enabled.has(id))
-        ? ['A cable link was ignored because its bridge is not confirmed. Enable that bridge to bore a tunnel between the letters.']
-        : []),
-    ],
+        ...drawing.warnings.map((warning) => warning.message),
+        ...([...linked].some((id) => !enabled.has(id))
+          ? ['A cable link was ignored because its bridge is not confirmed. Enable that bridge to bore a tunnel between the letters.']
+          : []),
+      ],
       cover: state.manufacturing.cover,
       wiring: state.manufacturing.wiring,
       bridgeSegments,
@@ -103,17 +108,36 @@ export function useModel() {
       partNamePrefix: state.name,
       offsetZ: state.pathOptions.offsetZ ?? 0,
     };
+
     const id = ++seq;
     state.setStatus('building');
+    let current: Worker | null = null;
+    let onMessage: ((event: MessageEvent<{ id: number; result?: Awaited<ReturnType<typeof buildModel>>; error?: string }>) => void) | null = null;
+    let onError: ((event: ErrorEvent) => void) | null = null;
+    let onMessageError: ((event: MessageEvent) => void) | null = null;
     let settled = false;
+
+    const removeWorkerListeners = () => {
+      if (!current) return;
+      if (onMessage) current.removeEventListener('message', onMessage);
+      if (onError) current.removeEventListener('error', onError);
+      if (onMessageError) current.removeEventListener('messageerror', onMessageError);
+      onMessage = null;
+      onError = null;
+      onMessageError = null;
+    };
+
     const finish = (ok: boolean, error?: string) => {
       if (settled || id !== seq) return;
       settled = true;
       if (!ok && error) useProject.getState().setResult(null, error);
     };
+
     const handle = window.setTimeout(() => {
-      const current = getWorker();
+      current = getWorker();
       if (!current) {
+        // Only use the main thread when workers are unavailable, never as a retry
+        // after a worker build fails (that would freeze the editor on complex models).
         buildModel(input)
           .then((result) => {
             if (id === seq) {
@@ -124,26 +148,41 @@ export function useModel() {
           .catch((error: unknown) => finish(false, error instanceof Error ? error.message : String(error)));
         return;
       }
-      const onMessage = (event: MessageEvent<{ id: number; result?: BuildInput extends never ? never : Awaited<ReturnType<typeof buildModel>>; error?: string }>) => {
+
+      onMessage = (event) => {
         if (event.data.id !== id) return;
-        current.removeEventListener('message', onMessage);
+        removeWorkerListeners();
         if (event.data.error) {
-            buildModel(input)
-              .then((result) => {
-                if (id === seq) {
-                  useProject.getState().setResult(result);
-                  useProject.getState().setPosePreview(null);
-                }
-              })
-              .catch((error: unknown) => finish(false, error instanceof Error ? error.message : String(error)));
-          } else if (event.data.result && id === seq) {
-            useProject.getState().setResult(event.data.result);
-            useProject.getState().setPosePreview(null);
-          }
+          finish(false, event.data.error);
+        } else if (event.data.result && id === seq) {
+          settled = true;
+          useProject.getState().setResult(event.data.result);
+          useProject.getState().setPosePreview(null);
+        }
       };
+      onError = (event) => {
+        removeWorkerListeners();
+        finish(false, event.message || 'Geometry worker failed. The previous model was not rebuilt on the main thread.');
+      };
+      onMessageError = () => {
+        removeWorkerListeners();
+        finish(false, 'Could not read the geometry worker response. Try rebuilding the model.');
+      };
+
       current.addEventListener('message', onMessage);
-      current.postMessage({ id, input });
+      current.addEventListener('error', onError);
+      current.addEventListener('messageerror', onMessageError);
+      try {
+        current.postMessage({ id, input });
+      } catch (error) {
+        removeWorkerListeners();
+        finish(false, error instanceof Error ? error.message : String(error));
+      }
     }, 180);
-    return () => window.clearTimeout(handle);
+
+    return () => {
+      window.clearTimeout(handle);
+      removeWorkerListeners();
+    };
   }, [revision]);
 }
