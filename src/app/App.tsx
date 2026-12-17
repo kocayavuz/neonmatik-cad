@@ -11,7 +11,7 @@ const STAGES: AppStage[] = ['design', 'build', 'manufacture'];
 const PRESETS_KEY = 'neonmatik-generator-presets';
 
 export function App() {
-  useModel();
+  useModel(true);
   const t = useT();
   const locale = useProject((state) => state.locale);
   const name = useProject((state) => state.name);
